@@ -59,7 +59,8 @@ final class NetworkMonitorSettingsProbeTests: XCTestCase {
         let log = ProbeLog()
         // A debounce well above the edit cadence so a briefly stalled runner never lets one expire mid-burst.
         let monitor = makeMonitor(settings, log: log, debounce: .seconds(3))
-        await settle(log)
+        // The first path-driven probe can arrive several seconds late on a hosted runner; let it land before editing.
+        await waitUntil(timeout: 15) { !log.all.isEmpty }
         let target = "https://paperless.example.com"
         for end in target.indices.dropFirst(10) {
             settings.paperlessURL = String(target[...end])
