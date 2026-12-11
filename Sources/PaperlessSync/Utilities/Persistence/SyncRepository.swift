@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Combine
+import Foundation
+import OSLog
+import SQLite3
+
+enum QueueStatus: String, CaseIterable, Sendable {
+    case pending
+    case processing
+    case done
+    case failed
+    case skipped
+    /// The server accepted the bytes and handed back a consume-task identifier, but nothing has
+    /// been done with the user's original yet. A later sync cycle polls the task and decides.
+    /// Rows in this state hold no upload slot.
+    case awaitingConfirmation = "awaiting_confirmation"
+    case unknown
+}
+
+struct QueueItem: Identifiable, Sendable {
+    let id: Int64
+    let filePath: String
+    let status: QueueStatus
+    let retries: Int
+    let lastError: String?
+    // periphery:ignore - data-model field: part of QueueItem's row snapshot, read by tests and by
+    // History/diagnostics call sites that decode the whole struct rather than these fields alone
+    let nextRetryAt: Double?
+    // periphery:ignore - data-model field: see nextRetryAt above
+    let createdAt: Double
+    let updatedAt: Double
+    let fileSize: Int64
+    let skippedReason: String?
+    let fileHash: String?
+    /// The Paperless consume-task identifier for the most recent upload of this row, when the
+    /// server returned one. Retained across a retry so the retry can re-poll instead of
+    /// resubmitting bytes the server already holds.
+    let taskID: String?
+    /// The file's on-disk modification time, in epoch seconds, as observed when the row's content
+    /// fields were last written. Used to re-check identity before a destructive post-upload action:
+    /// a file edited during the confirmation window must not be silently moved or trashed.
+    let fileMtime: Double?
+    /// The Paperless document id this row's upload became, once the server confirmed it. Cleared
+    /// whenever the row is re-queued or its content changes; kept by Clear History.
+    let documentID: Int?
+
+    init(
+        id: Int64,
+        filePath: String,
+        status: QueueStatus,
+        retries: Int,
+        lastError: String?,
+        nextRetryAt: Double?,
+        createdAt: Double,
+        updatedAt: Double,
+        fileSize: Int64,
+        skippedReason: String?,
+        fileHash: String?,
+        taskID: String? = nil,
+        fileMtime: Double? = nil,
+        documentID: Int? = nil
+    ) {
+        self.id = id
+        self.filePath = filePath
+        self.status = status
+        self.retries = retries
+        self.lastError = lastError
+        self.nextRetryAt = nextRetryAt
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.fileSize = fileSize
+        self.skippedReason = skippedReason
+        self.fileHash = fileHash
+        self.taskID = taskID
+        self.fileMtime = fileMtime
+        self.documentID = documentID
+    }
+}
+
+// SAFETY: all stored properties are `let` (immutable after init). `PassthroughSubject` is
+// internally thread-safe for concurrent `send()` calls, so cross-thread use of `send()` is safe.
+struct DatabaseNotification: @unchecked Sendable {
+    let publisher: AnyPublisher<Void, Never>
+    fileprivate let subject: PassthroughSubject<Void, Never>
+
+    init() {
+        let subject = PassthroughSubject<Void, Never>()
+        self.subject = subject
+        self.publisher = subject.eraseToAnyPublisher()
+    }
+
+    func send() {
+        subject.send()
+    }
+}
+
+struct UploadStats: Sendable {
+    let totalUploaded: Int
+    let totalFailed: Int
+    let totalSkipped: Int
+    /// Rows in `pending` or `processing`, plus `awaiting_confirmation` — every item that still owes
+    /// the user an outcome.
+    let totalPending: Int
+    /// The subset of `totalPending` parked in `awaiting_confirmation`: uploaded, but the Paperless
+    /// consume task has not settled yet. Reported separately so the UI can name the state instead
+    /// of implying the file is still queued locally.
+    let totalAwaitingConfirmation: Int
+    let totalBytes: Int64
+    let avgRetries: Double
+    let retryBacklog: Int
+    let oldestPendingAgeSeconds: Double?
+    let lastSuccessfulUploadAt: Date?
+    var totalItems: Int { totalUploaded + totalFailed + totalSkipped + totalPending }
+    /// Share of finished attempts (uploaded vs. failed) that succeeded. Excludes skipped, pending
+    /// and awaiting-confirmation rows, which are not failures. `nil` when there are no finished
+    /// attempts yet, so the UI can show "—" instead of a misleading "0%".
+    var successRate: Double? {
+        let finished = totalUploaded + totalFailed
+        guard finished > 0 else { return nil }
+        return Double(totalUploaded) / Double(finished) * 100
+    }
+
+    init(
+        totalUploaded: Int,
+        totalFailed: Int,
+        totalSkipped: Int,
+        totalPending: Int,
+        totalAwaitingConfirmation: Int = 0,
+        totalBytes: Int64,
+        avgRetries: Double,
+        retryBacklog: Int,
+        oldestPendingAgeSeconds: Double?,
+        lastSuccessfulUploadAt: Date?
+    ) {
+        self.totalUploaded = totalUploaded
+        self.totalFailed = totalFailed
+        self.totalSkipped = totalSkipped
+        self.totalPending = totalPending
+        self.totalAwaitingConfirmation = totalAwaitingConfirmation
+        self.totalBytes = totalBytes
+        self.avgRetries = avgRetries
+        self.retryBacklog = retryBacklog
+        self.oldestPendingAgeSeconds = oldestPendingAgeSeconds
+        self.lastSuccessfulUploadAt = lastSuccessfulUploadAt
+    }
+}
+
+struct DailyUploadCount: Identifiable, Sendable {
+    let id = UUID()
+    let date: String
+    let count: Int
+
+    init(date: String, count: Int) {
+        self.date = date
+        self.count = count
+    }
+}
+
+/// The size (and, when known, mtime) of a `done`/cleared-history row, keyed by path in
+/// `getDoneFilesLookup()`. A same-size edit is only a no-op if the mtime also matches — a `nil`
+/// stored mtime (legacy rows written before the column existed) or a `nil` file mtime must NOT be
+/// treated as "changed" on its own, mirroring the NULL semantics documented above
+/// `QueueRepository.addFilesWithStatusSQL`.
+struct DoneFileIdentity: Sendable, Equatable {
+    let size: Int64
+    let mtime: Double?
+}
+
+protocol SyncRepositoryProtocol: Sendable {
+    var notifications: DatabaseNotification { get }
+
+    // Queue Management
+    func addFilesWithStatus(_ files: [ScannedFile], bypassDebounce: Bool) throws -> Int
+    /// `skippedReason` is only persisted when `initialStatus == .skipped` (e.g. "Empty file" for a
+    /// zero-byte file); it is ignored otherwise. `nil` leaves any existing `skipped_reason` alone
+    /// on an unchanged row and clears it on a changed one, matching `addFilesWithStatus`.
+    func addFile(_ path: String, fileSize: Int64, initialStatus: QueueStatus, skippedReason: String?) throws -> Bool
+    func claimNextPendingBatch(debounce: Double, maxRetries: Int, limit: Int) throws -> [QueueItem]
+    func setStatus(id: Int64, status: QueueStatus, error: String?, nextRetry: Double?, incrementRetry: Bool) throws
+    /// See `QueueRepository.deferWithoutRetry` — releases a claimed row back to `pending` without
+    /// spending a retry, refreshing its stored file identity and clearing `file_hash`/`task_id`/`document_id`
+    /// when the fresh stat disagrees with what was stored.
+    func deferWithoutRetry(id: Int64, until: Date, freshFileSize: Int64, freshFileMtime: Double?, clearFileIdentity: Bool) throws
+    func setSkipped(id: Int64, reason: String) throws
+    func resetAllFailures() throws
+    func deleteItem(id: Int64) throws
+    func deletePendingOrFailed(path: String) throws
+    /// Removes `pending`/`failed` rows for files beneath `directory`; in-flight and finished rows stay.
+    func deletePendingOrFailed(underDirectory directory: String) throws
+    func count(status: QueueStatus?) throws -> Int
+    func resetAllProcessingItems()
+    func resetExpiredLeases(leaseTimeout: Double)
+    func retryItem(id: Int64) throws
+    /// Marks a row `.failed` and `terminal` for an outcome known to be final (a 4xx the server
+    /// rejected the bytes for, or the last allowed attempt failing). The claim never takes a
+    /// terminal row whatever `maxRetries` later becomes, and `retries` keeps its true count.
+    /// The row stays `.failed` so History's "Retry" still offers it; `retryItem` clears `terminal`.
+    func setTerminalFailure(id: Int64, error: String) throws
+
+    // Deferred upload confirmation
+    func fetchAwaitingConfirmation(limit: Int) throws -> [QueueItem]
+    func setAwaitingConfirmation(id: Int64, taskID: String) throws
+    /// Parks a row for confirmation by checksum instead of a consume task, for the case where the
+    /// server accepted the bytes but returned no task id at all. Clears `task_id` so a later poll
+    /// knows to confirm by checksum rather than by `/api/tasks/`.
+    func setAwaitingConfirmationByChecksum(id: Int64) throws
+    func setTaskID(id: Int64, taskID: String?) throws
+    /// Records the Paperless document id for a confirmed upload. Call after the `.done` write.
+    func setDocumentID(id: Int64, documentID: Int?) throws
+    func setConfirmationPollAfter(id: Int64, date: Date) throws
+
+    // History & Stats
+    func getDoneFilesLookup() throws -> [String: DoneFileIdentity]
+    func getHistory(limit: Int) throws -> [QueueItem]
+    func getStats() throws -> UploadStats
+    func getDailyUploads(days: Int) throws -> [DailyUploadCount]
+    func clearUploadHistory() throws
+    func deleteUploads(status: QueueStatus) throws
+    func deleteUploads(ids: [Int64]) throws
+    func clearAllHashes() throws
+    func fileHashExists(_ hash: String) throws -> Bool
+    /// Whether another row with this hash is awaiting confirmation (a reason to wait, never proof), and the earliest next poll of those rows.
+    func awaitingConfirmationTwin(hash: String, excludingID: Int64) throws -> (exists: Bool, nextPollAt: Double?)
+    func setFileHash(id: Int64, hash: String) throws
+    func pruneHistory(olderThanDays days: Int) throws
+    func pruneHistory(limit: Int) throws
+}
+
+extension SyncRepositoryProtocol {
+    func awaitingConfirmationTwin(hash: String, excludingID: Int64) throws -> (exists: Bool, nextPollAt: Double?) {
+        (false, nil)
+    }
+}

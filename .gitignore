@@ -1,0 +1,20 @@
+# Xcode / SwiftPM
+*.xcuserstate
+xcuserdata/
+.build/
+.swiftpm/
+
+# Build outputs
+build/
+*.app
+*.appex
+
+# Scratch artifacts
+build_log.txt
+build_log_2.txt
+test_output.txt
+Sources/combined.txt
+Backup_Phase1_Native/
+
+# macOS
+.DS_Store

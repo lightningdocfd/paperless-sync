@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+//  SyncSettings+Rules.swift
+//  Watch-path management, routing-rule editing, and the normalization/clamping applied to
+//  values loaded from UserDefaults.
+//
+//  Split out of SyncSettings.swift, which is dominated by its stored-property declarations.
+
+import Foundation
+
+extension SyncSettings {
+    /// Pulls every numeric setting back inside its supported range.
+    ///
+    /// These come from `UserDefaults`, which any process running as the user can rewrite, so a
+    /// value read from disk is untrusted input — an out-of-range `maxConcurrentUploads` or a
+    /// zero `debounceInterval` would otherwise reach the sync engine directly.
+    func clampLoadedValuesToSafeRanges() {
+        maxRetries = max(0, min(20, maxRetries))
+        debounceInterval = max(0.5, min(300.0, debounceInterval))
+        maxFileSizeMB = max(0, min(10_240, maxFileSizeMB))
+        maxConcurrentUploads = max(1, min(10, maxConcurrentUploads))
+        autoClearDays = max(0, min(3_650, autoClearDays))
+        autoClearCount = max(0, min(100_000, autoClearCount))
+    }
+
+    func updateLastRunTime() {
+        lastRunTime = Date()
+    }
+
+    func addWatchPath(_ url: URL) -> Bool {
+        return permissionManager.saveBookmark(for: url)
+    }
+
+    func removeWatchPath(_ path: String) {
+        permissionManager.removeBookmark(for: path)
+    }
+
+    /// Decodes the stored rules, or migrates the legacy pattern list when none are stored yet.
+    static func loadExclusionRules(from defaults: UserDefaults) -> (rules: ExclusionRules, needsWrite: Bool) {
+        if let data = defaults.data(forKey: Keys.exclusionRules) {
+            do {
+                return (try JSONDecoder().decode(ExclusionRules.self, from: data), false)
+            } catch {
+                Logger.error("Stored exclusion rules are unreadable; using legacy patterns, not overwriting: \(error)", log: .general)
+                return (ExclusionRulesMigration.migrate(legacyPatterns: defaults.stringArray(forKey: Keys.excludePatterns)), false)
+            }
+        }
+        let legacy = defaults.stringArray(forKey: Keys.excludePatterns)
+        return (ExclusionRulesMigration.migrate(legacyPatterns: legacy), true)
+    }
+
+    static func storeExclusionRules(_ rules: ExclusionRules, in defaults: UserDefaults) {
+        do {
+            defaults.set(try JSONEncoder().encode(rules), forKey: Keys.exclusionRules)
+        } catch {
+            Logger.error("Failed to persist exclusion rules: \(error)", log: .general)
+        }
+    }
+
+    func setCategory(_ category: ExclusionCategory, enabled: Bool) {
+        if enabled { exclusionRules.categories.insert(category) } else { exclusionRules.categories.remove(category) }
+    }
+
+    /// Adds a rule unless the trimmed value is empty or the same kind and value already exists.
+    @discardableResult
+    func addCustomRule(_ rule: CustomExclusionRule) -> Bool {
+        var rule = rule
+        rule.value = rule.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rule.value.isEmpty else { return false }
+        let duplicate = exclusionRules.customRules.contains {
+            $0.kind == rule.kind && $0.value.caseInsensitiveCompare(rule.value) == .orderedSame
+        }
+        guard !duplicate else { return false }
+        exclusionRules.customRules.append(rule)
+        return true
+    }
+
+    func removeCustomRule(id: UUID) {
+        exclusionRules.customRules.removeAll { $0.id == id }
+    }
+
+    /// Replaces the rule with the same id; a trimmed-empty value is rejected.
+    func updateCustomRule(_ rule: CustomExclusionRule) {
+        var rule = rule
+        rule.value = rule.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rule.value.isEmpty,
+              let index = exclusionRules.customRules.firstIndex(where: { $0.id == rule.id }) else { return }
+        let isDuplicate = exclusionRules.customRules.contains {
+            $0.id != rule.id && $0.kind == rule.kind && $0.value.lowercased() == rule.value.lowercased()
+        }
+        if isDuplicate { exclusionRules.customRules.remove(at: index) } else { exclusionRules.customRules[index] = rule }
+    }
+
+    func confirmReview(id: UUID) {
+        guard let index = exclusionRules.customRules.firstIndex(where: { $0.id == id }),
+              exclusionRules.customRules[index].needsReview else { return }
+        exclusionRules.customRules[index].needsReview = false
+    }
+
+    func replaceExclusionRules(_ rules: ExclusionRules) {
+        exclusionRules = rules
+    }
+
+    func setCorrespondentMapping(folder: String, correspondent: String) {
+        let key = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        correspondentMappings[key] = correspondent.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func removeCorrespondentMapping(folder: String) {
+        correspondentMappings.removeValue(forKey: folder)
+    }
+
+    nonisolated static func normalizedPostUploadAction(_ rawValue: String) -> String {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return PostUploadAction(rawValue: trimmed)?.rawValue ?? PostUploadAction.keep.rawValue
+    }
+
+    nonisolated static func normalizedArchiveFolderPath(_ rawValue: String) -> String {
+        PostUploadPathValidator.normalizedArchiveFolderPath(rawValue)
+    }
+
+    nonisolated static func normalizedMapping(_ rawValue: [String: String]) -> [String: String] {
+        var normalized: [String: String] = [:]
+        for (key, value) in rawValue {
+            let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedKey.isEmpty, !trimmedValue.isEmpty else { continue }
+            normalized[trimmedKey] = trimmedValue
+        }
+        return normalized
+    }
+
+    /// The settings that get normalized on load and written back once, under one schema version.
+    struct NormalizedConfig {
+        let postUploadAction: String
+        let archiveFolderPath: String
+        let correspondentMappings: [String: String]
+        let folderTagRules: [String: String]
+        let filenameTagRules: [String: String]
+        let filenameCorrespondentRules: [String: String]
+        let documentTypeRules: [String: String]
+    }
+
+    /// Writes the normalized values back exactly once, guarded by the config schema version, so a
+    /// later launch reads clean values instead of re-normalizing them on every start.
+    static func persistNormalizedConfigIfNeeded(defaults: UserDefaults, config: NormalizedConfig) {
+        let existingVersion = defaults.integer(forKey: Keys.configSchemaVersion)
+        guard existingVersion < currentConfigSchemaVersion else { return }
+
+        defaults.set(config.postUploadAction, forKey: Keys.postUploadAction)
+        defaults.set(config.archiveFolderPath, forKey: Keys.archiveFolderPath)
+        defaults.set(config.correspondentMappings, forKey: Keys.correspondentMappings)
+        defaults.set(config.folderTagRules, forKey: Keys.folderTagRules)
+        defaults.set(config.filenameTagRules, forKey: Keys.filenameTagRules)
+        defaults.set(config.filenameCorrespondentRules, forKey: Keys.filenameCorrespondentRules)
+        defaults.set(config.documentTypeRules, forKey: Keys.documentTypeRules)
+        defaults.set(currentConfigSchemaVersion, forKey: Keys.configSchemaVersion)
+    }
+}

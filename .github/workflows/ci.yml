@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install lint tools
+        run: brew install swiftlint swift-format
+
+      - name: swiftlint
+        run: swiftlint lint --strict
+
+      - name: swift-format lint
+        run: |
+          find Sources Tests -name "*.swift" -print0 \
+            | xargs -0 swift-format lint --configuration .swift-format
+
+  build-and-test:
+    needs: lint
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build
+            ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Build (debug)
+        run: swift build --build-tests
+
+      # Unused-code scan over the index store the build above just wrote. --strict fails on any
+      # finding; options live in .periphery.yml.
+      # Swift 6.4's default swiftbuild engine writes the store to .build/out; older toolchains
+      # used .build/debug/index/store.
+      - name: Periphery
+        run: |
+          brew install periphery
+          store=.build/out
+          [ -d "$store/v5" ] || store=.build/debug/index/store
+          periphery scan --skip-build --index-store-path "$store" \
+            --strict
+
+      # Serial, not --parallel: several suites share process-wide state — the single
+      # "connectionVault" Keychain item under SettingsStore.testKeychainService
+      # (ConnectionVaultStorageTests, CorruptVaultTests, UIRewriteVerificationTests'
+      # ConnectionSettings header round-trip tests) and the real NSStatusBar status item
+      # StatusMenuManager installs (NativeMenuTests, UIResponsivenessTests,
+      # UIRewriteVerificationTests' status-menu-summary tests) — and collide when multiple
+      # `--parallel` worker processes touch them at once.
+      - name: Test
+        run: swift test
+        env:
+          PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Sandbox disabled: SMAppService (login items) requires a paid Developer ID cert.
+         Re-enable if distributing via Mac App Store or switching back to SMAppService.
+         When re-enabling, also restore the SMAppService block in GeneralSettings.swift. -->
+    <!-- <key>com.apple.security.app-sandbox</key> -->
+    <!-- <true/> -->
+    <!-- <key>com.apple.security.files.user-selected.read-write</key> -->
+    <!-- <true/> -->
+    <!-- <key>com.apple.security.files.bookmarks.app-scope</key> -->
+    <!-- <true/> -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <key>com.apple.security.network.server</key>
+    <true/>
+</dict>
+</plist>

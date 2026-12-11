@@ -1,0 +1,60 @@
+name: Release
+
+# Runs when a version tag (v*) is pushed, or by hand from the Actions tab.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build
+            ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-release-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      # Serial, like ci.yml: the keychain tests share one service and fixed keys, so
+      # --parallel worker processes interleave them (VaultMigrationTests read another
+      # test's vault and failed the v2.0.1 release run).
+      - name: Run full test suite
+        run: swift test
+        # Same allowance as ci.yml: wall-clock perf budgets are tuned on an idle developer Mac, and
+        # the v2.0.1 release run failed a 1.0s routing budget at 1.07s while the runner was busy.
+        env:
+          PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
+
+      # Ad-hoc signed by default (no Developer ID secrets configured).
+      # To ship a Gatekeeper-clean build, add SIGNING_IDENTITY and
+      # NOTARY_PROFILE as repo secrets and export them here before
+      # invoking build-app.sh (NOTARY_PROFILE needs credentials already
+      # stored in the runner's keychain via notarytool — not viable on
+      # ephemeral hosted runners without a self-hosted, persistent
+      # macOS runner).
+      - name: Build .app (release)
+        run: ./scripts/build-app.sh
+
+      - name: Zip app bundle
+        run: |
+          cd build
+          ditto -c -k --sequesterRsrc --keepParent "Paperless Sync.app" "PaperlessSync-${{ github.ref_name }}.zip"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/PaperlessSync-${{ github.ref_name }}.zip
+          generate_release_notes: true
