@@ -1,4 +1,8 @@
-# Paperless Sync
+<p align="center">
+  <img src="docs/images/icon.png" width="128" alt="Paperless Sync app icon">
+</p>
+
+<h1 align="center">Paperless Sync</h1>
 
 **Drop a file in a folder. It shows up in Paperless-ngx.**
 
