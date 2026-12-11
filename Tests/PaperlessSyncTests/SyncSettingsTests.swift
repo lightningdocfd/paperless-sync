@@ -29,11 +29,11 @@ final class SyncSettingsTests: XCTestCase {
     func testSyncSettingsDoesNotLeakViaThePermissionManagerSubscription() throws {
         let permissionManager = PermissionManager()
         var settings: SyncSettings? = SyncSettings(permissionManager: permissionManager, defaults: try isolatedDefaults())
-        weak var weakSettings = settings
+        let weakSettings = WeakReference(settings)
 
         settings = nil
 
-        XCTAssertNil(weakSettings, "SyncSettings must deallocate once its only strong reference is released")
+        XCTAssertNil(weakSettings.value, "SyncSettings must deallocate once its only strong reference is released")
     }
 
     /// The "After Upload" settings UI writes `postUploadAction`/`archiveFolderPath` directly onto
@@ -75,4 +75,10 @@ final class SyncSettingsTests: XCTestCase {
         XCTAssertEqual(runtimeConfig.uploadConfig.postUploadAction, PostUploadAction.moveToArchive.rawValue)
         XCTAssertEqual(runtimeConfig.uploadConfig.archiveFolderPath, tempArchivePath)
     }
+}
+
+/// Holds a weak reference without a mutable local, which Swift 6.1 and 6.4 both accept without warnings.
+private final class WeakReference<T: AnyObject> {
+    private(set) weak var value: T?
+    init(_ value: T?) { self.value = value }
 }

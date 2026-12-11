@@ -53,6 +53,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         dependencies: NetworkMonitorDependencies,
         settingsDebounce: Duration = .milliseconds(1500),
         reprobeInterval: Duration = .seconds(60),
+        startsPathMonitor: Bool = true,
         reachabilityProbe: ReachabilityProbe? = nil
     ) {
         self.settingsDebounce = settingsDebounce
@@ -84,7 +85,8 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             }
             .store(in: &cancellables)
             
-        monitor.start(queue: monitorQueue)
+        // Tests turn the live path monitor off so only the edits under test can trigger a probe.
+        if startsPathMonitor { monitor.start(queue: monitorQueue) }
 
         locationManager.delegate = self
 
