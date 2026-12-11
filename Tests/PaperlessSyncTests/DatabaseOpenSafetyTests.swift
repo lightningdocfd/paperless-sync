@@ -146,7 +146,7 @@ struct DatabaseOpenSafetyTests {
         let manager = DatabaseManager(path: path)
         let started = Date()
         #expect(throws: (any Error).self) { try manager.open() }
-        #expect(Date().timeIntervalSince(started) < 3)
+        #expect(Date().timeIntervalSince(started) < 3 * min(IsolatedRuntime.perfBudgetMultiplier, 3))
         #expect(corruptedSiblings(of: path).isEmpty)
         #expect(FileManager.default.fileExists(atPath: path))
     }

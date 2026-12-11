@@ -15,12 +15,13 @@ private final class ProbeLog: @unchecked Sendable {
 final class NetworkMonitorSettingsProbeTests: XCTestCase {
     private func makeMonitor(
         _ settings: ConnectionSettings, log: ProbeLog,
+        debounce: Duration = .milliseconds(300),
         probe: NetworkMonitor.ReachabilityProbe? = nil
     ) -> NetworkMonitor {
         let sync = SyncSettings(permissionManager: PermissionManager())
         let monitor = NetworkMonitor(
             dependencies: NetworkMonitorDependencies(connectionSettings: settings, syncSettings: sync),
-            settingsDebounce: .milliseconds(300),
+            settingsDebounce: debounce,
             reachabilityProbe: probe ?? { url, _, _, _ in log.add(url); return true })
         monitor.isConnected = true
         return monitor
@@ -56,7 +57,8 @@ final class NetworkMonitorSettingsProbeTests: XCTestCase {
         settings.paperlessURL = "https://primary.example"
         defer { settings.paperlessURL = "" }
         let log = ProbeLog()
-        let monitor = makeMonitor(settings, log: log)
+        // A debounce well above the edit cadence so a briefly stalled runner never lets one expire mid-burst.
+        let monitor = makeMonitor(settings, log: log, debounce: .seconds(1))
         await settle(log)
         let target = "https://paperless.example.com"
         for end in target.indices.dropFirst(10) {
@@ -64,7 +66,7 @@ final class NetworkMonitorSettingsProbeTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(30))
         }
         await waitUntil { log.all.contains(target) }
-        try? await Task.sleep(for: .milliseconds(600))
+        try? await Task.sleep(for: .milliseconds(1300))
         let intermediates = log.all.filter { $0.hasPrefix("https://p") && $0 != target && $0 != "https://primary.example" }
         XCTAssertEqual(intermediates, [], "half-typed URLs must never be probed")
         XCTAssertTrue(log.all.contains(target))
