@@ -11,3 +11,5 @@ exclude_tests: true
 retain_codable_properties: true
 # @objc and NSObject-derived members are reached from AppKit selectors and delegates at runtime.
 retain_objc_accessible: true
+# Toolchains differ on whether $binding reads are indexed, so an ignore can be needed on one and superfluous on another.
+superfluous_ignore_comments: false

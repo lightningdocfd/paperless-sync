@@ -107,7 +107,7 @@ jobs:
         run: |
           store=.build/out
           [ -d "$store/v5" ] || store=.build/debug/index/store
-          periphery scan --skip-build --index-store-path "$store" --strict
+          periphery scan --skip-build --index-store-path "$store" --strict --no-superfluous-ignore-comments
 
       # Serial, not --parallel: suites share one Keychain item and the real NSStatusBar status item.
       - name: Test
