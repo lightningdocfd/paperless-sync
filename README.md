@@ -1,181 +1,153 @@
 # Paperless Sync
 
-Paperless Sync is a native macOS menu bar app for monitoring local folders and uploading documents to Paperless-ngx. It is designed as a low-touch document ingestion and backup helper, with local queueing, retry behavior, deduplication, and native macOS permission handling.
+**Drop a file in a folder. It shows up in Paperless-ngx.**
 
-> **Disclaimer:** Paperless Sync is an independent project. It is not affiliated with, endorsed by, or sponsored by the Paperless-ngx project. "Paperless-ngx" is referred to only to describe the server this app uploads to.
+Paperless Sync is a small macOS menu bar app that watches the folders you choose and sends every new
+document to your [Paperless-ngx](https://docs.paperless-ngx.com/) server, tagged and ready to search.
+Point your scanner at a folder, save a PDF from your browser, or drag in a photo of a receipt.
+Paperless Sync does the rest, quietly, in the background.
 
-## Current Status
+![Upload history in Paperless Sync](docs/images/history.png)
 
-**Built as a single-user, locally installed app.** See [Status and limitations](#status-and-limitations).
+> Paperless Sync is an independent project. It is not affiliated with, endorsed by, or sponsored by the
+> Paperless-ngx project. "Paperless-ngx" is named only to describe the server this app uploads to.
 
-- Platform target: macOS 15+
-- Package manager: Swift Package Manager
-- App type: native menu bar app bundled from an SPM executable
-- Language mode: **Swift 6** (`swift-tools-version: 6.0`, `.swiftLanguageMode(.v6)` on both
-  targets) — data-race safety is enforced as errors, in every configuration
-- Build: `swift build` completes clean — 0 errors, 0 warnings, debug and release
-- Tests: `swift test` (XCTest and Swift Testing suites)
-- Lint: `swiftlint lint --strict` is expected to report 0 violations
-- Database schema: v11, with forward-version refusal on open
+## Why you might want it
 
-### What "ready" covers
+Paperless-ngx is a great home for your documents, but getting files into it usually means opening a
+browser, dragging them in, and remembering what you already uploaded. Paperless-ngx's own consume folder
+needs to live on the server. Paperless Sync fills the gap for the files that start life on your Mac.
 
-Correctness and data safety are the bar here, not distribution. The upload path
-treats `POST /api/documents/post_document/` as asynchronous: a 2xx means the
-bytes were queued, so any destructive post-upload action waits on the consume
-task reaching SUCCESS before it moves or trashes the original. Retention only
-prunes finished history (`done`/`skipped`) and never deletes `pending`,
-`failed`, or `awaiting_confirmation` rows. Queue claiming is atomic with lease
-expiry, so a crash mid-upload recovers rather than stranding work.
+- **Set it and forget it.** Choose your folders once. New files are picked up within seconds.
+- **It never loses a file.** Uploads are queued on disk, so a closed laptop lid, a dropped connection or
+  a server restart only delays things. Everything is retried automatically.
+- **It never deletes a file before Paperless has it.** If you ask it to move or trash originals after
+  upload, it waits until your server confirms the document was actually stored.
+- **No double uploads.** Files are fingerprinted, so a document you already sent is recognized and
+  skipped, even if you renamed it.
+- **It stays out of the way.** It lives in the menu bar, pauses itself on Low Power Mode or when the
+  network is down, and stops when you tell it to.
 
-Credentials — URLs, tokens, passwords, custom headers, TLS and pinning flags —
-live in a single Keychain blob, not `UserDefaults`. Migration out of the legacy
-plaintext storage is gated on a schema version rather than on field values, and
-the legacy keys are deleted once migrated. The Keychain item uses
-`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`. `scripts/build-app.sh` signs the bundle with the
-hardened runtime (ad-hoc by default), and `scripts/install-app.sh` installs it root-owned.
+## Features
 
-### Known limitations
+**Folder watching**
+- Watch any number of folders, including their sub-folders
+- Waits until a file has finished being written before uploading it, so half-saved scans are never sent
+- Built-in exclusions for archives, temporary files, system files, developer folders, images and
+  audio/video, plus your own rules by extension, folder or filename, with a tester that shows what
+  would be skipped
+- Folders on drives that are not mounted are remembered and never lose their history
 
-- Several UI polish and routing-surface items remain open; see the issue tracker.
-  None of them affect upload correctness or data safety.
+**Organizing**
+- Turn folder names into Paperless tags automatically (`Scans/Taxes/2025` can become the tags
+  *Scans*, *Taxes*, *2025*)
+- Rules that set tags, correspondents and document types from folder or filename patterns
 
-### Deliberately out of scope
+**Reliable uploading**
+- Token or username and password sign-in, an optional second server address for when you are away
+  from home, custom headers, self-signed certificate support and certificate pinning
+- Automatic retry with back-off, and a circuit breaker that stops hammering a server that is down
+- When the server is simply unreachable, uploads wait quietly instead of counting as failures
+- Optional post-upload action: keep the original, move it to an archive folder, or move it to the Trash
 
-Ad-hoc signing is sufficient for a single-user local build. A Developer ID
-certificate, notarization, Sparkle-style auto-update, `SMAppService` login items,
-and App Store submission all solve distribution problems this install does not
-have. `scripts/build-app.sh` already accepts `SIGNING_IDENTITY` and
-`NOTARY_PROFILE` if that ever changes.
+**See what is happening**
+- A history of every file with its status, a link that opens the finished document in Paperless, and a
+  built-in preview
+- **Preview Upload** shows exactly which tags, correspondent and server a file would get, before it goes
+- Stats for queue age, retries and server reachability
+- Notifications for failures that need your attention
+- Start at login, database backup and restore, and a diagnostics export for bug reports
 
-## Status and limitations
+**Private by design**
+- Credentials live in the macOS Keychain, never in plain preference files
+- Your documents go only to the server you configure. There is no telemetry and no third-party service
+- Diagnostics exports redact file names, folder names and server addresses
 
-- Paperless Sync is a single-user, local app. No prebuilt, notarized release is provided: builds are ad-hoc signed (hardened runtime) and not notarized, so
-  Gatekeeper will reject the bundle on other Macs unless you sign it yourself
-  (`SIGNING_IDENTITY` and `NOTARY_PROFILE` are accepted by `scripts/build-app.sh`).
-  There is no auto-update and no App Store build.
-- A Paperless URL may use plain `http://`. Over HTTP the API token or password
-  travels unencrypted (Settings shows a warning); use HTTPS outside a trusted
-  local network.
-- Credentials live in one Keychain item, but any process running as your user
-  and able to reach that item, or to replace the app bundle, is not stopped by
-  this app. Root-owned installation only raises the bar for replacing the binary.
-- On start, only files whose newest date (modified, created or added to the
-  folder) is at or after the last completed scan are imported; uploads
-  are decided by size, mtime and content hash, and a destructive post-upload
-  action waits for the server to confirm the document.
-- Not covered: multi-user or multi-Mac setups, a library browser or editor
-  (the Paperless web UI does that), and Windows or Linux. Open polish items are
-  tracked in the issue tracker.
+## Getting started
 
-## Core Features
+Paperless Sync is built from source. There is no pre-built download yet, and builds are signed only
+locally, which is why you build it yourself.
 
-- Watches one or more folders recursively using `FSEvents`
-- Queues discovered files in SQLite for durable processing
-- Uploads to Paperless-ngx with token or basic auth
-- Supports tag extraction from folder structure
-- Supports folder and filename routing rules for tags, correspondents, and document types
-- Supports local and optional server-side deduplication
-- Supports dry-run upload previews and configurable post-upload actions
-- Handles retries, explicit pause reasons, health metrics, diagnostics export, and upload history
-
-## Requirements
-
-- macOS 15 or later
-- Swift 6.0 toolchain or later (Xcode 16+; developed against Swift 6.3)
-
-## Build and Run
-
-### Xcode
-
-1. Open this repository root in Xcode.
-2. Select the `PaperlessSync` scheme.
-3. Run with `Cmd+R`.
-
-### Command line
-
-For normal package builds:
+**You need:** a Mac running macOS 15 or later, Xcode 16 or later (or its command-line tools), and a
+Paperless-ngx server with an API token (create one under your profile in Paperless-ngx).
 
 ```bash
-swift build
-```
-
-To run the executable directly during development:
-
-```bash
-swift run PaperlessSync
-```
-
-For a bundled `.app` build with `Info.plist` and ad-hoc signing:
-
-```bash
+git clone <this repository's URL>
+cd paperless-sync
 ./scripts/build-app.sh
+open "build/Paperless Sync.app"
 ```
 
-The app bundle will be created under `build/Paperless Sync.app`.
-
-## Test
+To install it into `/Applications` (it asks for your password so the app can be owned by root):
 
 ```bash
-swift test
+./scripts/install-app.sh
 ```
 
-## Configuration
+Then:
 
-After launch, open the menu bar item and use **Settings** to configure:
+1. Click the Paperless Sync icon in the menu bar and open **Settings**.
+2. On **Connection**, enter your Paperless-ngx address and API token, then press **Test Connection**.
+3. On **Sync Rules**, add the folders to watch.
+4. Drop a file into one of them and watch it appear under **History**.
 
-- primary and optional secondary Paperless URL
-- API token or username/password
-- watch folders
-- exclusions: built-in categories (archives, temporary files, images, …) plus typed custom rules, with a tester that previews what would be excluded
-- deduplication and upload behavior
-- pause behavior for network and power conditions
-- upload routing rules and post-upload actions
+macOS will ask for permission the first time a folder is used. Pick folders with the folder chooser in
+Settings. If a protected folder cannot be read, grant Paperless Sync access in
+System Settings → Privacy & Security.
 
-## Operations
+### Good to know
 
-- Use **History → Preview Upload** to inspect routing, dedup decisions, and the selected server before uploading.
-- Once an upload is confirmed, its History row links to the document: click the arrow to open it in the Paperless web UI, or right-click → **Preview Document** for a read-only preview.
-- Use **Stats** to review pause reason, queue age, retry backlog, and secondary reachability.
-- Use **Settings → Advanced → Export Diagnostics...** to generate a redacted support bundle.
-- Use **Settings → Advanced** for database backup and restore.
+- Use `https://`. Over plain `http://` your token travels unencrypted, so Paperless Sync refuses to send
+  it to a non-local `http://` server unless you explicitly allow that in Settings.
+- Behind a single sign-on proxy such as Authentik? See [docs/paperless-behind-sso.md](docs/paperless-behind-sso.md).
+- When you add a folder that already contains files, Paperless Sync asks once whether to upload the
+  existing files or only new ones from now on.
+- It is a single-user app for one Mac. It does not browse or edit your library; the Paperless-ngx web
+  interface does that.
 
-## Install
+## Contributing
+
+Contributions are welcome, whether that is a bug report, a fix, a test, or an idea.
+
+- **Found a bug?** Open an issue from the repository's **Issues** tab. Please include your macOS
+  version, the app version, what you expected, and what happened. If you can, attach a diagnostics
+  export from **Settings → Advanced → Export Diagnostics**. It redacts file names, folder names and
+  server addresses, but skim it before sharing.
+- **Have an idea?** Open an issue first so we can talk it through before you spend time on code.
+- **Want to fix something?** Fork the repository, make your change on a branch, and open a pull
+  request. Small, focused pull requests are easiest to review.
+- **Security problem?** Please do not file it publicly. Use the repository's private vulnerability
+  reporting (Security tab → Report a vulnerability).
+
+Before you open a pull request, please make sure these pass:
 
 ```bash
-./scripts/build-app.sh && ./scripts/install-app.sh
+swift build          # builds with zero warnings
+swift test           # the full suite, run serially
+swiftlint lint --strict
 ```
 
-`install-app.sh` copies the bundle to `/Applications` owned by root (it prompts for
-your password via `sudo`; set `DEST=` to install elsewhere). Re-run it after every build.
+New behavior should come with a test, and docs should change in the same pull request as the code.
+Note that contributions are accepted under the project license below.
 
-The app does not request Full Disk Access itself. Watch folders are added through the
-folder picker; if a folder is unreadable (for example a protected location), grant
-Full Disk Access to Paperless Sync in System Settings. If Paperless-ngx sits behind an SSO proxy, see `docs/paperless-behind-sso.md`
-for the setup.
+## For developers
 
-## Repository Notes
-
-- Supplementary docs live under `docs/`; open
-  polish items are tracked in the issue tracker
-- `build/` and local logs are generated artifacts and are ignored by git
-
-## High-Level Structure
+Paperless Sync is a SwiftUI and Swift Package Manager app (Swift 6 language mode), using FSEvents for
+file watching, SQLite for the durable upload queue and URLSession for networking.
 
 - `Sources/PaperlessSync/PaperlessSyncApp.swift`: app entry point
-- `Sources/PaperlessSync/Utilities/`: infrastructure and coordination code
+- `Sources/PaperlessSync/Utilities/`: sync engine, networking, persistence, monitoring, settings
 - `Sources/PaperlessSync/Views/`: SwiftUI views
-- `Tests/PaperlessSyncTests/`: unit, integration, and stress-style tests
-- `docs/`: supplementary setup guides
+- `Tests/PaperlessSyncTests/`: unit, integration and stress tests
+- `docs/`: setup guides
+
+Useful commands: `swift run PaperlessSync` for a quick debug run, or `open -a Xcode .` to work in Xcode.
+Use `./scripts/build-app.sh` for a real `.app` bundle, since menu bar behavior and notifications need
+one.
 
 ## License
 
 Paperless Sync is licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`); see [LICENSE](LICENSE). Copyright (C) Paperless Sync contributors.
-Every Swift source file carries an `SPDX-License-Identifier: GPL-3.0-only` header.
 
-## App icon
-
-The app icon (`Sources/PaperlessSync/icon.png`, a 1024x1024 source image) is
-AI-generated artwork supplied by the project owner. `scripts/generate-icon.sh`
-regenerates `AppIcon.icns` from it with `sips` and `iconutil`.
+The app icon (`Sources/PaperlessSync/icon.png`) is AI-generated artwork.
