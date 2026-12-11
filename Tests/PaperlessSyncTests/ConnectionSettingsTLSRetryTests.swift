@@ -20,7 +20,6 @@ final class ConnectionSettingsTLSRetryTests: XCTestCase {
     override func tearDown() async throws {
         keychain.delete(key: ConnectionSettings.SecureKeys.connectionVault)
         InsecureHTTPPolicy.isAllowed = false
-        try await super.tearDown()
     }
 
     private func settle(edit: (ConnectionSettings) -> Void) async -> Int {

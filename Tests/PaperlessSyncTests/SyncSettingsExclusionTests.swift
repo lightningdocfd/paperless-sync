@@ -10,14 +10,12 @@ final class SyncSettingsExclusionTests: XCTestCase {
     private var defaults: UserDefaults!
 
     override func setUp() async throws {
-        try await super.setUp()
         suiteName = "com.paperlesssync.macos.tests.exclusions.\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     }
 
     override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suiteName)
-        try await super.tearDown()
     }
 
     private func makeSettings() -> SyncSettings {

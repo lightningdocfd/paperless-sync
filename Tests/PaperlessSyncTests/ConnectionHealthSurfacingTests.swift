@@ -34,7 +34,6 @@ final class ConnectionHealthSurfacingTests: XCTestCase {
     override func tearDown() async throws {
         keychain.delete(key: ConnectionSettings.SecureKeys.connectionVault)
         keychain.delete(key: ConnectionSettings.SecureKeys.connectionVaultCorruptBackup)
-        try await super.tearDown()
     }
 
     // MARK: Vault status
