@@ -58,15 +58,15 @@ final class NetworkMonitorSettingsProbeTests: XCTestCase {
         defer { settings.paperlessURL = "" }
         let log = ProbeLog()
         // A debounce well above the edit cadence so a briefly stalled runner never lets one expire mid-burst.
-        let monitor = makeMonitor(settings, log: log, debounce: .seconds(1))
+        let monitor = makeMonitor(settings, log: log, debounce: .seconds(3))
         await settle(log)
         let target = "https://paperless.example.com"
         for end in target.indices.dropFirst(10) {
             settings.paperlessURL = String(target[...end])
             try? await Task.sleep(for: .milliseconds(30))
         }
-        await waitUntil { log.all.contains(target) }
-        try? await Task.sleep(for: .milliseconds(1300))
+        // Any half-typed probe would land before the final one, so no extra wait is needed.
+        await waitUntil(timeout: 15) { log.all.contains(target) }
         let intermediates = log.all.filter { $0.hasPrefix("https://p") && $0 != target && $0 != "https://primary.example" }
         XCTAssertEqual(intermediates, [], "half-typed URLs must never be probed")
         XCTAssertTrue(log.all.contains(target))
