@@ -75,12 +75,15 @@ actor FileEventIntake {
     /// Asks the owner for a full rescan; invoked once per burst of dropped events.
     private let resync: @Sendable () -> Void
     private var resyncRequested = false
+    // periphery:ignore - test hook: reports the latched-resync state
     /// True while a resync request is latched awaiting the drain that re-arms it.
     var isResyncLatched: Bool { resyncRequested }
 
+    // periphery:ignore - test hook: reports in-flight stabilization
     /// True while `path` is being stabilized.
     func isInFlight(_ path: String) -> Bool { inFlight.contains(path) }
 
+    // periphery:ignore - test hook: reports held replay events
     /// True while an event for an in-flight `path` is held for replay.
     func hasPendingReplay(for path: String) -> Bool { replay[path] != nil }
     /// Every dropped event in the current burst, from the stream buffer or the pending-set cap.

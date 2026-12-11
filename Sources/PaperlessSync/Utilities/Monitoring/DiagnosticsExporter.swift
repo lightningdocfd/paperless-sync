@@ -121,6 +121,7 @@ enum DiagnosticsExporter {
         let hasFileHash: Bool
     }
 
+    // periphery:ignore - entry points used by the settings UI and tests
     @MainActor
     static func export(
         to url: URL,
@@ -171,6 +172,7 @@ enum DiagnosticsExporter {
         }
     }
 
+    // periphery:ignore - bundle builder exercised by tests
     @MainActor
     static func makeBundle(
         settings: DiagnosticsSettingsSources,
@@ -207,6 +209,7 @@ enum DiagnosticsExporter {
         }
     }
 
+    // periphery:ignore - bundle builder exercised by tests
     @MainActor
     static func makeBundle(
         settings: DiagnosticsSettingsSources,

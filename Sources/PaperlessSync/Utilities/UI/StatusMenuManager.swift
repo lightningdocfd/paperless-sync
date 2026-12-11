@@ -168,6 +168,7 @@ final class StatusMenuManager: NSObject, NSMenuDelegate {
     struct StatusPresentation {
         let title: String
         let color: NSColor
+        // periphery:ignore - read by the menu rendering in tests
         let isError: Bool
     }
 

@@ -26,6 +26,7 @@ final class LifecycleCoordinator {
         self.notificationManager = notificationManager
     }
 
+    // periphery:ignore - called through the lifecycle runtime in tests and by the startup task
     /// Performs essential startup maintenance work.
     ///
     /// Every database call here blocks on `DatabaseManager`'s serial queue, and a VACUUM rewrites
@@ -66,6 +67,7 @@ final class LifecycleCoordinator {
         notificationManager.requestPermission()
     }
 
+    // periphery:ignore - called through the lifecycle runtime in tests and by the shutdown path
     /// Performs essential shutdown maintenance work.
     ///
     /// Deliberately does *not* VACUUM. AppKit does not wait for work spawned from

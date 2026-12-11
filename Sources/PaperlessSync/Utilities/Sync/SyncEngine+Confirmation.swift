@@ -562,6 +562,7 @@ extension SyncEngine {
         return .authFailed
     }
 
+    // periphery:ignore:parameters netError
     /// Feeds one 401/403 to the auth breaker and raises the once-per-outage notification; touches no row.
     func recordAuthRejection(_ netError: NetworkError, notify: NotificationTarget) async {
         let result = await circuitBreaker.recordAuthFailure()

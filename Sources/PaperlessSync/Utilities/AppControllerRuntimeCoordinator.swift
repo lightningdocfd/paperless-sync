@@ -11,6 +11,7 @@ final class AppControllerRuntimeCoordinator {
     private let syncEngine: SyncEngine
     private let uiOrchestrator: UIOrchestrator
     private let lifecycleCoordinator: LifecycleCoordinator
+    // periphery:ignore - keeps the settings object alive for the coordinator's lifetime
     private let syncSettings: SyncSettings
     private var lifecycleCancellables = Set<AnyCancellable>()
     private var housekeepingTask: Task<Void, Never>?

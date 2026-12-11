@@ -88,6 +88,7 @@ struct PaperlessSyncApp: App {
 
     // MARK: - Single Instance Guard
 
+    // periphery:ignore - test seam: pure launch-guard logic exercised by tests
     /// Pure decision helper, unit-testable without `NSRunningApplication`: should this launch
     /// yield to an instance that's already running? A login item plus a manual `open -n` (or a
     /// `swift run` alongside the installed app) would otherwise run two FSEvents monitors and two
@@ -172,6 +173,7 @@ struct PaperlessSyncApp: App {
     /// it directly and safely.
     private static var stabilityResetWorkItem: DispatchWorkItem?
 
+    // periphery:ignore - test seam: cancels the crash-counter reset in test teardown
     /// Cancels the pending 60 s crash-counter reset (test teardown seam; checkCrashStatus replaces it on re-entry).
     static func cancelStabilityReset() {
         stabilityResetWorkItem?.cancel()

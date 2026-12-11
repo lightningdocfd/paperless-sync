@@ -112,6 +112,7 @@ extension SyncEngine {
     // attempt regardless — `checkDeduplicate` only persists the computed hash to the database, not
     // back onto this struct — so hash-presence alone already cannot fire before the row has been
     // through at least one prior cycle.
+    // periphery:ignore:parameters enableHashDedup
     func resumeByChecksumIfAny(
         item: QueueItem,
         notify: NotificationTarget,
