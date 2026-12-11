@@ -109,10 +109,11 @@ jobs:
           [ -d "$store/v5" ] || store=.build/debug/index/store
           periphery scan --skip-build --index-store-path "$store" --strict --no-superfluous-ignore-comments
 
-      # Serial, not --parallel: suites share one Keychain item and the real NSStatusBar status item.
+      # Serial, including Swift Testing: suites share one Keychain item and the real NSStatusBar status item, and
+      # blocking tests starve the timer-based ones on a 3-core runner.
       - name: Test
         shell: bash
-        run: swift test 2>&1 | tee test.log
+        run: swift test --no-parallel 2>&1 | tee test.log
         env:
           PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
 

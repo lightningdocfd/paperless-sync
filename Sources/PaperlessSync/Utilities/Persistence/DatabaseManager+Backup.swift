@@ -208,6 +208,33 @@ extension DatabaseManager {
         }
     }
 
+    /// Opens `sourceUrl` read-only and reads its schema version. A WAL-mode copy without its -wal/-shm
+    /// cannot be opened read-only normally, so the second attempt opens it immutable.
+    private static func openForValidation(_ sourceUrl: URL) throws -> (OpaquePointer?, Int) {
+        let immutableURI = sourceUrl.standardizedFileURL.absoluteString + "?immutable=1"
+        let attempts: [(target: String, flags: Int32)] = [
+            (sourceUrl.path, SQLITE_OPEN_READONLY),
+            (immutableURI, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI)
+        ]
+        var opened = false
+        for attempt in attempts {
+            var handle: OpaquePointer?
+            guard sqlite3_open_v2(attempt.target, &handle, attempt.flags, nil) == SQLITE_OK else {
+                sqlite3_close_v2(handle)
+                continue
+            }
+            opened = true
+            var stmt: OpaquePointer?
+            defer { sqlite3_finalize(stmt) }
+            if sqlite3_prepare_v2(handle, "PRAGMA user_version;", -1, &stmt, nil) == SQLITE_OK,
+               sqlite3_step(stmt) == SQLITE_ROW {
+                return (handle, Int(sqlite3_column_int(stmt, 0)))
+            }
+            sqlite3_close_v2(handle)
+        }
+        throw DatabaseError.restoreSourceInvalid(opened ? "could not read schema version" : "could not open as a database")
+    }
+
     /// Validates a restore source before `restoreDatabase` swaps it in. Every failure throws: an
     /// empty file, random bytes, a foreign SQLite database without the queue table, a future
     /// schema, or a failed integrity check must never reach the live database path.
@@ -223,25 +250,8 @@ extension DatabaseManager {
             throw DatabaseError.restoreSourceInvalid("file is empty")
         }
 
-        var validationDB: OpaquePointer?
-        // Immutable: a WAL-mode copy without its -wal/-shm cannot be opened read-only any other way.
-        let immutableURI = sourceUrl.standardizedFileURL.absoluteString + "?immutable=1"
-        let openResult = sqlite3_open_v2(immutableURI, &validationDB, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
-        // Close unconditionally: SQLite allocates a handle even on failure.
+        let (validationDB, version) = try openForValidation(sourceUrl)
         defer { sqlite3_close_v2(validationDB) }
-        guard openResult == SQLITE_OK else {
-            throw DatabaseError.restoreSourceInvalid("could not open as a database")
-        }
-
-        var versionStmt: OpaquePointer?
-        guard sqlite3_prepare_v2(validationDB, "PRAGMA user_version;", -1, &versionStmt, nil) == SQLITE_OK,
-              sqlite3_step(versionStmt) == SQLITE_ROW
-        else {
-            sqlite3_finalize(versionStmt)
-            throw DatabaseError.restoreSourceInvalid("could not read schema version")
-        }
-        let version = Int(sqlite3_column_int(versionStmt, 0))
-        sqlite3_finalize(versionStmt)
         if version > currentSchemaVersion {
             throw DatabaseError.migrationFailed(version, "Future schema")
         }
