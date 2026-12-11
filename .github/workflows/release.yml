@@ -1,60 +1,60 @@
 name: Release
 
-# Runs when a version tag (v*) is pushed, or by hand from the Actions tab.
+# Runs when a version tag (v*) is pushed. The tag must match CFBundleShortVersionString in Info.plist.
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-release:
+  release:
     runs-on: macos-15
+    timeout-minutes: 75
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Swift version
-        run: swift --version
+      - name: Tag matches app version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+          if [ "$TAG" != "v$version" ]; then
+            echo "Tag $TAG does not match Info.plist version $version" >&2
+            exit 1
+          fi
 
-      - name: Cache SwiftPM
-        uses: actions/cache@v4
-        with:
-          path: |
-            .build
-            ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-release-${{ hashFiles('Package.resolved') }}
-          restore-keys: |
-            spm-${{ runner.os }}-
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
 
-      # Serial, like ci.yml: the keychain tests share one service and fixed keys, so
-      # --parallel worker processes interleave them (VaultMigrationTests read another
-      # test's vault and failed the v2.0.1 release run).
+      # Serial, like ci.yml: the keychain tests share one service and fixed keys.
       - name: Run full test suite
         run: swift test
-        # Same allowance as ci.yml: wall-clock perf budgets are tuned on an idle developer Mac, and
-        # the v2.0.1 release run failed a 1.0s routing budget at 1.07s while the runner was busy.
         env:
           PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
 
-      # Ad-hoc signed by default (no Developer ID secrets configured).
-      # To ship a Gatekeeper-clean build, add SIGNING_IDENTITY and
-      # NOTARY_PROFILE as repo secrets and export them here before
-      # invoking build-app.sh (NOTARY_PROFILE needs credentials already
-      # stored in the runner's keychain via notarytool — not viable on
-      # ephemeral hosted runners without a self-hosted, persistent
-      # macOS runner).
+      # Ad-hoc signed. A Gatekeeper-clean build needs a Developer ID identity and notarization
+      # credentials, which hosted runners cannot hold; see the signing notes in scripts/build-app.sh.
       - name: Build .app (release)
         run: ./scripts/build-app.sh
 
-      - name: Zip app bundle
+      - name: Package
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           cd build
-          ditto -c -k --sequesterRsrc --keepParent "Paperless Sync.app" "PaperlessSync-${{ github.ref_name }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent "Paperless Sync.app" "PaperlessSync-${TAG}.zip"
+          shasum -a 256 "PaperlessSync-${TAG}.zip" > "PaperlessSync-${TAG}.zip.sha256"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: build/PaperlessSync-${{ github.ref_name }}.zip
+          files: |
+            build/PaperlessSync-${{ github.ref_name }}.zip
+            build/PaperlessSync-${{ github.ref_name }}.zip.sha256
           generate_release_notes: true

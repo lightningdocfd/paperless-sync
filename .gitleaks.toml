@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake header values used to test log masking"
+paths = ['''Tests/PaperlessSyncTests/LogMaskingTests\.swift''']

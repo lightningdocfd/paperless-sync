@@ -1,0 +1,27 @@
+name: Stress tests
+
+# Manual only: the long concurrency, chaos and churn suites, which are too slow for every push.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stress:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Stress suites
+        shell: bash
+        run: swift test --filter 'NuclearStressTests|ChaosTests|LifecycleChurnStressTests' 2>&1 | tee test.log
+        env:
+          PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: stress-test-log
+          path: test.log
+          retention-days: 7

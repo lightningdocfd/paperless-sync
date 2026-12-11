@@ -6,21 +6,79 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  lint:
-    runs-on: macos-15
+  # Decides whether the macOS jobs are needed; docs-only changes skip them.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
+            files=$(git diff --name-only "$BASE" "$HEAD_SHA" 2>/dev/null || true)
+            other=$(printf '%s\n' "$files" | grep -vE '^(docs/|.*\.md$|LICENSE$|\.github/dependabot\.yml$)' || true)
+            if [ -n "$files" ] && [ -z "$other" ]; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # Cheap checks that need no Mac: secret scan over the full history and workflow lint.
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan (gitleaks)
+        run: |
+          curl -sSfL -o gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tgz" | sha256sum -c -
+          tar -xzf gl.tgz gitleaks
+          ./gitleaks detect --source . --config .gitleaks.toml --no-banner --redact
+
+      - name: Workflow lint (actionlint)
+        run: |
+          curl -sSfL -o al.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  al.tgz" | sha256sum -c -
+          tar -xzf al.tgz actionlint
+          ./actionlint
+
+  # Minimum supported toolchain: lint, build, unused-code scan and the full serial test suite.
+  macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
 
       - name: Install lint tools
-        run: brew install swiftlint swift-format
+        run: brew install swiftlint swift-format periphery
 
       - name: swiftlint
         run: swiftlint lint --strict
@@ -30,48 +88,53 @@ jobs:
           find Sources Tests -name "*.swift" -print0 \
             | xargs -0 swift-format lint --configuration .swift-format
 
-  build-and-test:
-    needs: lint
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Swift version
-        run: swift --version
-
       - name: Cache SwiftPM
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .build
             ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            spm-${{ runner.os }}-
+            spm-${{ runner.os }}-${{ hashFiles('Package.swift') }}-
 
-      - name: Build (debug)
+      - name: Build (debug, with tests)
         run: swift build --build-tests
 
-      # Unused-code scan over the index store the build above just wrote. --strict fails on any
-      # finding; options live in .periphery.yml.
-      # Swift 6.4's default swiftbuild engine writes the store to .build/out; older toolchains
-      # used .build/debug/index/store.
+      # --strict fails on any finding; options live in .periphery.yml. Newer toolchains write the
+      # index store to .build/out, older ones to .build/debug/index/store.
       - name: Periphery
         run: |
-          brew install periphery
           store=.build/out
           [ -d "$store/v5" ] || store=.build/debug/index/store
-          periphery scan --skip-build --index-store-path "$store" \
-            --strict
+          periphery scan --skip-build --index-store-path "$store" --strict
 
-      # Serial, not --parallel: several suites share process-wide state — the single
-      # "connectionVault" Keychain item under SettingsStore.testKeychainService
-      # (ConnectionVaultStorageTests, CorruptVaultTests, UIRewriteVerificationTests'
-      # ConnectionSettings header round-trip tests) and the real NSStatusBar status item
-      # StatusMenuManager installs (NativeMenuTests, UIResponsivenessTests,
-      # UIRewriteVerificationTests' status-menu-summary tests) — and collide when multiple
-      # `--parallel` worker processes touch them at once.
+      # Serial, not --parallel: suites share one Keychain item and the real NSStatusBar status item.
       - name: Test
-        run: swift test
+        shell: bash
+        run: swift test 2>&1 | tee test.log
         env:
           PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
+
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-log
+          path: test.log
+          retention-days: 7
+
+  # Newest toolchain on the latest image, build only: flags language or SDK drift early.
+  newest-toolchain:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Build (debug, with tests)
+        run: swift build --build-tests
