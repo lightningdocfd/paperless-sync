@@ -70,7 +70,8 @@ struct CertificateValidatorTests {
     @Test func leafCertificateReturnsChainLeaf() throws {
         let cert = try certificate(from: Self.selfSignedBase64)
         let leaf = try #require(CertificateValidator.leafCertificate(from: trust(for: cert)))
-        try #expect(SecCertificateCopyData(leaf) as Data == der(Self.selfSignedBase64))
+        let expectedLeaf = try der(Self.selfSignedBase64)
+        #expect(SecCertificateCopyData(leaf) as Data == expectedLeaf)
     }
 
     /// Fail closed: `SecTrustCopyCertificateChain` returns nil when no chain can be built. That
@@ -90,6 +91,7 @@ struct CertificateValidatorTests {
         let leafCert = try certificate(from: Self.caIssuedLeafBase64)
         let otherCert = try certificate(from: Self.selfSignedBase64)
         let picked = try #require(CertificateValidator.leafCertificate(fromChain: [leafCert, otherCert]))
-        try #expect(SecCertificateCopyData(picked) as Data == der(Self.caIssuedLeafBase64))
+        let expectedPicked = try der(Self.caIssuedLeafBase64)
+        #expect(SecCertificateCopyData(picked) as Data == expectedPicked)
     }
 }

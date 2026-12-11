@@ -29,7 +29,7 @@ final class SyncSettingsTests: XCTestCase {
     func testSyncSettingsDoesNotLeakViaThePermissionManagerSubscription() throws {
         let permissionManager = PermissionManager()
         var settings: SyncSettings? = SyncSettings(permissionManager: permissionManager, defaults: try isolatedDefaults())
-        weak let weakSettings = settings
+        weak var weakSettings = settings
 
         settings = nil
 
