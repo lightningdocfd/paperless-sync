@@ -74,14 +74,14 @@ extension ConnectionSettings {
 
     func performRetry() {
         guard let repo = syncRepo else { return }
-        Task.detached { [weak self] in
+        Task { [weak self] in
             do {
-                try repo.resetAllFailures()
+                try await Task.detached { try repo.resetAllFailures() }.value
             } catch {
                 Logger.error("Failed to reset failures after settings change: \(error)", log: .general)
                 return
             }
-            await MainActor.run { self?.syncTrigger?() }
+            self?.syncTrigger?()
         }
     }
 
