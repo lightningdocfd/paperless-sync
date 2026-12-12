@@ -180,7 +180,9 @@ final class SessionLifecycleTests: XCTestCase {
         let (_, controller) = makeRuntimeController(startBackgroundWork: false)
         let db = controller.db
         let held = expectation(description: "queue held")
-        Task.detached {
+        // A plain dispatch thread, so the blocked queue never occupies a cooperative-pool thread
+        // (a 3-core runner would otherwise starve the shutdown timeout's own timer).
+        DispatchQueue.global().async {
             db.queue.sync {
                 held.fulfill()
                 Thread.sleep(forTimeInterval: 6)
