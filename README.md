@@ -69,8 +69,9 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 
 ## Getting started
 
-Paperless Sync is built from source. There is no pre-built download yet, and builds are signed only
-locally, which is why you build it yourself.
+Each [release](https://github.com/lightningdocfd/paperless-sync/releases) has a zipped app with a SHA-256
+checksum. It is ad-hoc signed and not notarized, so macOS Gatekeeper will block the first launch:
+right-click the app and choose Open, or build it yourself from source as below.
 
 **You need:** a Mac running macOS 15 or later, Xcode 16 or later (or its command-line tools), and a
 Paperless-ngx server with an API token (create one under your profile in Paperless-ngx).
