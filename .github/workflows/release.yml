@@ -34,6 +34,8 @@ jobs:
 
       # Serial, like ci.yml: the keychain tests share one service and fixed keys.
       - name: Run full test suite
+        env:
+          PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
         run: swift test --no-parallel
         env:
           PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"

@@ -35,8 +35,8 @@ final class Round10EmptyFileOrderingTests: XCTestCase {
     private func makeIntake(repo: MockQueueRepository, minimumQuietPeriod: TimeInterval) -> FileEventIntake {
         FileEventIntake(
             syncRepo: repo,
-            settleDelay: .milliseconds(30),
-            confirmDelay: .milliseconds(150),
+            settleDelay: .milliseconds(200),
+            confirmDelay: .milliseconds(1000),
             unstableRetryDelay: .seconds(10),
             minimumQuietPeriod: minimumQuietPeriod
         )
@@ -58,13 +58,13 @@ final class Round10EmptyFileOrderingTests: XCTestCase {
         let intake = makeIntake(repo: repo, minimumQuietPeriod: 0)
 
         intake.submit(path: path, exclusions: .none)
-        // Land inside the settle→confirm window (~30ms to ~180ms) so both samples never agree on
-        // size 0.
-        try await Task.sleep(for: .milliseconds(90))
+        // Land inside the settle→confirm window (~200ms to ~1200ms) so both samples never agree on
+        // size 0; the wide window keeps a loaded runner from missing it.
+        try await Task.sleep(for: .milliseconds(600))
         try Data("final bytes".utf8).write(to: URL(fileURLWithPath: path))
         try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: path)
 
-        try await Task.sleep(for: .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(1500))
 
         XCTAssertTrue(
             repo.addFileCalls.isEmpty,
@@ -89,7 +89,7 @@ final class Round10EmptyFileOrderingTests: XCTestCase {
         let intake = makeIntake(repo: repo, minimumQuietPeriod: 0)
 
         intake.submit(path: path, exclusions: .none)
-        try await Task.sleep(for: .milliseconds(400))
+        for _ in 0..<100 where repo.addFileCalls.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
 
         XCTAssertEqual(repo.addFileCalls.count, 1)
         XCTAssertEqual(repo.addFileCalls.first?.status, .skipped)
