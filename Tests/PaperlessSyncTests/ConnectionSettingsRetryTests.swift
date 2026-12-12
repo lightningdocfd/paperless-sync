@@ -9,6 +9,17 @@ import XCTest
 @MainActor
 final class ConnectionSettingsRetryTests: XCTestCase {
 
+    /// Counts retries; `waitForCount` returns once the initial debounced retry has landed.
+    private actor RetryCounter {
+        var count = 0
+        func increment() { count += 1 }
+
+        func waitForCount(_ target: Int) async -> Int {
+            for _ in 0..<150 where count < target { try? await Task.sleep(nanoseconds: 100_000_000) }
+            return count
+        }
+    }
+
     private func makeSettings() -> ConnectionSettings {
         let syncRepo = MockQueueRepository()
         return ConnectionSettings(syncRepo: syncRepo)
@@ -42,41 +53,30 @@ final class ConnectionSettingsRetryTests: XCTestCase {
 
     func testPersistAPITokenSkipsWriteWhenTokenIsUnchanged() async {
         let settings = makeSettings()
-        settings.apiToken = "existing-token"
-        // Let the initial change's debounced retry settle before measuring the next one.
-        try? await Task.sleep(nanoseconds: 1_100_000_000)
-
-        actor Counter {
-            var count = 0
-            func increment() { count += 1 }
-        }
-        let counter = Counter()
+        let counter = RetryCounter()
         settings.syncTrigger = { Task { await counter.increment() } }
+        settings.apiToken = "existing-token"
+        let baseline = await counter.waitForCount(1)
 
         await settings.persistAPIToken("existing-token")
 
         try? await Task.sleep(nanoseconds: 1_200_000_000)
-        let count = await counter.count
+        let count = await counter.count - baseline
         XCTAssertEqual(count, 0, "persisting the same token must not trigger a retry")
         XCTAssertEqual(settings.apiToken, "existing-token")
     }
 
     func testPersistAPITokenWritesRefreshedTokenWithoutResettingFailures() async {
         let settings = makeSettings()
-        settings.apiToken = "old-token"
-        try? await Task.sleep(nanoseconds: 1_100_000_000)
-
-        actor Counter {
-            var count = 0
-            func increment() { count += 1 }
-        }
-        let counter = Counter()
+        let counter = RetryCounter()
         settings.syncTrigger = { Task { await counter.increment() } }
+        settings.apiToken = "old-token"
+        let baseline = await counter.waitForCount(1)
 
         await settings.persistAPIToken("new-token")
 
         try? await Task.sleep(nanoseconds: 1_200_000_000)
-        let count = await counter.count
+        let count = await counter.count - baseline
         XCTAssertEqual(count, 0, "an automatic token refresh must not reset failed rows")
         XCTAssertEqual(settings.apiToken, "new-token")
     }
