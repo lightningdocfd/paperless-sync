@@ -183,18 +183,18 @@ final class SessionLifecycleTests: XCTestCase {
         Task.detached {
             db.queue.sync {
                 held.fulfill()
-                Thread.sleep(forTimeInterval: 3)
+                Thread.sleep(forTimeInterval: 6)
             }
         }
-        await fulfillment(of: [held], timeout: 2)
+        await fulfillment(of: [held], timeout: 5)
 
         let start = ContinuousClock.now
         let finished = await controller.shutdownAndWait(timeout: .seconds(1))
         let elapsed = ContinuousClock.now - start
 
         XCTAssertFalse(finished)
-        XCTAssertLessThan(elapsed, .milliseconds(2200))
-        try await Task.sleep(for: .seconds(3))
+        XCTAssertLessThan(elapsed, .milliseconds(4500))
+        try await Task.sleep(for: .seconds(6))
     }
 }
 

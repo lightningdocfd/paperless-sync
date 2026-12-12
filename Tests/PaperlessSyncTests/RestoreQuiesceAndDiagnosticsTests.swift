@@ -198,7 +198,9 @@ final class RestoreQuiesceAndDiagnosticsTests: XCTestCase {
         await client.release()
         try await restore.value
 
-        XCTAssertEqual(try status(controller.db, path: "/backup/1"), "pending")
+        // The restarted engine may already have claimed the restored row.
+        let restored = try status(controller.db, path: "/backup/1")
+        XCTAssertTrue(["pending", "processing"].contains(restored ?? ""), "unexpected status \(restored ?? "nil")")
         XCTAssertNil(try status(controller.db, path: file.path))
     }
 
