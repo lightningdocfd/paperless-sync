@@ -39,7 +39,8 @@ final class StatsRepository: @unchecked Sendable {
         try dbManager.sync { db in
             let sql = """
             SELECT id, file_path, status, retries, last_error, next_retry_at, created_at, updated_at,
-                   file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted
+                   file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted,
+                   uploaded_device, uploaded_inode
             FROM queue WHERE hidden = 0 ORDER BY updated_at DESC LIMIT ?
             """
             var stmt: OpaquePointer?
@@ -174,7 +175,8 @@ final class StatsRepository: @unchecked Sendable {
                     let sql = """
                     UPDATE queue
                     SET status = 'skipped', terminal = 0, skipped_reason = 'Cancelled', hidden = 1,
-                        next_retry_at = NULL, task_id = NULL, document_id = NULL, updated_at = ?
+                        next_retry_at = NULL, task_id = NULL, document_id = NULL,
+                        uploaded_device = NULL, uploaded_inode = NULL, updated_at = ?
                     WHERE status = ?
                     """
                     try Self.stepOnce(db, sql) {
@@ -236,7 +238,8 @@ final class StatsRepository: @unchecked Sendable {
                         let sql = """
                         UPDATE queue
                         SET status = 'skipped', terminal = 0, skipped_reason = 'Cancelled', hidden = 1,
-                            next_retry_at = NULL, task_id = NULL, document_id = NULL, updated_at = ?
+                            next_retry_at = NULL, task_id = NULL, document_id = NULL,
+                        uploaded_device = NULL, uploaded_inode = NULL, updated_at = ?
                         WHERE id = ?
                         """
                         try Self.stepOnce(db, sql) {

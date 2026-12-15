@@ -123,6 +123,8 @@ final class QueueRepository: @unchecked Sendable {
             next_retry_at = CASE WHEN \(changed) THEN NULL ELSE queue.next_retry_at END,
             task_id = CASE WHEN \(changed) THEN NULL ELSE queue.task_id END,
             upload_attempted = CASE WHEN \(changed) THEN 0 ELSE queue.upload_attempted END,
+            uploaded_device = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_device END,
+            uploaded_inode = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_inode END,
             document_id = CASE WHEN \(changed) THEN NULL ELSE queue.document_id END,
             terminal = CASE WHEN \(changed) THEN 0 ELSE queue.terminal END,
             hidden = CASE WHEN \(changed) THEN 0 ELSE queue.hidden END
@@ -223,7 +225,8 @@ final class QueueRepository: @unchecked Sendable {
                 // Now fetch the rows we just claimed.
                 let fetchSQL = """
                 SELECT id, file_path, status, retries, last_error, next_retry_at, created_at, updated_at,
-                       file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted
+                       file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted,
+                   uploaded_device, uploaded_inode
                 FROM queue
                 WHERE status = 'processing' AND claimed_at = ?
                 ORDER BY created_at ASC
@@ -301,6 +304,7 @@ final class QueueRepository: @unchecked Sendable {
             try dbManager.withTransaction(name: "set skipped") {
                 let sql = """
                 UPDATE queue SET status = 'skipped', terminal = 0, document_id = NULL, task_id = NULL,
+                    uploaded_device = NULL, uploaded_inode = NULL,
                     last_error = NULL, next_retry_at = NULL, claimed_at = NULL, skipped_reason = ?, updated_at = ?
                 WHERE id = ?
                 """

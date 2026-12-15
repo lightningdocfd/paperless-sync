@@ -222,11 +222,14 @@ final class SyncEngineAuditWave1Tests: XCTestCase {
 
     // MARK: - Harness
 
-    private func queueItem(path: String, fileSize: Int64 = 22, mtime: Double? = nil) -> QueueItem {
+    private func queueItem(
+        path: String, fileSize: Int64 = 22, mtime: Double? = nil, uploadAttempted: Bool = false,
+        device: Int64? = nil, inode: Int64? = nil
+    ) -> QueueItem {
         QueueItem(
             id: 1, filePath: path, status: .pending, retries: 0, lastError: nil, nextRetryAt: nil,
             createdAt: 0, updatedAt: 0, fileSize: fileSize, skippedReason: nil, fileHash: nil, taskID: nil,
-            fileMtime: mtime
+            fileMtime: mtime, uploadAttempted: uploadAttempted, uploadedDevice: device, uploadedInode: inode
         )
     }
 
@@ -281,5 +284,105 @@ final class SyncEngineAuditWave1Tests: XCTestCase {
             notifier: SilentNotifier(), runtimeConfigProvider: FixedRuntimeConfig(config: runtimeConfig(maxRetries: 3)),
             progressReporter: SilentProgressReporter(), circuitBreaker: breaker
         )
+    }
+}
+
+extension SyncEngineAuditWave1Tests {
+    // MARK: - Review follow-ups
+
+    func testRowThatAlreadyUploadedIsNotSkippedForExclusion() async throws {
+        let file = watchDirectory.appendingPathComponent("bundle.zip")
+        try Data("zip-bytes".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-30)], ofItemAtPath: file.path)
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true)
+        let repo = RecordingRepository(item: item)
+        let engine = makeEngine(repo: repo, cache: nil, client: ReceiptClient(receipt: .unverified("x")))
+
+        _ = await engine.processItem(
+            item, maxFileSizeBytes: 0, maxRetries: 3, showProgress: false,
+            uploadCfg: uploadConfig(action: .keep), watchPaths: [watchDirectory.path],
+            exclusions: ExclusionEvaluator(rules: ExclusionRules(categories: [.archives]), watchRoots: [watchDirectory.path]),
+            enableHashDedup: false, enableServerSideDedup: false, correspondentMappings: [:],
+            notificationsEnabled: false, notifMode: .both
+        )
+
+        XCTAssertFalse(repo.statusUpdates.contains { $0.status == .skipped }, "an uploaded row must reach the checksum path")
+    }
+
+    func testFailureVerdictForAnEditedFileCountsAsSkippedNotFailed() async throws {
+        let repo = try seededAwaiting(editedSinceUpload: true, updatedAt: Date().timeIntervalSince1970)
+        let client = ReceiptClient(receipt: .unverified("x"), taskStates: [.failure(message: "consume failed")])
+        let engine = makeEngine(repo: repo, cache: nil, client: client)
+
+        let batch = await engine.processAwaitingConfirmations(syncCfg: runtimeConfig(maxRetries: 3), notifMode: .both)
+
+        XCTAssertEqual(batch.failed, 0)
+        XCTAssertEqual(batch.skipped, 1)
+    }
+
+    func testFileVanishedBeforeTheActionSkipsTheActionButStaysDone() async throws {
+        let file = watchDirectory.appendingPathComponent("doc.pdf")
+        try Data("%PDF-1.4 original".utf8).write(to: file)
+        let mtime = Date().addingTimeInterval(-30)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: file.path)
+        let item = queueItem(path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970)
+        let repo = RecordingRepository(item: item)
+        repo.onSetStatus = { status in
+            if status == .done { try? FileManager.default.removeItem(at: file) }
+        }
+        let engine = makeEngine(repo: repo, cache: nil, client: ReceiptClient(receipt: .unverified("x")))
+
+        try await engine.closeOutAsDone(
+            item: item, notify: notify,
+            context: SyncEngine.PostUploadContext(
+                uploadCfg: uploadConfig(action: .moveToArchive), watchPaths: [watchDirectory.path]),
+            documentID: nil, mode: .confirmedRow
+        )
+
+        XCTAssertEqual(repo.statusUpdates.filter { $0.status == .done }.count, 1, "no second write recording an action failure")
+        XCTAssertTrue(repo.statusUpdates.allSatisfy { $0.note == nil })
+        XCTAssertTrue(repo.deferrals.isEmpty)
+    }
+
+    func testReplacementWithIdenticalSizeAndMtimeIsDetectedFromTheStoredIdentity() async throws {
+        let file = watchDirectory.appendingPathComponent("doc.pdf")
+        try Data("%PDF-1.4 original".utf8).write(to: file)
+        let mtime = Date().addingTimeInterval(-30)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: file.path)
+        let original = try XCTUnwrap(SyncEngine.fileIdentity(atPath: file.path))
+        let replacement = root.appendingPathComponent("replacement.pdf")
+        try Data("%PDF-1.4 REPLACED".utf8).write(to: replacement)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: replacement.path)
+        _ = try FileManager.default.replaceItemAt(file, withItemAt: replacement)
+        let item = queueItem(
+            path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970,
+            device: Int64(original.device), inode: Int64(truncatingIfNeeded: original.fileID)
+        )
+        let repo = RecordingRepository(item: item)
+        let engine = makeEngine(repo: repo, cache: nil, client: ReceiptClient(receipt: .unverified("x")))
+
+        let state = await engine.uploadedIdentityState(item)
+        XCTAssertEqual(state, .changed)
+        try await engine.closeOutAsDone(
+            item: item, notify: notify,
+            context: SyncEngine.PostUploadContext(
+                uploadCfg: uploadConfig(action: .moveToArchive), watchPaths: [watchDirectory.path]),
+            documentID: nil, mode: .confirmedRow
+        )
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the replacement must not be archived")
+        XCTAssertEqual(repo.deferrals.count, 1)
+    }
+
+    func testRowWithoutStoredIdentityFallsBackToSizeAndMtime() async throws {
+        let file = watchDirectory.appendingPathComponent("doc.pdf")
+        try Data("%PDF-1.4 original".utf8).write(to: file)
+        let mtime = Date().addingTimeInterval(-30)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: file.path)
+        let item = queueItem(path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970)
+        let engine = makeEngine(
+            repo: RecordingRepository(item: item), cache: nil, client: ReceiptClient(receipt: .unverified("x")))
+        let state = await engine.uploadedIdentityState(item)
+        XCTAssertEqual(state, .matches)
     }
 }

@@ -46,6 +46,9 @@ struct QueueItem: Identifiable, Sendable {
     /// True once this row's bytes were POSTed (or parked); only then is a checksum match on the
     /// server evidence that the row's own upload landed. Cleared when the content changes.
     let uploadAttempted: Bool
+    /// Device and inode of the file when its upload was first attempted; nil for rows from older versions.
+    let uploadedDevice: Int64?
+    let uploadedInode: Int64?
 
     init(
         id: Int64,
@@ -62,7 +65,9 @@ struct QueueItem: Identifiable, Sendable {
         taskID: String? = nil,
         fileMtime: Double? = nil,
         documentID: Int? = nil,
-        uploadAttempted: Bool = false
+        uploadAttempted: Bool = false,
+        uploadedDevice: Int64? = nil,
+        uploadedInode: Int64? = nil
     ) {
         self.id = id
         self.filePath = filePath
@@ -79,6 +84,8 @@ struct QueueItem: Identifiable, Sendable {
         self.fileMtime = fileMtime
         self.documentID = documentID
         self.uploadAttempted = uploadAttempted
+        self.uploadedDevice = uploadedDevice
+        self.uploadedInode = uploadedInode
     }
 }
 
@@ -210,8 +217,8 @@ protocol SyncRepositoryProtocol: Sendable {
     /// knows to confirm by checksum rather than by `/api/tasks/`.
     func setAwaitingConfirmationByChecksum(id: Int64) throws
     func setTaskID(id: Int64, taskID: String?) throws
-    /// Records that the row's bytes are about to be uploaded; a checksum match counts as evidence only afterwards.
-    func markUploadAttempted(id: Int64) throws
+    /// Records that the row's bytes are about to be uploaded, with the file's device and inode; a checksum match counts as evidence only afterwards.
+    func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws
     /// Records the Paperless document id for a confirmed upload. Call after the `.done` write.
     func setDocumentID(id: Int64, documentID: Int?) throws
     func setConfirmationPollAfter(id: Int64, date: Date) throws
@@ -234,7 +241,7 @@ protocol SyncRepositoryProtocol: Sendable {
 }
 
 extension SyncRepositoryProtocol {
-    func markUploadAttempted(id: Int64) throws {}
+    func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws {}
     func awaitingConfirmationTwin(hash: String, excludingID: Int64) throws -> (exists: Bool, nextPollAt: Double?) {
         (false, nil)
     }

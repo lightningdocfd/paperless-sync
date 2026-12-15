@@ -232,6 +232,11 @@ extension SyncEngine {
             guard let currentMtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970,
                   currentMtime == storedMtime else { return .changed }
         }
+        if let device = item.uploadedDevice, let inode = item.uploadedInode {
+            let currentDevice = (attrs[.systemNumber] as? NSNumber)?.int64Value
+            let currentInode = (attrs[.systemFileNumber] as? NSNumber).map { Int64(truncatingIfNeeded: $0.uint64Value) }
+            guard currentDevice == device, currentInode == inode else { return .changed }
+        }
         return .matches
     }
 

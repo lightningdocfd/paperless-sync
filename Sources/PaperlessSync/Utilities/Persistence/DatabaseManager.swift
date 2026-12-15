@@ -32,7 +32,7 @@ final class DatabaseManager: @unchecked Sendable {
     static let SQLITE_TRANSIENT_PTR = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     /// Current schema version. Increment when adding migrations.
-    static let currentSchemaVersion = 12
+    static let currentSchemaVersion = 13
 
     /// Milliseconds SQLite waits on a locked database; applied as soon as the handle opens.
     let busyTimeoutMs: Int32
@@ -287,6 +287,12 @@ final class DatabaseManager: @unchecked Sendable {
             : nil
         // Column 14: whether an upload was ever attempted, absent from older projections.
         let uploadAttempted = sqlite3_column_count(statement) > 14 && sqlite3_column_int(statement, 14) != 0
+        // Columns 15 and 16: the file's device and inode at the first upload attempt, absent from older projections.
+        let hasIdentity = sqlite3_column_count(statement) > 16
+        let uploadedDevice: Int64? = hasIdentity && sqlite3_column_type(statement, 15) != SQLITE_NULL
+            ? sqlite3_column_int64(statement, 15) : nil
+        let uploadedInode: Int64? = hasIdentity && sqlite3_column_type(statement, 16) != SQLITE_NULL
+            ? sqlite3_column_int64(statement, 16) : nil
         return QueueItem(
             id: sqlite3_column_int64(statement, 0),
             filePath: Self.columnString(statement, 1) ?? "",
@@ -302,7 +308,9 @@ final class DatabaseManager: @unchecked Sendable {
             taskID: taskID,
             fileMtime: fileMtime,
             documentID: documentID,
-            uploadAttempted: uploadAttempted
+            uploadAttempted: uploadAttempted,
+            uploadedDevice: uploadedDevice,
+            uploadedInode: uploadedInode
         )
     }
 

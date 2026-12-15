@@ -82,8 +82,8 @@ final class CompositeSyncRepository: SyncRepositoryProtocol {
     func setAwaitingConfirmationByChecksum(id: Int64) throws {
         try queue.setAwaitingConfirmationByChecksum(id: id)
     }
-    func markUploadAttempted(id: Int64) throws {
-        try queue.markUploadAttempted(id: id)
+    func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws {
+        try queue.markUploadAttempted(id: id, device: device, inode: inode)
     }
 
     func setTaskID(id: Int64, taskID: String?) throws {

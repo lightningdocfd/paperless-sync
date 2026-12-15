@@ -201,9 +201,10 @@ extension SyncEngine {
     private func settleConfirmedFailure(
         item: QueueItem, notify: NotificationTarget, syncCfg: SyncRuntimeConfig, message: String
     ) -> BatchResult {
+        // A file edited since the upload is judged afresh whatever the verdict.
+        if requeueIfEditedSinceUpload(item: item) { return BatchResult(success: 0, failed: 0, skipped: 1) }
         if PaperlessTaskState.failure(message: message).isDuplicateVerdict {
             // The content is on the server, but this upload stored nothing — keep the file.
-            if requeueIfEditedSinceUpload(item: item) { return BatchResult(success: 0, failed: 0, skipped: 1) }
             do {
                 _ = try markAsDuplicate(
                     item: item, hash: item.fileHash,
@@ -450,12 +451,14 @@ extension SyncEngine {
 
         // Judged after the `.done` write so a file removed in between is skipped, not acted on.
         let runAction = mode != .confirmedFileGone && !(mode == .directUpload && confirmedFileIsGone(item))
-        if runAction, let verifiedIdentity, let current = Self.fileIdentity(atPath: item.filePath),
-           current != verifiedIdentity {
+        let current = runAction ? Self.fileIdentity(atPath: item.filePath) : nil
+        if let current, current != verifiedIdentity ?? current || !Self.matchesStoredIdentity(item, current) {
             requeueReplacedFile(item: item, fresh: current)
             return
         }
-        if runAction, let context,
+        // The file vanished after it was verified: there is nothing to move or trash.
+        let vanished = runAction && verifiedIdentity != nil && current == nil
+        if runAction, !vanished, let context,
            let completionError = applyPostUploadAction(
                uploadCfg: context.uploadCfg, sourcePath: item.filePath, watchPaths: context.watchPaths) {
             setStatusLoggingFailure(id: item.id, status: .done, error: completionError)
@@ -469,9 +472,7 @@ extension SyncEngine {
     struct FileIdentity: Equatable, Sendable {
         let size: Int64
         let mtime: Double?
-        // periphery:ignore - read by the synthesized Equatable comparison
         let device: Int
-        // periphery:ignore - read by the synthesized Equatable comparison
         let fileID: UInt64
     }
 
@@ -484,6 +485,12 @@ extension SyncEngine {
             device: (attrs[.systemNumber] as? NSNumber)?.intValue ?? 0,
             fileID: (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
         )
+    }
+
+    /// False when the row stored the file's device and inode at upload time and `current` differs; true when none was stored.
+    static func matchesStoredIdentity(_ item: QueueItem, _ current: FileIdentity) -> Bool {
+        guard let device = item.uploadedDevice, let inode = item.uploadedInode else { return true }
+        return Int64(current.device) == device && Int64(truncatingIfNeeded: current.fileID) == inode
     }
 
     /// A different file landed on the path after the upload was verified: leave it alone and re-queue it as new content.

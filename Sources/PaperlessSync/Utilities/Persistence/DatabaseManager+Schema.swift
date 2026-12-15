@@ -44,7 +44,9 @@ extension DatabaseManager {
             hidden INTEGER NOT NULL DEFAULT 0,
             terminal INTEGER NOT NULL DEFAULT 0,
             document_id INTEGER,
-            upload_attempted INTEGER NOT NULL DEFAULT 0
+            upload_attempted INTEGER NOT NULL DEFAULT 0,
+            uploaded_device INTEGER,
+            uploaded_inode INTEGER
         );
         CREATE INDEX IF NOT EXISTS idx_status ON queue(status);
         CREATE INDEX IF NOT EXISTS idx_next_retry ON queue(next_retry_at);
@@ -129,7 +131,7 @@ extension DatabaseManager {
 
         // A database already at the current version only gets the idempotent repair above.
         guard currentVersion < Self.currentSchemaVersion else { return }
-        try execute(sql: "PRAGMA user_version = 12;", operation: "set schema version 12")
+        try execute(sql: "PRAGMA user_version = 13;", operation: "set schema version 13")
     }
 
     /// One column added to `queue` by a migration.
@@ -165,7 +167,9 @@ extension DatabaseManager {
             ColumnAddition(column: "hidden", type: "INTEGER NOT NULL DEFAULT 0"),
             ColumnAddition(column: "terminal", type: "INTEGER NOT NULL DEFAULT 0"),
             ColumnAddition(column: "document_id", type: "INTEGER"),
-            ColumnAddition(column: "upload_attempted", type: "INTEGER NOT NULL DEFAULT 0")
+            ColumnAddition(column: "upload_attempted", type: "INTEGER NOT NULL DEFAULT 0"),
+            ColumnAddition(column: "uploaded_device", type: "INTEGER"),
+            ColumnAddition(column: "uploaded_inode", type: "INTEGER")
         ]
 
         for addition in additions where !columns.contains(addition.column) {

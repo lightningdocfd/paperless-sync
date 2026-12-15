@@ -96,7 +96,7 @@ extension SyncEngine {
     private func skipIfIneligible(
         _ item: QueueItem, maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
     ) throws -> SyncItemResult? {
-        if item.taskID?.isEmpty != false, let rule = exclusions.reason(forPath: item.filePath) {
+        if item.taskID?.isEmpty != false, !item.uploadAttempted, let rule = exclusions.reason(forPath: item.filePath) {
             let reason = "Excluded by rule: \(rule.displayText)"
             Logger.info("Skipping excluded file: \(Logger.maskPath(item.filePath))", log: .sync)
             try syncRepo.setSkipped(id: item.id, reason: reason)
@@ -306,7 +306,10 @@ extension SyncEngine {
         let preSize = preUploadAttrs?[.size] as? Int64
         let preMtime = (preUploadAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970
 
-        try syncRepo.markUploadAttempted(id: item.id)
+        let startIdentity = Self.fileIdentity(atPath: item.filePath)
+        try syncRepo.markUploadAttempted(
+            id: item.id, device: startIdentity.map { Int64($0.device) },
+            inode: startIdentity.map { Int64(truncatingIfNeeded: $0.fileID) })
         let receipt = try await uploadReportingProgress(
             item: item, routing: routing, uploadCfg: uploadCfg, showProgress: showProgress
         )

@@ -31,6 +31,8 @@ extension QueueRepository {
             next_retry_at = CASE WHEN \(changed) THEN NULL ELSE queue.next_retry_at END,
             task_id = CASE WHEN \(changed) THEN NULL ELSE queue.task_id END,
             upload_attempted = CASE WHEN \(changed) THEN 0 ELSE queue.upload_attempted END,
+            uploaded_device = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_device END,
+            uploaded_inode = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_inode END,
             document_id = CASE WHEN \(changed) THEN NULL ELSE queue.document_id END,
             terminal = CASE WHEN \(changed) THEN 0 ELSE queue.terminal END,
             hidden = CASE WHEN \(changed) THEN 0 ELSE queue.hidden END
