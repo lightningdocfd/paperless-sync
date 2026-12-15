@@ -90,12 +90,13 @@ final class UploadAttemptedPersistenceTests: XCTestCase {
         let seed = DatabaseManager(path: dbPath)
         try seed.open()
         let seedRepo = CompositeSyncRepository(dbManager: seed)
-        for name in ["plain", "parked", "retried"] {
+        for name in ["plain", "parked", "retried", "interrupted"] {
             _ = try seedRepo.addFile("/tmp/\(name).pdf", fileSize: 5, initialStatus: .pending, skippedReason: nil)
         }
         seed.close()
         rawExec("""
         UPDATE queue SET status = 'awaiting_confirmation' WHERE file_path = '/tmp/parked.pdf';
+        UPDATE queue SET status = 'processing' WHERE file_path = '/tmp/interrupted.pdf';
         UPDATE queue SET retries = 2 WHERE file_path = '/tmp/retried.pdf';
         ALTER TABLE queue DROP COLUMN upload_attempted;
         PRAGMA user_version = 11;
@@ -105,6 +106,7 @@ final class UploadAttemptedPersistenceTests: XCTestCase {
         XCTAssertFalse(try row(repo, "/tmp/plain.pdf").uploadAttempted)
         XCTAssertTrue(try row(repo, "/tmp/parked.pdf").uploadAttempted)
         XCTAssertTrue(try row(repo, "/tmp/retried.pdf").uploadAttempted)
+        XCTAssertFalse(try row(repo, "/tmp/interrupted.pdf").uploadAttempted, "a v11 processing row may not have reached the POST")
         XCTAssertEqual(DatabaseManager.currentSchemaVersion, 13)
     }
 
@@ -132,6 +134,16 @@ final class UploadAttemptedPersistenceTests: XCTestCase {
         try repo.markUploadAttempted(id: id, device: 7, inode: 4242)
         try repo.setSkipped(id: id, reason: "x")
         XCTAssertNil(try row(repo, url.path).uploadedInode)
+    }
+
+    func testLaterAttemptsKeepTheFirstStoredIdentity() throws {
+        let repo = try openRepo()
+        _ = try repo.addFile("/tmp/first.pdf", fileSize: 5, initialStatus: .pending, skippedReason: nil)
+        let id = try row(repo, "/tmp/first.pdf").id
+        try repo.markUploadAttempted(id: id, device: 7, inode: 1)
+        try repo.markUploadAttempted(id: id, device: 8, inode: 2)
+        XCTAssertEqual(try row(repo, "/tmp/first.pdf").uploadedDevice, 7)
+        XCTAssertEqual(try row(repo, "/tmp/first.pdf").uploadedInode, 1)
     }
 
     func testV12DatabaseMigratesToV13WithNullIdentityColumns() throws {

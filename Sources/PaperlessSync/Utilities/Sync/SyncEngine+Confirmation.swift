@@ -452,7 +452,9 @@ extension SyncEngine {
         // Judged after the `.done` write so a file removed in between is skipped, not acted on.
         let runAction = mode != .confirmedFileGone && !(mode == .directUpload && confirmedFileIsGone(item))
         let current = runAction ? Self.fileIdentity(atPath: item.filePath) : nil
-        if let current, current != verifiedIdentity ?? current || !Self.matchesStoredIdentity(item, current) {
+        if let current,
+           current != verifiedIdentity ?? current || !Self.matchesStoredIdentity(item, current)
+            || !Self.matchesVerifiedSnapshot(item, current) || contentDiffersFromStoredHash(item, context: context) {
             requeueReplacedFile(item: item, fresh: current)
             return
         }
@@ -472,25 +474,68 @@ extension SyncEngine {
     struct FileIdentity: Equatable, Sendable {
         let size: Int64
         let mtime: Double?
-        let device: Int
         let fileID: UInt64
+        /// The device as stored on the row: a volume-UUID token when the volume reports one, else `st_dev`.
+        let deviceToken: Int64
     }
 
-    static func fileIdentity(atPath path: String) -> FileIdentity? {
+    /// The volume UUID of the volume holding `path`, or nil when it reports none.
+    static let volumeUUIDReader: @Sendable (String) -> String? = { path in
+        let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeUUIDStringKey])
+        return values?.volumeUUIDString
+    }
+
+    static func fileIdentity(
+        atPath path: String, volumeUUID: @Sendable (String) -> String? = SyncEngine.volumeUUIDReader
+    ) -> FileIdentity? {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
               let size = (attrs[.size] as? NSNumber)?.int64Value else { return nil }
+        let device = (attrs[.systemNumber] as? NSNumber)?.intValue ?? 0
         return FileIdentity(
             size: size,
             mtime: (attrs[.modificationDate] as? Date)?.timeIntervalSince1970,
-            device: (attrs[.systemNumber] as? NSNumber)?.intValue ?? 0,
-            fileID: (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+            fileID: (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0,
+            deviceToken: deviceToken(device: device, volumeUUID: volumeUUID(path))
         )
     }
 
-    /// False when the row stored the file's device and inode at upload time and `current` differs; true when none was stored.
+    /// A negative FNV-1a token of the volume UUID when there is one, otherwise the plain `st_dev` (never negative).
+    static func deviceToken(device: Int, volumeUUID: String?) -> Int64 {
+        guard let volumeUUID else { return Int64(device) }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in volumeUUID.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+        return Int64(bitPattern: hash | (1 << 63))
+    }
+
+    /// Two volume tokens must agree; a volume token against a plain device means the id was unavailable on one side, so only the inode decides.
+    static func deviceTokenMatches(stored: Int64, current: Int64) -> Bool {
+        if stored < 0 && current < 0 { return stored == current }
+        if stored < 0 || current < 0 { return true }
+        return stored == current
+    }
+
+    /// False when the file's size or mtime differs from the snapshot the row was verified against.
+    static func matchesVerifiedSnapshot(_ item: QueueItem, _ current: FileIdentity) -> Bool {
+        guard current.size == item.fileSize else { return false }
+        guard let stored = item.fileMtime else { return true }
+        return current.mtime == stored
+    }
+
+    /// For a row with no stored device/inode and a move/trash action, true when the file no longer hashes to the stored hash.
+    private func contentDiffersFromStoredHash(_ item: QueueItem, context: PostUploadContext?) -> Bool {
+        guard item.uploadedDevice == nil || item.uploadedInode == nil,
+              let hash = item.fileHash, !hash.isEmpty, let context,
+              let action = PostUploadAction(rawValue: context.uploadCfg.postUploadAction),
+              action != .keep else { return false }
+        guard let current = try? client.computeSHA256(url: URL(fileURLWithPath: item.filePath)) else { return true }
+        return current.lowercased() != hash.lowercased()
+    }
+
+    /// False when the row stored the file's identity at upload time and `current` differs (inode, and device unless the volume agrees); true when none was stored.
     static func matchesStoredIdentity(_ item: QueueItem, _ current: FileIdentity) -> Bool {
         guard let device = item.uploadedDevice, let inode = item.uploadedInode else { return true }
-        return Int64(current.device) == device && Int64(truncatingIfNeeded: current.fileID) == inode
+        guard Int64(truncatingIfNeeded: current.fileID) == inode else { return false }
+        return deviceTokenMatches(stored: device, current: current.deviceToken)
     }
 
     /// A different file landed on the path after the upload was verified: leave it alone and re-queue it as new content.

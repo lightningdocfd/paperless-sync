@@ -206,7 +206,7 @@ final class DedupReservationTests: XCTestCase {
         // upload path) after a prior cycle's row completed.
         let path2 = tempDir.appendingPathComponent("solo2.pdf").path
         try write("different-content", to: path2)
-        _ = try syncRepo.addFile(path2, fileSize: 16, initialStatus: .pending)
+        _ = try syncRepo.addFile(path2, fileSize: 17, initialStatus: .pending)
         await engine.runOneBatchForTesting()
         let item2 = try XCTUnwrap(historyItem(path: path2))
         XCTAssertEqual(item2.status, .done)

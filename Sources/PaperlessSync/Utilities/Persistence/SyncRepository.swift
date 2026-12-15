@@ -243,7 +243,7 @@ protocol SyncRepositoryProtocol: Sendable {
     /// knows to confirm by checksum rather than by `/api/tasks/`.
     func setAwaitingConfirmationByChecksum(id: Int64) throws
     func setTaskID(id: Int64, taskID: String?) throws
-    /// Records that the row's bytes are about to be uploaded, with the file's device and inode; a checksum match counts as evidence only afterwards.
+    /// Records that the row's bytes are about to be uploaded and stores the file's device token and inode once (the first attempt wins); a checksum match counts as evidence only afterwards.
     func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws
     /// Records the Paperless document id for a confirmed upload. Call after the `.done` write.
     func setDocumentID(id: Int64, documentID: Int?) throws

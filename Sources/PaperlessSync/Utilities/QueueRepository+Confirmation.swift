@@ -94,12 +94,15 @@ extension QueueRepository {
         }
     }
 
-    /// Records that this row's bytes are about to be POSTed, so a later checksum lookup counts as evidence.
+    /// Records that this row's bytes are about to be POSTed; the device token and inode are stored only while NULL.
     func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "mark upload attempted") {
                 var stmt: OpaquePointer?
-                let sql = "UPDATE queue SET upload_attempted = 1, uploaded_device = ?, uploaded_inode = ? WHERE id = ?"
+                let sql = """
+                UPDATE queue SET upload_attempted = 1, uploaded_device = COALESCE(uploaded_device, ?),
+                    uploaded_inode = COALESCE(uploaded_inode, ?) WHERE id = ?
+                """
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK {
                     throw DatabaseError.prepareFailed
                 }

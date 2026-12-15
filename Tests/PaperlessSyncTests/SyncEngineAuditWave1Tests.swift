@@ -224,11 +224,11 @@ final class SyncEngineAuditWave1Tests: XCTestCase {
 
     private func queueItem(
         path: String, fileSize: Int64 = 22, mtime: Double? = nil, uploadAttempted: Bool = false,
-        device: Int64? = nil, inode: Int64? = nil
+        device: Int64? = nil, inode: Int64? = nil, hash: String? = nil, taskID: String? = nil
     ) -> QueueItem {
         QueueItem(
             id: 1, filePath: path, status: .pending, retries: 0, lastError: nil, nextRetryAt: nil,
-            createdAt: 0, updatedAt: 0, fileSize: fileSize, skippedReason: nil, fileHash: nil, taskID: nil,
+            createdAt: 0, updatedAt: 0, fileSize: fileSize, skippedReason: nil, fileHash: hash, taskID: taskID,
             fileMtime: mtime, uploadAttempted: uploadAttempted, uploadedDevice: device, uploadedInode: inode
         )
     }
@@ -294,9 +294,10 @@ extension SyncEngineAuditWave1Tests {
         let file = watchDirectory.appendingPathComponent("bundle.zip")
         try Data("zip-bytes".utf8).write(to: file)
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-30)], ofItemAtPath: file.path)
-        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true)
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, hash: "abc")
         let repo = RecordingRepository(item: item)
-        let engine = makeEngine(repo: repo, cache: nil, client: ReceiptClient(receipt: .unverified("x")))
+        let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [true])
+        let engine = makeEngine(repo: repo, cache: nil, client: client)
 
         _ = await engine.processItem(
             item, maxFileSizeBytes: 0, maxRetries: 3, showProgress: false,
@@ -307,6 +308,8 @@ extension SyncEngineAuditWave1Tests {
         )
 
         XCTAssertFalse(repo.statusUpdates.contains { $0.status == .skipped }, "an uploaded row must reach the checksum path")
+        let uploads = await client.uploadCount
+        XCTAssertEqual(uploads, 0)
     }
 
     func testFailureVerdictForAnEditedFileCountsAsSkippedNotFailed() async throws {
@@ -356,7 +359,7 @@ extension SyncEngineAuditWave1Tests {
         _ = try FileManager.default.replaceItemAt(file, withItemAt: replacement)
         let item = queueItem(
             path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970,
-            device: Int64(original.device), inode: Int64(truncatingIfNeeded: original.fileID)
+            device: original.deviceToken, inode: Int64(truncatingIfNeeded: original.fileID)
         )
         let repo = RecordingRepository(item: item)
         let engine = makeEngine(repo: repo, cache: nil, client: ReceiptClient(receipt: .unverified("x")))
@@ -384,5 +387,188 @@ extension SyncEngineAuditWave1Tests {
             repo: RecordingRepository(item: item), cache: nil, client: ReceiptClient(receipt: .unverified("x")))
         let state = await engine.uploadedIdentityState(item)
         XCTAssertEqual(state, .matches)
+    }
+}
+
+extension SyncEngineAuditWave1Tests {
+    // MARK: - Exclusion and size limit after the resume paths
+
+    private func process(
+        _ item: QueueItem, repo: RecordingRepository, client: ReceiptClient, maxSize: Int64 = 0, excluded: Bool = false
+    ) async -> SyncEngine.SyncItemResult {
+        let engine = makeEngine(repo: repo, cache: nil, client: client)
+        let rules = excluded ? ExclusionRules(categories: [.archives]) : ExclusionRules()
+        return await engine.processItem(
+            item, maxFileSizeBytes: maxSize, maxRetries: 3, showProgress: false,
+            uploadCfg: uploadConfig(action: .keep), watchPaths: [watchDirectory.path],
+            exclusions: ExclusionEvaluator(rules: rules, watchRoots: [watchDirectory.path]),
+            enableHashDedup: false, enableServerSideDedup: false, correspondentMappings: [:],
+            notificationsEnabled: false, notifMode: .both
+        )
+    }
+
+    private func zipFile() throws -> URL {
+        let file = watchDirectory.appendingPathComponent("bundle.zip")
+        try Data("zip-bytes".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-30)], ofItemAtPath: file.path)
+        return file
+    }
+
+    func testAttemptedExcludedRowWithNoServerCopyIsSkippedNotUploaded() async throws {
+        let file = try zipFile()
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, hash: "abc")
+        let repo = RecordingRepository(item: item)
+        let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [false])
+
+        let result = await process(item, repo: repo, client: client, excluded: true)
+
+        guard case .skipped(let reason) = result else { return XCTFail("expected skipped, got \(result)") }
+        XCTAssertTrue(reason.contains("Excluded"), reason)
+        let uploads = await client.uploadCount
+        XCTAssertEqual(uploads, 0)
+    }
+
+    func testTaskHoldingExcludedRowIsNeverSkippedByTheExclusionRecheck() async throws {
+        let file = try zipFile()
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, taskID: "t1")
+        let repo = RecordingRepository(item: item)
+        let client = ReceiptClient(receipt: .unverified("x"), taskStates: [.success(documentID: 5)])
+
+        _ = await process(item, repo: repo, client: client, excluded: true)
+
+        XCTAssertFalse(repo.statusUpdates.contains { $0.status == .skipped })
+    }
+
+    func testAttemptedOversizedRowIsResolvedByChecksumBeforeTheSizeLimit() async throws {
+        let file = try zipFile()
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, hash: "abc")
+        let repo = RecordingRepository(item: item)
+        let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [true])
+
+        _ = await process(item, repo: repo, client: client, maxSize: 5)
+
+        XCTAssertFalse(repo.statusUpdates.contains { $0.status == .skipped }, "the server already holds this upload")
+        XCTAssertTrue(repo.statusUpdates.contains { $0.status == .done })
+    }
+
+    func testTaskHoldingOversizedRowIsResolvedBeforeTheSizeLimit() async throws {
+        let file = try zipFile()
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, taskID: "t1")
+        let repo = RecordingRepository(item: item)
+        let client = ReceiptClient(receipt: .unverified("x"), taskStates: [.success(documentID: 5)])
+
+        _ = await process(item, repo: repo, client: client, maxSize: 5)
+
+        XCTAssertFalse(repo.statusUpdates.contains { $0.status == .skipped }, "setSkipped would drop the task id")
+        XCTAssertTrue(repo.statusUpdates.contains { $0.status == .done })
+    }
+
+    func testAttemptedOversizedRowWithNoServerCopyIsSkippedAfterTheResumeChecks() async throws {
+        let file = try zipFile()
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, hash: "abc")
+        let repo = RecordingRepository(item: item)
+        let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [false])
+
+        let result = await process(item, repo: repo, client: client, maxSize: 5)
+
+        guard case .skipped(let reason) = result else { return XCTFail("expected skipped, got \(result)") }
+        XCTAssertTrue(reason.contains("exceeds"), reason)
+        let uploads = await client.uploadCount
+        XCTAssertEqual(uploads, 0)
+    }
+
+    // MARK: - Close-out verifies the verified snapshot
+
+    private func closeOut(_ item: QueueItem, repo: RecordingRepository, action: PostUploadAction = .moveToArchive) async throws {
+        let engine = makeEngine(repo: repo, cache: nil, client: ReceiptClient(receipt: .unverified("x")))
+        try await engine.closeOutAsDone(
+            item: item, notify: notify,
+            context: SyncEngine.PostUploadContext(uploadCfg: uploadConfig(action: action), watchPaths: [watchDirectory.path]),
+            documentID: nil, mode: .confirmedRow
+        )
+    }
+
+    func testInPlaceWriteBeforeCloseOutIsNotTrashed() async throws {
+        let file = watchDirectory.appendingPathComponent("doc.pdf")
+        try Data("%PDF-1.4 original".utf8).write(to: file)
+        let mtime = Date().addingTimeInterval(-30)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: file.path)
+        let identity = try XCTUnwrap(SyncEngine.fileIdentity(atPath: file.path))
+        let item = queueItem(
+            path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970,
+            device: identity.deviceToken, inode: Int64(truncatingIfNeeded: identity.fileID))
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.write(contentsOf: Data(" plus an in-place edit".utf8))
+        try handle.close()
+        let repo = RecordingRepository(item: item)
+
+        try await closeOut(item, repo: repo)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the edited file must not be archived")
+        XCTAssertEqual(repo.deferrals.count, 1)
+    }
+
+    func testNullIdentityRowWithChangedContentIsRequeuedByHash() async throws {
+        let file = watchDirectory.appendingPathComponent("doc.pdf")
+        try Data("%PDF-1.4 original".utf8).write(to: file)
+        let originalHash = try ChecksumUtility.computeSHA256(url: file)
+        let mtime = Date().addingTimeInterval(-30)
+        try Data("%PDF-1.4 REPLACED".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: file.path)
+        let item = queueItem(path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970, hash: originalHash)
+        let repo = RecordingRepository(item: item)
+
+        try await closeOut(item, repo: repo)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(repo.deferrals.count, 1)
+    }
+
+    func testNullIdentityRowWithMatchingHashStillRunsTheAction() async throws {
+        let file = watchDirectory.appendingPathComponent("doc.pdf")
+        try Data("%PDF-1.4 original".utf8).write(to: file)
+        let hash = try ChecksumUtility.computeSHA256(url: file)
+        let mtime = Date().addingTimeInterval(-30)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: file.path)
+        let item = queueItem(path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970, hash: hash)
+        let repo = RecordingRepository(item: item)
+
+        try await closeOut(item, repo: repo)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(repo.deferrals.isEmpty)
+    }
+
+    // MARK: - Volume-aware device comparison
+
+    func testRemountedVolumeWithANewDeviceNumberStillMatches() async throws {
+        let file = watchDirectory.appendingPathComponent("doc.pdf")
+        try Data("%PDF-1.4 original".utf8).write(to: file)
+        let mtime = Date().addingTimeInterval(-30)
+        try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: file.path)
+        let stored = try XCTUnwrap(SyncEngine.fileIdentity(atPath: file.path, volumeUUID: { _ in "VOL-A" }))
+        let item = queueItem(
+            path: file.path, fileSize: 17, mtime: mtime.timeIntervalSince1970,
+            device: stored.deviceToken, inode: Int64(truncatingIfNeeded: stored.fileID))
+        let engine = makeEngine(repo: RecordingRepository(item: item), cache: nil, client: ReceiptClient(receipt: .unverified("x")))
+
+        let sameVolume = await engine.uploadedIdentityState(item, volumeUUID: { _ in "VOL-A" })
+        let otherVolume = await engine.uploadedIdentityState(item, volumeUUID: { _ in "VOL-B" })
+        let unknownVolume = await engine.uploadedIdentityState(item, volumeUUID: { _ in nil })
+
+        XCTAssertEqual(sameVolume, .matches)
+        XCTAssertEqual(otherVolume, .changed)
+        XCTAssertEqual(unknownVolume, .matches, "an unavailable volume id leaves the inode as the identity")
+    }
+
+    func testDeviceTokenComparisonRules() {
+        let volumeToken = SyncEngine.deviceToken(device: 5, volumeUUID: "VOL-A")
+        XCTAssertLessThan(volumeToken, 0)
+        XCTAssertTrue(SyncEngine.deviceTokenMatches(stored: volumeToken, current: SyncEngine.deviceToken(device: 99, volumeUUID: "VOL-A")))
+        XCTAssertFalse(SyncEngine.deviceTokenMatches(stored: volumeToken, current: SyncEngine.deviceToken(device: 5, volumeUUID: "VOL-B")))
+        XCTAssertTrue(SyncEngine.deviceTokenMatches(stored: volumeToken, current: 99))
+        XCTAssertTrue(SyncEngine.deviceTokenMatches(stored: 5, current: 5))
+        XCTAssertFalse(SyncEngine.deviceTokenMatches(stored: 5, current: 6))
+        XCTAssertTrue(SyncEngine.deviceTokenMatches(stored: 5, current: SyncEngine.deviceToken(device: 6, volumeUUID: "VOL-A")))
     }
 }

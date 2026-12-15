@@ -225,7 +225,9 @@ extension SyncEngine {
         case unreadable
     }
 
-    func uploadedIdentityState(_ item: QueueItem) -> UploadedIdentityState {
+    func uploadedIdentityState(
+        _ item: QueueItem, volumeUUID: @Sendable (String) -> String? = SyncEngine.volumeUUIDReader
+    ) -> UploadedIdentityState {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: item.filePath) else { return .unreadable }
         guard let size = (attrs[.size] as? NSNumber)?.int64Value, size == item.fileSize else { return .changed }
         if let storedMtime = item.fileMtime {
@@ -233,9 +235,10 @@ extension SyncEngine {
                   currentMtime == storedMtime else { return .changed }
         }
         if let device = item.uploadedDevice, let inode = item.uploadedInode {
-            let currentDevice = (attrs[.systemNumber] as? NSNumber)?.int64Value
+            let currentDevice = (attrs[.systemNumber] as? NSNumber)?.intValue ?? 0
             let currentInode = (attrs[.systemFileNumber] as? NSNumber).map { Int64(truncatingIfNeeded: $0.uint64Value) }
-            guard currentDevice == device, currentInode == inode else { return .changed }
+            let currentToken = Self.deviceToken(device: currentDevice, volumeUUID: volumeUUID(item.filePath))
+            guard currentInode == inode, Self.deviceTokenMatches(stored: device, current: currentToken) else { return .changed }
         }
         return .matches
     }

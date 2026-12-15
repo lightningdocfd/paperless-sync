@@ -76,6 +76,7 @@ extension SyncEngine {
                 item: item, notify: notify,
                 uploadCfg: uploadCfg, watchPaths: watchPaths,
                 exclusions: exclusions,
+                maxFileSizeBytes: maxFileSizeBytes,
                 correspondentMappings: correspondentMappings,
                 enableHashDedup: enableHashDedup,
                 showProgress: showProgress
@@ -92,16 +93,44 @@ extension SyncEngine {
         }
     }
 
-    /// Skips a row an exclusion rule or the size limit rules out; a row holding a consume task is settled, not re-judged.
+    /// True for a row that holds a consume task or has already POSTed: it is settled by the resume paths before any skip rule.
+    private func isSettledRow(_ item: QueueItem) -> Bool {
+        item.taskID?.isEmpty == false || item.uploadAttempted
+    }
+
+    /// Skips a row an exclusion rule or the size limit rules out; a settled row is judged later by `skipIfIneligibleAfterResume`.
     private func skipIfIneligible(
         _ item: QueueItem, maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
     ) throws -> SyncItemResult? {
-        if item.taskID?.isEmpty != false, !item.uploadAttempted, let rule = exclusions.reason(forPath: item.filePath) {
-            let reason = "Excluded by rule: \(rule.displayText)"
-            Logger.info("Skipping excluded file: \(Logger.maskPath(item.filePath))", log: .sync)
-            try syncRepo.setSkipped(id: item.id, reason: reason)
-            return .skipped(reason)
-        }
+        guard !isSettledRow(item) else { return nil }
+        return try skipByRule(item, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions)
+    }
+
+    /// For a settled row whose resume paths found nothing to settle: skips it when excluded (never one holding a task id) or oversized.
+    private func skipIfIneligibleAfterResume(
+        _ item: QueueItem, maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
+    ) throws -> SyncItemResult? {
+        guard isSettledRow(item) else { return nil }
+        if item.taskID?.isEmpty != false, let skipped = try skipExcluded(item, exclusions: exclusions) { return skipped }
+        return try skipOversized(item, maxFileSizeBytes: maxFileSizeBytes)
+    }
+
+    private func skipByRule(
+        _ item: QueueItem, maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
+    ) throws -> SyncItemResult? {
+        if let skipped = try skipExcluded(item, exclusions: exclusions) { return skipped }
+        return try skipOversized(item, maxFileSizeBytes: maxFileSizeBytes)
+    }
+
+    private func skipExcluded(_ item: QueueItem, exclusions: ExclusionEvaluator) throws -> SyncItemResult? {
+        guard let rule = exclusions.reason(forPath: item.filePath) else { return nil }
+        let reason = "Excluded by rule: \(rule.displayText)"
+        Logger.info("Skipping excluded file: \(Logger.maskPath(item.filePath))", log: .sync)
+        try syncRepo.setSkipped(id: item.id, reason: reason)
+        return .skipped(reason)
+    }
+
+    private func skipOversized(_ item: QueueItem, maxFileSizeBytes: Int64) throws -> SyncItemResult? {
         if maxFileSizeBytes > 0 && item.fileSize > maxFileSizeBytes {
             let reason = "File size \(item.fileSize / 1_048_576)MB exceeds \(maxFileSizeBytes / 1_048_576)MB limit"
             Logger.info("Skipping oversized file: \(Logger.maskPath(item.filePath))", log: .sync)
@@ -261,21 +290,10 @@ extension SyncEngine {
         return routing
     }
 
-    // swiftlint:disable:next function_parameter_count
-    func performUpload(
-        item: QueueItem,
-        notify: NotificationTarget,
-        uploadCfg: UploadConfig,
-        watchPaths: [String],
-        exclusions: ExclusionEvaluator,
-        correspondentMappings: [String: String],
-        enableHashDedup: Bool,
-        showProgress: Bool
-    ) async throws -> SyncItemResult {
-        Logger.info("Syncing file: \(Logger.maskPath(item.filePath))", log: .sync)
-
-        let needsConfirmation = UploadConfirmationPolicy
-            .requiresConfirmation(postUploadAction: uploadCfg.postUploadAction)
+    /// Settles a row from a stored task or checksum before any bytes are sent.
+    private func settleBeforeUpload(
+        item: QueueItem, notify: NotificationTarget, uploadCfg: UploadConfig, watchPaths: [String], enableHashDedup: Bool
+    ) async throws -> SyncItemResult? {
         // Resume a stored task regardless of the configured action: a `keep` upload can now park on
         // a task id too (see below), and a retry of that row must re-poll before ever re-uploading.
         if let resumed = try await resumeStoredTaskIfAny(
@@ -293,6 +311,34 @@ extension SyncEngine {
             return resumed
         }
 
+        return nil
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    func performUpload(
+        item: QueueItem,
+        notify: NotificationTarget,
+        uploadCfg: UploadConfig,
+        watchPaths: [String],
+        exclusions: ExclusionEvaluator,
+        maxFileSizeBytes: Int64,
+        correspondentMappings: [String: String],
+        enableHashDedup: Bool,
+        showProgress: Bool
+    ) async throws -> SyncItemResult {
+        Logger.info("Syncing file: \(Logger.maskPath(item.filePath))", log: .sync)
+
+        let needsConfirmation = UploadConfirmationPolicy
+            .requiresConfirmation(postUploadAction: uploadCfg.postUploadAction)
+        if let settled = try await settleBeforeUpload(
+            item: item, notify: notify, uploadCfg: uploadCfg, watchPaths: watchPaths, enableHashDedup: enableHashDedup
+        ) {
+            return settled
+        }
+        if let skipped = try skipIfIneligibleAfterResume(item, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions) {
+            return skipped
+        }
+
         let routing = decideRouting(
             item: item, uploadCfg: uploadCfg,
             watchPaths: watchPaths, exclusions: exclusions,
@@ -308,7 +354,7 @@ extension SyncEngine {
 
         let startIdentity = Self.fileIdentity(atPath: item.filePath)
         try syncRepo.markUploadAttempted(
-            id: item.id, device: startIdentity.map { Int64($0.device) },
+            id: item.id, device: startIdentity?.deviceToken,
             inode: startIdentity.map { Int64(truncatingIfNeeded: $0.fileID) })
         let receipt = try await uploadReportingProgress(
             item: item, routing: routing, uploadCfg: uploadCfg, showProgress: showProgress

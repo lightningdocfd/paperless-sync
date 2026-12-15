@@ -120,11 +120,11 @@ extension DatabaseManager {
             try execute(sql: sql, operation: "mark legacy terminal failures")
         }
 
-        // v12: rows that were already in flight or had a failed attempt count as having attempted an upload.
+        // v12: rows that were parked, done or had a failed attempt count as having attempted an upload.
         if currentVersion < 12 {
             let sql = """
             UPDATE queue SET upload_attempted = 1
-            WHERE status IN ('awaiting_confirmation', 'processing', 'done') OR retries > 0 OR task_id IS NOT NULL OR last_error IS NOT NULL
+            WHERE status IN ('awaiting_confirmation', 'done') OR retries > 0 OR task_id IS NOT NULL OR last_error IS NOT NULL
             """
             try execute(sql: sql, operation: "mark legacy rows with an upload attempt")
         }
