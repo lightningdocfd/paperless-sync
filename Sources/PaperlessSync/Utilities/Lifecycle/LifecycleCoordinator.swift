@@ -104,7 +104,8 @@ final class LifecycleCoordinator {
             if syncSettings.lastRunTime < sessionStart { syncSettings.lastRunTime = sessionStart }
             return
         }
-        syncSettings.updateLastRunTime()
+        // FSEvents still holds events for its 1 s stream latency at quit; the margin re-covers them (done files dedup).
+        syncSettings.updateLastRunTime(safetyMargin: 5)
     }
 
     /// Flushes any notification batch still waiting out its debounce window. Without this, a

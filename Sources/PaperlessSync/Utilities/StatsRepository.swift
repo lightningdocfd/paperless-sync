@@ -35,13 +35,13 @@ final class StatsRepository: @unchecked Sendable {
         }
     }
 
-    func getHistory(limit: Int = 50) throws -> [QueueItem] {
+    func getHistory(limit: Int = 50, includeHidden: Bool = false) throws -> [QueueItem] {
         try dbManager.sync { db in
             let sql = """
             SELECT id, file_path, status, retries, last_error, next_retry_at, created_at, updated_at,
                    file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted,
                    uploaded_device, uploaded_inode
-            FROM queue WHERE hidden = 0 ORDER BY updated_at DESC LIMIT ?
+            FROM queue \(includeHidden ? "" : "WHERE hidden = 0") ORDER BY updated_at DESC LIMIT ?
             """
             var stmt: OpaquePointer?
             if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }

@@ -50,7 +50,6 @@ actor MonitoringService {
             try syncRepo.clearUploadHistory()
         case .completed:
             try syncRepo.deleteUploads(status: .done)
-            try syncRepo.deleteUploads(status: .skipped)
         case .pending:
             try syncRepo.deleteUploads(status: .pending)
         case .failed:

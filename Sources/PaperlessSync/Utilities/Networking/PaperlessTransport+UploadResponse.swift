@@ -74,7 +74,7 @@ extension PaperlessTransport {
                 withTemplate: "[redacted]"
             ) ?? truncated
             Logger.error(
-                "Upload failed for \(filename): Status \(httpResp.statusCode). Server said: \(safeBody)",
+                "Upload failed for \(Logger.fileLabel(filename)): Status \(httpResp.statusCode). Server said: \(safeBody)",
                 log: .network
             )
             try Self.throwForUploadErrorStatus(httpResp.statusCode, redactedMessage: safeBody)
@@ -86,7 +86,7 @@ extension PaperlessTransport {
         let contentType = httpResp.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
         guard contentType.contains("application/json") else {
             Logger.error(
-                "Upload for \(filename) returned HTTP \(httpResp.statusCode) with non-JSON content type "
+                "Upload for \(Logger.fileLabel(filename)) returned HTTP \(httpResp.statusCode) with non-JSON content type "
                     + "'\(contentType)'. Treating as failure — likely a login page or proxy redirect.",
                 log: .network
             )
@@ -96,10 +96,10 @@ extension PaperlessTransport {
         // "Accepted", not "stored" — the document only exists once the consume task succeeds.
         let taskID = Self.parseTaskID(from: data)
         if let taskID {
-            Logger.info("Server accepted \(filename) for processing (task \(taskID.prefix(8))…)", log: .network)
+            Logger.info("Server accepted \(Logger.fileLabel(filename)) for processing (task \(taskID.prefix(8))…)", log: .network)
         } else {
             Logger.info(
-                "Server accepted \(filename), but returned no consume-task identifier — "
+                "Server accepted \(Logger.fileLabel(filename)), but returned no consume-task identifier — "
                     + "storage cannot be confirmed.",
                 log: .network
             )

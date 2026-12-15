@@ -72,8 +72,8 @@ final class LifecycleCoordinatorTests: XCTestCase {
         )
         let before = Date()
         coordinator.performShutdownMaintenance()
-        // lastRunTime should be updated on the same SyncSettings instance passed to the coordinator
-        XCTAssertGreaterThanOrEqual(syncSettings.lastRunTime, before)
+        // lastRunTime is stored with a 5 s safety margin on the SyncSettings instance passed to the coordinator
+        XCTAssertGreaterThanOrEqual(syncSettings.lastRunTime, before.addingTimeInterval(-5))
     }
 
     // MARK: - Sleep

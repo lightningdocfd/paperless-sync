@@ -73,13 +73,14 @@ actor PaperlessTransport {
         let key = "\(baseURL.absoluteString)|\(username)"
         if let existing = inFlightRefreshes[key] { return try await existing.value }
         let task = Task { [self] () throws -> String in
+            let storedAtStart = await tokenStore.currentAPIToken()
             let token = try await authenticateWithCredentials(
                 baseURL: baseURL,
                 username: username,
                 password: password,
                 extraHeaders: extraHeaders
             )
-            await tokenStore.persistAPIToken(token)
+            await tokenStore.persistAPIToken(token, ifStoredTokenIs: storedAtStart)
             return token
         }
         inFlightRefreshes[key] = task

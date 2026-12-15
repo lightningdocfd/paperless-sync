@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import CryptoKit
 import Foundation
 import OSLog
 
@@ -281,6 +282,12 @@ enum Logger {
 
     static func logSyncEvent(_ event: SyncEvent) {
         info(event.message, log: .sync)
+    }
+
+    /// A short stable hash that identifies a file in log lines without revealing its name.
+    static func fileLabel(_ filename: String) -> String {
+        let digest = SHA256.hash(data: Data(filename.utf8))
+        return "file-" + digest.prefix(4).map { String(format: "%02x", $0) }.joined()
     }
 
     static func flush() {

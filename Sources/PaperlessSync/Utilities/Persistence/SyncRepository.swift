@@ -252,6 +252,8 @@ protocol SyncRepositoryProtocol: Sendable {
     // History & Stats
     func getDoneFilesLookup() throws -> [String: DoneFileIdentity]
     func getHistory(limit: Int) throws -> [QueueItem]
+    /// Newest rows including hidden ones, used only to learn names to mask in diagnostics.
+    func getHistoryIncludingHidden(limit: Int) throws -> [QueueItem]
     func getStats() throws -> UploadStats
     func getDailyUploads(days: Int) throws -> [DailyUploadCount]
     func clearUploadHistory() throws
@@ -267,6 +269,7 @@ protocol SyncRepositoryProtocol: Sendable {
 }
 
 extension SyncRepositoryProtocol {
+    func getHistoryIncludingHidden(limit: Int) throws -> [QueueItem] { try getHistory(limit: limit) }
     func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws {}
     func awaitingConfirmationTwin(hash: String, excludingID: Int64) throws -> (exists: Bool, nextPollAt: Double?) {
         (false, nil)

@@ -182,6 +182,7 @@ enum DiagnosticsExporter {
     ) throws -> Bundle {
         makeBundle(
             settings: settings, stats: try db.getStats(), history: try db.getHistory(limit: Self.namedHistoryLimit),
+            nameSource: try db.getHistoryIncludingHidden(limit: Self.namedHistoryLimit),
             appSnapshot: appSnapshot, breadcrumbLines: breadcrumbLines)
     }
 
@@ -215,13 +216,14 @@ enum DiagnosticsExporter {
         settings: DiagnosticsSettingsSources,
         stats: UploadStats,
         history: [QueueItem],
+        nameSource: [QueueItem] = [],
         appSnapshot: DiagnosticsAppSnapshot,
         breadcrumbLines: Int = 80
     ) -> Bundle {
         let redactor = makeRedactor(settings: settings)
         return makeBundle(
             config: makeConfigSummary(settings: settings, redactor: redactor), stats: stats, history: history,
-            appSnapshot: appSnapshot, breadcrumbLines: breadcrumbLines, redactor: redactor)
+            nameSource: nameSource, appSnapshot: appSnapshot, breadcrumbLines: breadcrumbLines, redactor: redactor)
     }
 
     /// Builds the bundle from already-captured values, so it can run off the main actor.
@@ -229,11 +231,13 @@ enum DiagnosticsExporter {
         config: ConfigSummary,
         stats: UploadStats,
         history: [QueueItem],
+        nameSource: [QueueItem] = [],
         appSnapshot: DiagnosticsAppSnapshot,
         breadcrumbLines: Int = 80,
         redactor baseRedactor: DiagnosticsRedactor
     ) -> Bundle {
-        let redactor = baseRedactor.addingKnownNames(knownNames(in: history))
+        // Names come from hidden rows too, so Clear History never un-masks a filename.
+        let redactor = baseRedactor.addingKnownNames(knownNames(in: history + nameSource))
         return Bundle(
             generatedAt: iso8601(Date()),
             app: AppInfo(
@@ -467,6 +471,7 @@ extension DiagnosticsExporter {
         try await Task.detached(priority: .userInitiated) {
             let bundle = makeBundle(
                 config: config, stats: try db.getStats(), history: try db.getHistory(limit: Self.namedHistoryLimit),
+                nameSource: try db.getHistoryIncludingHidden(limit: Self.namedHistoryLimit),
                 appSnapshot: appSnapshot, breadcrumbLines: breadcrumbLines, redactor: redactor)
             try write(bundle, to: url)
         }.value

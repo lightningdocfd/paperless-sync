@@ -103,6 +103,9 @@ final class CompositeSyncRepository: SyncRepositoryProtocol {
     func getHistory(limit: Int = 50) throws -> [QueueItem] {
         try stats.getHistory(limit: limit)
     }
+    func getHistoryIncludingHidden(limit: Int) throws -> [QueueItem] {
+        try stats.getHistory(limit: limit, includeHidden: true)
+    }
     func getStats() throws -> UploadStats {
         try stats.getStats()
     }

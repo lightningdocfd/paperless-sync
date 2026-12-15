@@ -23,8 +23,9 @@ extension SyncSettings {
         autoClearCount = max(0, min(100_000, autoClearCount))
     }
 
-    func updateLastRunTime() {
-        lastRunTime = Date()
+    /// Stores now minus `safetyMargin` seconds, so events still inside the stream latency are rescanned next launch.
+    func updateLastRunTime(safetyMargin: TimeInterval = 0) {
+        lastRunTime = Date().addingTimeInterval(-safetyMargin)
     }
 
     func addWatchPath(_ url: URL) -> Bool {

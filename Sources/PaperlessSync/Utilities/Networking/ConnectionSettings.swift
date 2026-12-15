@@ -411,7 +411,17 @@ class ConnectionSettings: SettingsBase, ConnectionSettingsProtocol {
 
 extension ConnectionSettings: APITokenPersisting {
     func persistAPIToken(_ token: String) async {
+        await persistAPIToken(token, ifStoredTokenIs: nil)
+    }
+
+    func currentAPIToken() async -> String? {
+        await MainActor.run { self.apiToken }
+    }
+
+    /// A token the user replaced while the exchange was in flight is never overwritten.
+    func persistAPIToken(_ token: String, ifStoredTokenIs expected: String?) async {
         await MainActor.run {
+            if let expected, self.apiToken != expected { return }
             // Writing an unchanged token would still run the didSet's saveVault()/triggerRetry(),
             // needlessly churning the Keychain for a value that didn't move.
             guard self.apiToken != token else { return }

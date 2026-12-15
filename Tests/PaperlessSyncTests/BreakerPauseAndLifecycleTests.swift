@@ -164,6 +164,21 @@ final class SessionLifecycleTests: XCTestCase {
         XCTAssertGreaterThan(settings.lastRunTime, old)
     }
 
+    func testCleanScanRecordsLastRunTimeWithSafetyMarginBeforeQuit() {
+        let (lifecycle, settings) = makeLifecycle()
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        settings.lastRunTime = old
+        lifecycle.sessionScannedAllRoots = true
+
+        let quit = Date()
+        lifecycle.recordRunTime()
+        let after = Date()
+
+        XCTAssertGreaterThan(settings.lastRunTime, old)
+        XCTAssertGreaterThanOrEqual(settings.lastRunTime, quit.addingTimeInterval(-5))
+        XCTAssertLessThanOrEqual(settings.lastRunTime, after.addingTimeInterval(-5), "quit-latency events must stay inside the next scan")
+    }
+
     func testUncommittedMonitorEventsHoldLastRunTimeAtSessionStart() async throws {
         let (lifecycle, settings) = makeLifecycle()
         let old = Date(timeIntervalSince1970: 1_700_000_000)
