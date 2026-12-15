@@ -331,6 +331,7 @@ extension SyncEngineAuditWave1Tests {
 
         let uploads = await client.uploadCount
         XCTAssertEqual(uploads, 0, "an excluded file must not be re-posted after its consume task died")
+        XCTAssertTrue(repo.statusUpdates.contains { $0.status == .skipped }, "the row must be recorded as skipped")
     }
 
     func testFailureVerdictForAnEditedFileCountsAsSkippedNotFailed() async throws {
