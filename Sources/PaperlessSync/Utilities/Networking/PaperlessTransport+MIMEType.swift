@@ -87,7 +87,7 @@ extension PaperlessTransport {
             if Self.allowedMIMETypes.contains(magicMime) { return magicMime }
             Logger.info(
                 "Detected MIME type '\(magicMime)' from magic bytes, but not in the allowlist. "
-                    + "File: \(url.lastPathComponent)",
+                    + "File: \(Logger.fileLabel(url.lastPathComponent))",
                 log: .network
             )
         }
@@ -97,7 +97,7 @@ extension PaperlessTransport {
             if Self.allowedMIMETypes.contains(mime) { return mime }
             Logger.info(
                 "UTType returned '\(mime)' for extension '.\(pathExtension)', but not in the allowlist. "
-                    + "File: \(url.lastPathComponent)",
+                    + "File: \(Logger.fileLabel(url.lastPathComponent))",
                 log: .network
             )
         }
@@ -106,7 +106,7 @@ extension PaperlessTransport {
 
         Logger.info(
             "Rejected file with a type that is not on the allowlist. "
-                + "Extension: '\(pathExtension)'. File: \(url.lastPathComponent)",
+                + "Extension: '\(pathExtension)'. File: \(Logger.fileLabel(url.lastPathComponent))",
             log: .network
         )
         throw NetworkError.badRequest("Unsupported file type: .\(pathExtension) (not in whitelist)")

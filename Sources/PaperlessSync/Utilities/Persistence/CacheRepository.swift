@@ -121,12 +121,12 @@ final class CacheRepository: CacheRepositoryProtocol {
 
 /// The credential-free marker stored for the server a cached manifest came from.
 enum ManifestSource {
-    /// SHA-256 hex of the lowercased scheme, host, port and path; userinfo, query and fragment are left out.
+    /// SHA-256 hex of the lowercased scheme and host, the port and the path exactly as written; userinfo, query and fragment are left out.
     static func identifier(for rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         var canonical = trimmed.lowercased()
         if let components = URLComponents(string: trimmed), let host = components.host {
-            var path = components.path.lowercased()
+            var path = components.percentEncodedPath
             while path.hasSuffix("/") { path.removeLast() }
             let port = components.port.map { ":\($0)" } ?? ""
             canonical = "\((components.scheme ?? "").lowercased())://\(host.lowercased())\(port)\(path)"

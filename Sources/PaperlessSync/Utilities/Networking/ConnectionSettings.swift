@@ -414,10 +414,6 @@ extension ConnectionSettings: APITokenPersisting {
         await persistAPIToken(token, ifStoredTokenIs: nil)
     }
 
-    func currentAPIToken() async -> String? {
-        await MainActor.run { self.apiToken }
-    }
-
     /// A token the user replaced while the exchange was in flight is never overwritten.
     func persistAPIToken(_ token: String, ifStoredTokenIs expected: String?) async {
         await MainActor.run {

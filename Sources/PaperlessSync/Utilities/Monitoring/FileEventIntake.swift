@@ -188,6 +188,7 @@ actor FileEventIntake {
             droppedEventCount += 1
             dropCount.withLock { $0 += 1 }
             requestResyncOnce()
+            markResolved(path)
             if droppedEventCount == 1 || droppedEventCount.isMultiple(of: 1000) {
                 Logger.warning(
                     "Intake backlog full (\(maxPendingPaths) paths) — dropped \(droppedEventCount) events; a scan will recover them",
@@ -364,6 +365,7 @@ actor FileEventIntake {
             droppedEventCount += 1
             dropCount.withLock { $0 += 1 }
             requestResyncOnce()
+            markResolved(event.path)
             Logger.warning("Unstable-file backlog full (\(maxUnstablePaths) paths) — a scan will recover the rest", log: .fileMonitor)
             return
         }

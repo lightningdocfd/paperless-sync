@@ -140,7 +140,7 @@ extension SyncEngine {
         inFlightUploadHashesByItemID[item.id] = hash
 
         if enableServerSideDedup {
-            Logger.debug("Secondary Defense: Performing live API hash check for \(notify.filename)...", log: .sync)
+            Logger.debug("Secondary Defense: Performing live API hash check for \(Logger.fileLabel(notify.filename))...", log: .sync)
             guard let baseURL = URL(string: uploadCfg.paperlessURL) else {
                 let safeURL = Self.safePaperlessURLForLogs(uploadCfg.paperlessURL)
                 Logger.error("Skipping live dedup check due to invalid Paperless URL: '\(safeURL)'", log: .sync)

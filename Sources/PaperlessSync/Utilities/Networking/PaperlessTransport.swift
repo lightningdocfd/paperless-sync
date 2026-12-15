@@ -64,23 +64,24 @@ actor PaperlessTransport {
     }
 
     /// Concurrent 401s share one token exchange per server and user; the entry clears when it ends.
+    /// `rejectedToken` is the token the 401'd request carried; the result is stored only while that token is still the stored one.
     func refreshToken(
         baseURL: URL,
         username: String,
         password: String,
+        rejectedToken: String,
         extraHeaders: [String: String] = [:]
     ) async throws -> String {
         let key = "\(baseURL.absoluteString)|\(username)"
         if let existing = inFlightRefreshes[key] { return try await existing.value }
         let task = Task { [self] () throws -> String in
-            let storedAtStart = await tokenStore.currentAPIToken()
             let token = try await authenticateWithCredentials(
                 baseURL: baseURL,
                 username: username,
                 password: password,
                 extraHeaders: extraHeaders
             )
-            await tokenStore.persistAPIToken(token, ifStoredTokenIs: storedAtStart)
+            await tokenStore.persistAPIToken(token, ifStoredTokenIs: rejectedToken)
             return token
         }
         inFlightRefreshes[key] = task
@@ -360,6 +361,7 @@ actor PaperlessTransport {
                         baseURL: baseURL,
                         username: config.username,
                         password: config.password,
+                        rejectedToken: currentToken,
                         extraHeaders: config.extraHeaders
                     )
                 } else {

@@ -106,7 +106,7 @@ extension PaperlessTransport {
                 try fileManager.removeItem(at: url)
             } catch {
                 Logger.warning(
-                    "Failed to purge stale upload scratch file \(url.lastPathComponent): \(error.localizedDescription)",
+                    "Failed to purge stale upload scratch file \(Logger.fileLabel(url.lastPathComponent)): \(error.localizedDescription)",
                     log: .general
                 )
             }

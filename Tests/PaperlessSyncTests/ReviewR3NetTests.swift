@@ -187,7 +187,7 @@ struct ReviewR3NetTests {
         let base = try #require(URL(string: server.baseURLString))
         let tokens = try await withThrowingTaskGroup(of: String.self) { group in
             for _ in 0..<8 {
-                group.addTask { try await transport.refreshToken(baseURL: base, username: "u", password: "p") }
+                group.addTask { try await transport.refreshToken(baseURL: base, username: "u", password: "p", rejectedToken: "old-token") }
             }
             return try await group.reduce(into: [String]()) { $0.append($1) }
         }
@@ -207,7 +207,7 @@ struct ReviewR3NetTests {
             for _ in 0..<4 {
                 group.addTask {
                     do {
-                        _ = try await transport.refreshToken(baseURL: base, username: "u", password: "p")
+                        _ = try await transport.refreshToken(baseURL: base, username: "u", password: "p", rejectedToken: "old-token")
                         return false
                     } catch { return true }
                 }

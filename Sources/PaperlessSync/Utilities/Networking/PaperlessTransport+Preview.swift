@@ -40,6 +40,7 @@ extension PaperlessTransport {
                     baseURL: baseURL,
                     username: config.username,
                     password: config.password,
+                    rejectedToken: currentToken,
                     extraHeaders: config.extraHeaders
                 )
             }

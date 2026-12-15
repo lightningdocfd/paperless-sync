@@ -182,7 +182,8 @@ class FileMonitor {
                 for await ok in group where !ok { all = false }
                 return all
             }
-            if allSucceeded, allRootsValid, !Task.isCancelled { self.onScanCompletionChanged?(true) }
+            // A dead stream leaves later events unseen, so only a running stream lets the scan certify coverage.
+            if allSucceeded, allRootsValid, !Task.isCancelled, self.isRunning { self.onScanCompletionChanged?(true) }
         }
     }
 
@@ -461,4 +462,10 @@ extension FileMonitor {
             if self.resyncGeneration == generation { self.resyncTask = nil }
         }
     }
+}
+
+extension FileMonitor {
+    // periphery:ignore - test hook: returns once the current startup scan has finished
+    /// Awaits the running startup scan, if any.
+    func waitForScanForTesting() async { await scanTask?.value }
 }

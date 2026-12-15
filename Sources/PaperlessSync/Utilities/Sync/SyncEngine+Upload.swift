@@ -368,8 +368,8 @@ extension SyncEngine {
 
         // The server already held this content, so this upload produced no document. Leave the
         // original alone and record it the same way the local dedup path does.
-        if case .duplicate(let message) = receipt.confirmation {
-            Logger.info("Server reported \(notify.filename) as a duplicate: \(message)", log: .sync)
+        if case .duplicate = receipt.confirmation {
+            Logger.info("Server reported \(Logger.fileLabel(notify.filename)) as a duplicate", log: .sync)
             await progressReporter.setUploadProgress(nil)
             return try markAsDuplicate(
                 item: item,

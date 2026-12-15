@@ -25,3 +25,13 @@ extension AppController {
         }
     }
 }
+
+extension AppController {
+    /// Rows freed after the queue refused files trigger a rescan, so those files are picked up without a restart.
+    func wireRescanWhenQueueRoomFrees() {
+        let monitorToRescan = monitor
+        syncRepo.notifications.capacity.onRoomFreed = {
+            Task { @MainActor in monitorToRescan.requestResyncAfterDroppedEvents() }
+        }
+    }
+}

@@ -88,14 +88,11 @@ struct UploadConfig: Sendable, CustomStringConvertible, CustomDebugStringConvert
 
 protocol APITokenPersisting: Sendable {
     func persistAPIToken(_ token: String) async
-    /// The API token currently stored, or nil when the store cannot report one.
-    func currentAPIToken() async -> String?
     /// Stores `token` only while the stored token still equals `expected`; a nil `expected` stores unconditionally.
     func persistAPIToken(_ token: String, ifStoredTokenIs expected: String?) async
 }
 
 extension APITokenPersisting {
-    func currentAPIToken() async -> String? { nil }
     func persistAPIToken(_ token: String, ifStoredTokenIs expected: String?) async { await persistAPIToken(token) }
 }
 

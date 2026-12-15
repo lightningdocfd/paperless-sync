@@ -51,7 +51,10 @@ struct MainWindowView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Queue Full")
                             .font(.headline)
-                        Text("New files are not being recorded. Clear History or lower retention to make room.")
+                        Text(
+                            "The queue is at its row limit, so new files are not recorded. Clear History only hides rows: "
+                                + "delete failed uploads, or lower Keep History / Keep Items in Advanced settings and restart."
+                        )
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

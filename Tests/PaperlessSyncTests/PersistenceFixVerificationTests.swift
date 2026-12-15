@@ -18,7 +18,8 @@ struct PersistenceFixVerificationTests {
         #expect(sqlite3_exec(rawDB, "CREATE TABLE t(x INTEGER);", nil, nil, nil) == SQLITE_OK)
         if withQueueTable {
             let sql = """
-            CREATE TABLE queue(id INTEGER PRIMARY KEY, file_path TEXT, status TEXT, next_retry_at REAL, created_at REAL, updated_at REAL);
+            CREATE TABLE queue(id INTEGER PRIMARY KEY, file_path TEXT UNIQUE, status TEXT, next_retry_at REAL,
+            created_at REAL, updated_at REAL);
             """
             #expect(sqlite3_exec(rawDB, sql, nil, nil, nil) == SQLITE_OK)
         }

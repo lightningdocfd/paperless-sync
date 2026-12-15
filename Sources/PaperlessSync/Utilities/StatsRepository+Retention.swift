@@ -93,6 +93,7 @@ extension StatsRepository {
                     deleted += Int(sqlite3_changes(db))
                 }
             }
+            if deleted > 0 { notifications?.reconcileCapacity(db: db) }
         }
         if deleted > 0 { notifyChanged() }
         let kept = candidates.count - deleted

@@ -48,6 +48,15 @@ final class ManifestSourceMarkerTests: XCTestCase {
         XCTAssertFalse(plain.contains("secret"))
     }
 
+    func testPathCaseAndPercentEncodingAreKept() {
+        XCTAssertNotEqual(
+            ManifestSource.identifier(for: "https://h.example/Paperless"), ManifestSource.identifier(for: "https://h.example/paperless"))
+        XCTAssertNotEqual(
+            ManifestSource.identifier(for: "https://h.example/a%2Fb"), ManifestSource.identifier(for: "https://h.example/a/b"))
+        XCTAssertEqual(
+            ManifestSource.identifier(for: "HTTPS://H.Example/Sub/"), ManifestSource.identifier(for: "https://h.example/Sub"))
+    }
+
     func testIdentifierRecognisesItselfButNotARawURL() {
         XCTAssertTrue(ManifestSource.isIdentifier(ManifestSource.identifier(for: "https://a.example")))
         XCTAssertFalse(ManifestSource.isIdentifier("https://alice:secret@a.example"))

@@ -51,6 +51,7 @@ extension PaperlessTransport {
                         baseURL: baseURL,
                         username: config.username,
                         password: config.password,
+                        rejectedToken: currentConfig.apiToken,
                         extraHeaders: config.extraHeaders
                     )
 

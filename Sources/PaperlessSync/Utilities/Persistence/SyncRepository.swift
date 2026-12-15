@@ -111,6 +111,22 @@ final class QueueCapacityState: @unchecked Sendable {
 
     /// Records that a write found room, ending the burst.
     func noteRoom() { lock.withLock { full = false } }
+
+    /// Called once when freed rows end a full state, so the owner can rescan the files that were refused.
+    var onRoomFreed: (@Sendable () -> Void)? {
+        get { lock.withLock { roomFreedHandler } }
+        set { lock.withLock { roomFreedHandler = newValue } }
+    }
+    private var roomFreedHandler: (@Sendable () -> Void)?
+
+    /// Ends the full state; returns the rescan handler only when the state was actually full.
+    func endFullState() -> (@Sendable () -> Void)? {
+        lock.withLock {
+            guard full else { return nil }
+            full = false
+            return roomFreedHandler
+        }
+    }
 }
 
 // SAFETY: all stored properties are `let` (immutable after init). `PassthroughSubject` is
@@ -129,6 +145,19 @@ struct DatabaseNotification: @unchecked Sendable {
 
     func send() {
         subject.send()
+    }
+
+    /// After rows were deleted: counts the queue and, if it was full and now has room, clears the state, refreshes the UI and asks for a rescan.
+    func reconcileCapacity(db: OpaquePointer?) {
+        guard capacity.isFull else { return }
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM queue", -1, &stmt, nil) == SQLITE_OK,
+              sqlite3_step(stmt) == SQLITE_ROW,
+              Int(sqlite3_column_int64(stmt, 0)) < QueueRepository.maxQueueSize else { return }
+        let handler = capacity.endFullState()
+        send()
+        handler?()
     }
 }
 

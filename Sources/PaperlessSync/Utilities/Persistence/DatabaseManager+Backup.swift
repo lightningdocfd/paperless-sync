@@ -59,6 +59,14 @@ extension DatabaseManager {
         }
     }
 
+    /// A restore from the live files themselves, by path or by shared inode (hard link), would replace the database with itself.
+    private func rejectLiveDatabaseSource(_ sourceUrl: URL) throws {
+        let liveFile = URL(fileURLWithPath: dbPath).standardizedFileURL.resolvingSymlinksInPath().path
+        let sourceFile = sourceUrl.standardizedFileURL.resolvingSymlinksInPath().path
+        let sharesInode = Self.isSameFileAsAny(sourceUrl.path, of: ["", "-wal", "-shm"].map { dbPath + $0 })
+        guard sourceFile != liveFile, !sharesInode else { throw DatabaseError.restoreSourceIsLiveDatabase }
+    }
+
     /// True when `path` exists and shares device and inode with any of `others` (hard links, case variants).
     static func isSameFileAsAny(_ path: String, of others: [String]) -> Bool {
         var target = stat()
@@ -90,11 +98,8 @@ extension DatabaseManager {
     }
 
     public func restoreDatabase(from sourceUrl: URL) throws {
+        try rejectLiveDatabaseSource(sourceUrl)
         try Self.validateBackupFileForRestore(at: sourceUrl)
-        // A restore from the live database itself would replace it with a copy of itself via the swap below.
-        let liveFile = URL(fileURLWithPath: dbPath).standardizedFileURL.resolvingSymlinksInPath().path
-        let sourceFile = sourceUrl.standardizedFileURL.resolvingSymlinksInPath().path
-        guard sourceFile != liveFile else { throw DatabaseError.restoreSourceIsLiveDatabase }
 
         let fm = FileManager.default
         let token = UUID().uuidString
@@ -188,9 +193,8 @@ extension DatabaseManager {
     /// Writes a consistent snapshot of the source (including rows only present in an adjacent -wal) to `stagedPath`.
     private func stageCopy(of sourceUrl: URL, atPath stagedPath: String) throws {
         do {
-            let (handle, _) = try Self.openForValidation(sourceUrl)
-            defer { sqlite3_close_v2(handle) }
-            try Self.vacuumInto(handle, path: stagedPath)
+            try Self.withValidationHandle(sourceUrl) { handle, _ in try Self.vacuumInto(handle, path: stagedPath) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stagedPath)
         } catch {
             try? FileManager.default.removeItem(atPath: stagedPath)
             throw error
@@ -223,14 +227,27 @@ extension DatabaseManager {
         }
     }
 
-    /// Opens `sourceUrl` read-only and reads its schema version. A WAL-mode copy without its -wal/-shm
-    /// cannot be opened read-only normally, so the second attempt opens it immutable.
-    private static func openForValidation(_ sourceUrl: URL) throws -> (OpaquePointer?, Int) {
-        let immutableURI = sourceUrl.standardizedFileURL.absoluteString + "?immutable=1"
-        let attempts: [(target: String, flags: Int32)] = [
-            (sourceUrl.path, SQLITE_OPEN_READONLY),
-            (immutableURI, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI)
-        ]
+    /// Runs `body` on a read-only handle to a private temp copy of `sourceUrl` (and its -wal), so the user's backup never gains a -shm.
+    /// A source with a -wal is never opened immutable, since that would ignore the WAL's frames.
+    private static func withValidationHandle<T>(
+        _ sourceUrl: URL, _ body: (OpaquePointer?, Int) throws -> T
+    ) throws -> T {
+        let fm = FileManager.default
+        let scratch = fm.temporaryDirectory.appendingPathComponent("restore-validate-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: scratch, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: scratch) }
+        let copy = scratch.appendingPathComponent("source.db")
+        let walSource = URL(fileURLWithPath: sourceUrl.path + "-wal")
+        let hasWal = fm.fileExists(atPath: walSource.path)
+        do {
+            try fm.copyItem(at: sourceUrl.resolvingSymlinksInPath(), to: copy)
+            if hasWal { try fm.copyItem(at: walSource.resolvingSymlinksInPath(), to: URL(fileURLWithPath: copy.path + "-wal")) }
+        } catch {
+            throw DatabaseError.restoreSourceInvalid("could not read the source: \(error.localizedDescription)")
+        }
+        let immutableURI = copy.absoluteString + "?immutable=1"
+        var attempts: [(target: String, flags: Int32)] = [(copy.path, SQLITE_OPEN_READONLY)]
+        if !hasWal { attempts.append((immutableURI, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI)) }
         var opened = false
         for attempt in attempts {
             var handle: OpaquePointer?
@@ -238,16 +255,24 @@ extension DatabaseManager {
                 sqlite3_close_v2(handle)
                 continue
             }
+            defer { sqlite3_close_v2(handle) }
             opened = true
-            var stmt: OpaquePointer?
-            defer { sqlite3_finalize(stmt) }
-            if sqlite3_prepare_v2(handle, "PRAGMA user_version;", -1, &stmt, nil) == SQLITE_OK,
-               sqlite3_step(stmt) == SQLITE_ROW {
-                return (handle, Int(sqlite3_column_int(stmt, 0)))
-            }
-            sqlite3_close_v2(handle)
+            if let version = readUserVersion(handle) { return try body(handle, version) }
+        }
+        if hasWal {
+            throw DatabaseError.restoreSourceInvalid(
+                "the backup has a -wal file that could not be read; restore needs the -wal and database together")
         }
         throw DatabaseError.restoreSourceInvalid(opened ? "could not read schema version" : "could not open as a database")
+    }
+
+    /// The `user_version` of an open handle, or nil when it cannot be read.
+    private static func readUserVersion(_ handle: OpaquePointer?) -> Int? {
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(handle, "PRAGMA user_version;", -1, &stmt, nil) == SQLITE_OK,
+              sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return Int(sqlite3_column_int(stmt, 0))
     }
 
     /// Validates a restore source before `restoreDatabase` swaps it in. Every failure throws: an
@@ -265,8 +290,13 @@ extension DatabaseManager {
             throw DatabaseError.restoreSourceInvalid("file is empty")
         }
 
-        let (validationDB, version) = try openForValidation(sourceUrl)
-        defer { sqlite3_close_v2(validationDB) }
+        try withValidationHandle(sourceUrl) { validationDB, version in
+            try validateOpenedBackup(validationDB, version: version)
+        }
+    }
+
+    /// Checks the schema version, integrity and queue table of an already-opened restore source.
+    private static func validateOpenedBackup(_ validationDB: OpaquePointer?, version: Int) throws {
         if version > currentSchemaVersion {
             throw DatabaseError.migrationFailed(version, "Future schema")
         }
@@ -292,6 +322,40 @@ extension DatabaseManager {
         guard missing.isEmpty else {
             throw DatabaseError.restoreSourceInvalid("queue table is missing columns: \(missing.joined(separator: ", "))")
         }
+        guard try queueHasUniqueFilePath(in: validationDB) else {
+            throw DatabaseError.restoreSourceInvalid("queue.file_path has no unique index, so uploads could not be de-duplicated")
+        }
+    }
+
+    /// True when a complete (non-partial) unique index covers exactly `queue(file_path)`.
+    private static func queueHasUniqueFilePath(in handle: OpaquePointer?) throws -> Bool {
+        var indexes: [String] = []
+        var list: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "PRAGMA index_list(queue);", -1, &list, nil) == SQLITE_OK else {
+            sqlite3_finalize(list)
+            throw DatabaseError.restoreSourceInvalid("could not inspect the queue indexes")
+        }
+        while sqlite3_step(list) == SQLITE_ROW {
+            guard sqlite3_column_int(list, 2) == 1, sqlite3_column_int(list, 4) == 0,
+                  let name = sqlite3_column_text(list, 1) else { continue }
+            indexes.append(String(cString: name))
+        }
+        sqlite3_finalize(list)
+        for name in indexes {
+            var info: OpaquePointer?
+            let quoted = "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            guard sqlite3_prepare_v2(handle, "PRAGMA index_info(\(quoted));", -1, &info, nil) == SQLITE_OK else {
+                sqlite3_finalize(info)
+                continue
+            }
+            var columns: [String] = []
+            while sqlite3_step(info) == SQLITE_ROW {
+                if let text = sqlite3_column_text(info, 2) { columns.append(String(cString: text)) }
+            }
+            sqlite3_finalize(info)
+            if columns == ["file_path"] { return true }
+        }
+        return false
     }
 
     /// Column names of the `queue` table, empty when the table does not exist.

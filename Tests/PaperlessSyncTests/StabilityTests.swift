@@ -2,7 +2,7 @@
 @testable import PaperlessSync
 import XCTest
 
-/// Rapid monitor start/stop over a registered watch folder must still queue every file exactly once.
+/// Rapid monitor start/stop over a registered watch folder must still queue every file exactly once, including files created mid-restart.
 @MainActor
 final class StabilityTests: XCTestCase {
     private var tempDir: URL?
@@ -58,13 +58,34 @@ final class StabilityTests: XCTestCase {
         let reached = try queuedCount(syncRepo)
         XCTAssertTrue(queued, "all 100 files must reach the queue, got \(reached)")
 
-        for _ in 0..<10 {
+        var newFiles: [URL] = []
+        for i in 0..<10 {
             monitor.stopMonitoring()
+            let created = dir.appendingPathComponent("new_during_\(i).txt")
+            try "during \(i)".write(to: created, atomically: true, encoding: .utf8)
+            newFiles.append(created)
             monitor.startMonitoring(scanThreshold: Date.distantPast)
             try await Task.sleep(nanoseconds: 50_000_000)
         }
+        let after = dir.appendingPathComponent("new_after.txt")
+        try "after".write(to: after, atomically: true, encoding: .utf8)
+        newFiles.append(after)
         monitor.stopMonitoring()
-        XCTAssertEqual(try queuedCount(syncRepo), 100, "rapid restarts must not duplicate or lose rows")
+        monitor.startMonitoring(scanThreshold: Date.distantPast)
+
+        let expected = Set(newFiles.map { $0.resolvingSymlinksInPath().path })
+        let allNewQueued = try await pollUntil { try queuedPaths(syncRepo, prefix: "/new_").isSuperset(of: expected) }
+        let newQueued = try queuedPaths(syncRepo, prefix: "/new_")
+        let missing = expected.subtracting(newQueued)
+        XCTAssertTrue(allNewQueued, "files created during and after the restarts must reach the queue; missing \(missing)")
+        XCTAssertEqual(newQueued, expected, "exactly the new files, each once")
+        monitor.stopMonitoring()
+        XCTAssertEqual(try queuedCount(syncRepo), 100, "rapid restarts must not duplicate or lose the original rows")
+    }
+
+    private func queuedPaths(_ repo: CompositeSyncRepository, prefix: String) throws -> Set<String> {
+        Set(try repo.getHistory(limit: 500).map { URL(fileURLWithPath: $0.filePath).resolvingSymlinksInPath().path }
+            .filter { $0.contains(prefix) })
     }
 
     private func queuedCount(_ repo: CompositeSyncRepository) throws -> Int {

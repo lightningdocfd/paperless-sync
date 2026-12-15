@@ -41,7 +41,7 @@ extension SyncEngine {
             return await handleAuthFailure(netError, item: item, notify: notify)
         }
 
-        Logger.error("Upload failed: \(error)", log: .network)
+        Logger.error("Upload failed: \((error as? NetworkError)?.logSafeDescription ?? "\(error)")", log: .network)
         await progressReporter.setUploadProgress(nil)
 
         let probe = unreachableProbe ?? uploadCfg.map { serverUnreachableProbe($0) }

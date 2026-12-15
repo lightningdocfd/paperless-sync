@@ -16,7 +16,8 @@ final class QueueRepository: @unchecked Sendable {
     private func noteCapacityRefusal(count: Int) {
         guard notifications.capacity.noteRefusal() else { return }
         Logger.warning(
-            "Queue is full (\(Self.maxQueueSize) rows): \(count) new file(s) were not recorded; clear history to make room",
+            "Queue is full (\(Self.maxQueueSize) rows): \(count) new file(s) were not recorded; "
+                + "delete failed uploads or lower history retention to free rows",
             log: .database
         )
         notifications.send()

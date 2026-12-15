@@ -25,7 +25,7 @@ final class TokenRefreshCompareAndSetTests: XCTestCase {
         let transport = PaperlessTransport(tokenStore: settings)
         let base = try XCTUnwrap(URL(string: server.baseURLString))
 
-        let returned = try await transport.refreshToken(baseURL: base, username: "u", password: "p")
+        let returned = try await transport.refreshToken(baseURL: base, username: "u", password: "p", rejectedToken: "old-token")
 
         XCTAssertEqual(returned, "exchanged-token")
         XCTAssertEqual(settings.apiToken, "pasted-token", "the exchange must not overwrite a token pasted while it ran")
@@ -42,9 +42,27 @@ final class TokenRefreshCompareAndSetTests: XCTestCase {
         let transport = PaperlessTransport(tokenStore: settings)
         let base = try XCTUnwrap(URL(string: server.baseURLString))
 
-        _ = try await transport.refreshToken(baseURL: base, username: "u", password: "p")
+        _ = try await transport.refreshToken(baseURL: base, username: "u", password: "p", rejectedToken: "old-token")
 
         XCTAssertEqual(settings.apiToken, "exchanged-token")
+    }
+
+    func testTokenPastedBeforeALate401SurvivesTheExchange() async throws {
+        let settings = makeSettings()
+        settings.apiToken = "old-token"
+        let server = try LoopbackTestServer(routes: [
+            LoopbackRoute(method: "POST", pathPrefix: "/api/token/", response: LoopbackTestServer.json(#"{"token":"exchanged-token"}"#))
+        ])
+        server.start()
+        defer { server.stop() }
+        let transport = PaperlessTransport(tokenStore: settings)
+        let base = try XCTUnwrap(URL(string: server.baseURLString))
+        // The request that got the 401 used "old-token"; the user pasted a new one before that 401 arrived.
+        settings.apiToken = "pasted-token"
+
+        _ = try await transport.refreshToken(baseURL: base, username: "u", password: "p", rejectedToken: "old-token")
+
+        XCTAssertEqual(settings.apiToken, "pasted-token")
     }
 
     func testConditionalPersistSkipsWhenStoredTokenDiffers() async {

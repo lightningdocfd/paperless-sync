@@ -36,6 +36,12 @@ enum NetworkError: Error, LocalizedError {
         case .unknown: return "Unknown error"
         }
     }
+
+    /// A description for logs: the case and status only, never a server-supplied message that may echo a filename.
+    var logSafeDescription: String {
+        if case .clientError(let code, _) = self { return "clientError(HTTP \(code))" }
+        return "\(self)"
+    }
 }
 
 /// Validates that a URL uses only http or https schemes.

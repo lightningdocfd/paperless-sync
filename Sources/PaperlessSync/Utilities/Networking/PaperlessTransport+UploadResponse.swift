@@ -39,6 +39,17 @@ extension PaperlessTransport {
         }
     }
 
+    /// A body-free reason for an upload error status, safe to log.
+    private static func uploadFailureReason(_ statusCode: Int) -> String {
+        switch statusCode {
+        case 403: return "forbidden"
+        case 408, 429: return "transient client error"
+        case 409: return "conflict"
+        case 500...599: return "server error"
+        default: return "rejected by server"
+        }
+    }
+
     func validateUploadResponse(data: Data, response: URLResponse, filename: String) throws -> String? {
         guard let httpResp = response as? HTTPURLResponse else {
             throw NetworkError.badRequest("Invalid response type")
@@ -64,7 +75,7 @@ extension PaperlessTransport {
         guard (200...299).contains(httpResp.statusCode) else {
             let rawBody = String(data: data, encoding: .utf8) ?? "Unknown server error"
             let truncated = rawBody.count > 200 ? String(rawBody.prefix(200)) + "…" : rawBody
-            // Redact token-like strings (32+ hex chars or base64-looking tokens) before logging
+            // Redact token-like strings (32+ hex chars or base64-looking tokens) from the message stored on the row.
             let tokenPattern = try? NSRegularExpression(
                 pattern: #"(?:[A-Za-z0-9+/]{32,}={0,2}|[0-9a-fA-F]{32,})"#
             )
@@ -73,8 +84,10 @@ extension PaperlessTransport {
                 range: NSRange(truncated.startIndex..., in: truncated),
                 withTemplate: "[redacted]"
             ) ?? truncated
+            // The body may echo the filename, so the log carries only the status and a coarse reason.
             Logger.error(
-                "Upload failed for \(Logger.fileLabel(filename)): Status \(httpResp.statusCode). Server said: \(safeBody)",
+                "Upload failed for \(Logger.fileLabel(filename)): Status \(httpResp.statusCode) "
+                    + "(\(Self.uploadFailureReason(httpResp.statusCode)))",
                 log: .network
             )
             try Self.throwForUploadErrorStatus(httpResp.statusCode, redactedMessage: safeBody)

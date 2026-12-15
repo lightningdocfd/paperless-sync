@@ -4,7 +4,7 @@ import SQLite3
 
 final class StatsRepository: @unchecked Sendable {
     let dbManager: DatabaseManager
-    private let notifications: DatabaseNotification?
+    let notifications: DatabaseNotification?
 
     init(dbManager: DatabaseManager, notifications: DatabaseNotification? = nil) {
         self.dbManager = dbManager
@@ -149,9 +149,8 @@ final class StatsRepository: @unchecked Sendable {
                     Logger.error("StatsRepository: DELETE failed", log: .database)
                     throw DatabaseError.executionFailed
                 }
-
-                // No notifications.send() here — StatsRepository has no notifications reference
             }
+            notifications?.reconcileCapacity(db: db)
         }
     }
 
@@ -196,6 +195,7 @@ final class StatsRepository: @unchecked Sendable {
                     break
                 }
             }
+            notifications?.reconcileCapacity(db: db)
         }
     }
 
@@ -256,6 +256,7 @@ final class StatsRepository: @unchecked Sendable {
                     }
                 }
             }
+            notifications?.reconcileCapacity(db: db)
         }
     }
 
@@ -274,6 +275,7 @@ final class StatsRepository: @unchecked Sendable {
                     throw DatabaseError.executionFailed
                 }
             }
+            notifications?.reconcileCapacity(db: db)
         }
     }
 

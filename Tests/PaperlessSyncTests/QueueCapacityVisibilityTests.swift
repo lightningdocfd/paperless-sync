@@ -72,3 +72,67 @@ struct QueueCapacityVisibilityTests {
         #expect(!ok)
     }
 }
+
+/// Freeing rows (delete or retention) ends the full state and asks the monitor to rescan what was refused.
+struct QueueFullTransitionTests {
+    private func fullRepo() throws -> (DatabaseManager, CompositeSyncRepository) {
+        let manager = DatabaseManager(path: ":memory:")
+        try manager.open()
+        try manager.sync { db in
+            let sql = """
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(QueueRepository.maxQueueSize))
+            INSERT INTO queue (file_path, status, created_at, updated_at, file_size, file_mtime, terminal)
+            SELECT '/tmp/qfull-' || i, CASE WHEN i = 1 THEN 'failed' ELSE 'done' END, 1, 1, 10, 1, 1 FROM n;
+            """
+            #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        return (manager, CompositeSyncRepository(dbManager: manager))
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        var count: Int { lock.withLock { value } }
+        func bump() { lock.withLock { value += 1 } }
+    }
+
+    @Test func deletingAFailedRowEndsTheFullStateAndRequestsARescan() throws {
+        let (manager, repo) = try fullRepo()
+        defer { manager.close() }
+        let rescans = Counter()
+        repo.notifications.capacity.onRoomFreed = { rescans.bump() }
+        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+        #expect(repo.notifications.capacity.isFull)
+
+        try repo.deleteUploads(status: .failed)
+
+        #expect(!repo.notifications.capacity.isFull)
+        #expect(rescans.count == 1)
+    }
+
+    @Test func aDeleteThatLeavesTheQueueFullKeepsTheFlagAndSkipsTheRescan() throws {
+        let (manager, repo) = try fullRepo()
+        defer { manager.close() }
+        let rescans = Counter()
+        repo.notifications.capacity.onRoomFreed = { rescans.bump() }
+        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+
+        try repo.deleteUploads(status: .skipped)
+
+        #expect(repo.notifications.capacity.isFull)
+        #expect(rescans.count == 0)
+    }
+
+    @Test func retentionPruningEndsTheFullState() throws {
+        let (manager, repo) = try fullRepo()
+        defer { manager.close() }
+        let rescans = Counter()
+        repo.notifications.capacity.onRoomFreed = { rescans.bump() }
+        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+
+        try repo.pruneHistory(limit: 10)
+
+        #expect(!repo.notifications.capacity.isFull)
+        #expect(rescans.count == 1)
+    }
+}

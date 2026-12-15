@@ -168,6 +168,7 @@ extension QueueRepository {
                 }
                 notifications.send()
             }
+            notifications.reconcileCapacity(db: db)
         }
     }
 
@@ -191,6 +192,7 @@ extension QueueRepository {
                     notifications.send()
                 }
             }
+            notifications.reconcileCapacity(db: db)
         }
     }
 
@@ -214,6 +216,7 @@ extension QueueRepository {
                     notifications.send()
                 }
             }
+            notifications.reconcileCapacity(db: db)
         }
     }
 

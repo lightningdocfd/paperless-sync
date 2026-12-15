@@ -205,11 +205,8 @@ class AppController {
             syncSettings: dependencies.syncSettings
         )
 
-        var lastRun = dependencies.syncSettings.lastRunTime
-        if lastRun == Date.distantPast {
-            lastRun = Date()
-        }
-        self.sessionThreshold = lastRun
+        let lastRun = dependencies.syncSettings.lastRunTime
+        self.sessionThreshold = lastRun == Date.distantPast ? Date() : lastRun
 
         // Extracted to `makeLivenessWatchdog()` (AppController+Pause.swift) purely to keep this
         // initializer, and the class body it lives in, within the project's type-body-length
@@ -261,6 +258,8 @@ class AppController {
                     self?.refreshPauseState()
                 }))
         
+        wireRescanWhenQueueRoomFrees()
+
         syncRepo.notifications.publisher
             .receive(on: DispatchQueue.main)
             .throttle(for: .milliseconds(500), scheduler: DispatchQueue.main, latest: true)

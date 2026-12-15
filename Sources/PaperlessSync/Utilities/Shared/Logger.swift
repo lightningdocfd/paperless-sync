@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import CryptoKit
 import Foundation
 import OSLog
 
@@ -284,11 +283,12 @@ enum Logger {
         info(event.message, log: .sync)
     }
 
-    /// A short stable hash that identifies a file in log lines without revealing its name.
+    /// A short salted hash (the diagnostics redactor's random, unstored salt) that labels a file in log lines without its name.
     static func fileLabel(_ filename: String) -> String {
-        let digest = SHA256.hash(data: Data(filename.utf8))
-        return "file-" + digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+        "file-" + fileLabelRedactor.shortHash(filename)
     }
+
+    private static let fileLabelRedactor = DiagnosticsRedactor()
 
     static func flush() {
         fileLogger.flush()

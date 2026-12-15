@@ -95,7 +95,7 @@ final class LifecycleCoordinator {
         let queueRefused = syncRepo.notifications.capacity.everRefused
         guard sessionScannedAllRoots, syncSettings.unavailableWatchPaths.isEmpty, !queueRefused else {
             Logger.info("Keeping lastRunTime: this session did not finish scanning every watch root", log: .general)
-            if syncSettings.lastRunTime == .distantPast, !queueRefused { syncSettings.lastRunTime = sessionStart }
+            if syncSettings.lastRunTime == .distantPast { syncSettings.lastRunTime = sessionStart }
             return
         }
         // Events the monitor discarded at quit would be skipped by the next scan, so keep them newer than lastRunTime.
