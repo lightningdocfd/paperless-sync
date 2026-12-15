@@ -89,11 +89,37 @@ struct QueueItem: Identifiable, Sendable {
     }
 }
 
+/// Whether the queue is refusing new paths at `QueueRepository.maxQueueSize`.
+final class QueueCapacityState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var full = false
+    private var refused = false
+
+    /// True while the queue is refusing new paths.
+    var isFull: Bool { lock.withLock { full } }
+    /// True once any path was refused this session, even if room has since appeared.
+    var everRefused: Bool { lock.withLock { refused } }
+
+    /// Records a refusal; returns true only for the first of a burst, so the caller warns once.
+    func noteRefusal() -> Bool {
+        lock.withLock {
+            refused = true
+            defer { full = true }
+            return !full
+        }
+    }
+
+    /// Records that a write found room, ending the burst.
+    func noteRoom() { lock.withLock { full = false } }
+}
+
 // SAFETY: all stored properties are `let` (immutable after init). `PassthroughSubject` is
 // internally thread-safe for concurrent `send()` calls, so cross-thread use of `send()` is safe.
 struct DatabaseNotification: @unchecked Sendable {
     let publisher: AnyPublisher<Void, Never>
     fileprivate let subject: PassthroughSubject<Void, Never>
+    /// Shared by every repository built on this notification, so the UI and lifecycle read it from `syncRepo.notifications`.
+    let capacity = QueueCapacityState()
 
     init() {
         let subject = PassthroughSubject<Void, Never>()

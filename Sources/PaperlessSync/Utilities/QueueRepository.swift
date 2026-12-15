@@ -12,6 +12,16 @@ final class QueueRepository: @unchecked Sendable {
         self.notifications = notifications
     }
 
+    /// Records new paths refused by the full queue; warns and refreshes the UI once per burst.
+    private func noteCapacityRefusal(count: Int) {
+        guard notifications.capacity.noteRefusal() else { return }
+        Logger.warning(
+            "Queue is full (\(Self.maxQueueSize) rows): \(count) new file(s) were not recorded; clear history to make room",
+            log: .database
+        )
+        notifications.send()
+    }
+
     /// True when upserting `file` would only fill in a legacy NULL `file_mtime` on an unchanged
     /// `done`/`skipped` row, which is bookkeeping rather than an added file.
     private func isPureMtimeBackfill(db: OpaquePointer?, path: String, size: Int64) -> Bool {
@@ -66,8 +76,17 @@ final class QueueRepository: @unchecked Sendable {
         try dbManager.sync { db in
             let currentCount = try countInternal(db: db, status: nil)
             let toAdd = try filesToAdd(db: db, files: files, remainingSpace: max(0, Self.maxQueueSize - currentCount))
+            let refused = files.count - toAdd.count
+            if refused > 0 {
+                noteCapacityRefusal(count: refused)
+            } else if currentCount < Self.maxQueueSize {
+                notifications.capacity.noteRoom()
+            }
 
-            if toAdd.isEmpty { return 0 }
+            if toAdd.isEmpty {
+                if refused > 0 { throw DatabaseError.queueFull(refused: refused) }
+                return 0
+            }
 
             let addedCount = try dbManager.withTransaction(name: "add files with status") {
                 var stmt: OpaquePointer?
@@ -89,6 +108,8 @@ final class QueueRepository: @unchecked Sendable {
             if addedCount > 0 {
                 notifications.send()
             }
+            // The paths that fit are stored above; the throw tells the scanner this batch was cut short.
+            if refused > 0 { throw DatabaseError.queueFull(refused: refused) }
             return addedCount
         }
     }
@@ -143,7 +164,11 @@ final class QueueRepository: @unchecked Sendable {
 
         return try dbManager.sync { db in
             let count = try countInternal(db: db, status: nil)
-            if count >= Self.maxQueueSize, try !pathExists(db: db, path: path) { return false }
+            if count >= Self.maxQueueSize, try !pathExists(db: db, path: path) {
+                noteCapacityRefusal(count: 1)
+                return false
+            }
+            if count < Self.maxQueueSize { notifications.capacity.noteRoom() }
 
             return try dbManager.withTransaction(name: "add file") {
                 let backfillOnly = isPureMtimeBackfill(db: db, path: path, size: fileSize)

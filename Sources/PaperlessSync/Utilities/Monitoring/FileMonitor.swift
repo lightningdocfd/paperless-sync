@@ -22,6 +22,10 @@ class FileMonitor {
     @ObservationIgnored var onScanCompletionChanged: (@MainActor (Bool) -> Void)?
     /// Delay before a dropped-events rescan starts, letting the burst finish.
     @ObservationIgnored var resyncDelay: Duration = .seconds(2)
+    /// Set once a stop discarded events that were never recorded; stays set for the session.
+    @ObservationIgnored private var discardedUncommittedEvents = false
+    /// Starts a created stream and reports whether it began delivering events; replaced in tests to force a failure.
+    @ObservationIgnored var streamStarter: (FSEventStreamRef) -> Bool = { FSEventStreamStart($0) }
     /// Set when a dropped-events signal arrives while a resync scan is already running.
     @ObservationIgnored private var resyncPending = false
     @ObservationIgnored private var subtreeTask: Task<Void, Never>?
@@ -263,7 +267,12 @@ class FileMonitor {
         session.intake = intake
         let dispatchQueue = DispatchQueue(label: "com.paperlesssync.fsevents", qos: .utility)
         FSEventStreamSetDispatchQueue(stream, dispatchQueue)
-        FSEventStreamStart(stream)
+        guard streamStarter(stream) else {
+            session.teardown()
+            (isRunning, streamCreationFailed) = (false, true)
+            Logger.error("FSEvents stream failed to start for \(validPaths.count) paths — monitoring is inactive", log: .fileMonitor)
+            return
+        }
         isRunning = true
         streamCreationFailed = false
         Logger.info("FSEvents monitor started — Watching NEW/MOVED files only (ignoring modifications)", log: .fileMonitor)
@@ -407,6 +416,7 @@ class FileMonitor {
         pendingSubtrees.removeAll()
 
         // Stops the stream and discards any events still queued for ingestion
+        if session.intake?.hasUncommittedEvents == true { discardedUncommittedEvents = true }
         session.teardown()
         isRunning = false
         hasPermissionError = false
@@ -424,6 +434,9 @@ class FileMonitor {
 }
 
 extension FileMonitor {
+    /// True when accepted file events have not reached the queue (live, or discarded by an earlier stop).
+    var hasUncommittedEvents: Bool { discardedUncommittedEvents || session.intake?.hasUncommittedEvents == true }
+
     /// Walks the watch paths after FSEvents admitted it lost events. Coalesced: a dropped burst
     /// arrives as many events at once, and one full reconcile answers all of them. The short delay
     /// lets the burst finish so the scan sees the settled tree rather than a half-finished copy.

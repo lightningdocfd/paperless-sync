@@ -12,7 +12,7 @@ struct RestoreWalSourceValidationTests {
         #expect(sqlite3_open(url.path, &rawDB) == SQLITE_OK)
         let sql = """
         PRAGMA journal_mode=WAL;
-        CREATE TABLE queue(id INTEGER PRIMARY KEY, file_path TEXT, status TEXT, created_at REAL, updated_at REAL);
+        CREATE TABLE queue(id INTEGER PRIMARY KEY, file_path TEXT, status TEXT, next_retry_at REAL, created_at REAL, updated_at REAL);
         INSERT INTO queue(file_path, status, created_at, updated_at) VALUES ('/a.pdf', 'done', 1, 1);
         PRAGMA user_version = \(DatabaseManager.currentSchemaVersion);
         """

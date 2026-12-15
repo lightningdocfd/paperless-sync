@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+@testable import PaperlessSync
+import SQLite3
+import Testing
+
+/// A full queue refuses new paths loudly: the batch throws, the scan reports failure and the state is exposed.
+struct QueueCapacityVisibilityTests {
+    private func fullRepo(leaving room: Int = 0) throws -> (DatabaseManager, CompositeSyncRepository) {
+        let manager = DatabaseManager(path: ":memory:")
+        try manager.open()
+        let rows = QueueRepository.maxQueueSize - room
+        try manager.sync { db in
+            let sql = """
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(rows))
+            INSERT INTO queue (file_path, status, created_at, updated_at, file_size, file_mtime)
+            SELECT '/full/' || i, 'done', 1, 1, 10, 1 FROM n;
+            """
+            #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        return (manager, CompositeSyncRepository(dbManager: manager))
+    }
+
+    @Test func batchThatDoesNotFitStoresWhatFitsThenThrowsQueueFull() throws {
+        let (manager, repo) = try fullRepo(leaving: 1)
+        defer { manager.close() }
+        let files = (0..<3).map { ScannedFile(path: "/new/\($0).pdf", size: 1, status: .pending, hash: nil) }
+        let error = #expect(throws: DatabaseError.self) { try repo.addFilesWithStatus(files) }
+        guard case .queueFull(let refused)? = error else { Issue.record("got \(String(describing: error))"); return }
+        #expect(refused == 2)
+        #expect(try repo.count(status: .pending) == 1)
+        #expect(repo.notifications.capacity.isFull)
+        #expect(repo.notifications.capacity.everRefused)
+    }
+
+    @Test func singleFileRefusalIsRecorded() throws {
+        let (manager, repo) = try fullRepo()
+        defer { manager.close() }
+        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+        #expect(repo.notifications.capacity.isFull)
+        #expect(repo.notifications.capacity.everRefused)
+    }
+
+    @Test func roomClearsTheLiveFlagButNotTheSessionRecord() throws {
+        let (manager, repo) = try fullRepo()
+        defer { manager.close() }
+        _ = try repo.addFile("/new/one.pdf", fileSize: 1)
+        try manager.sync { db in #expect(sqlite3_exec(db, "DELETE FROM queue WHERE file_path = '/full/1';", nil, nil, nil) == SQLITE_OK) }
+        #expect(try repo.addFile("/new/two.pdf", fileSize: 1))
+        #expect(!repo.notifications.capacity.isFull)
+        #expect(repo.notifications.capacity.everRefused)
+    }
+
+    @Test func warningIsOncePerBurst() {
+        let state = QueueCapacityState()
+        #expect(state.noteRefusal())
+        #expect(!state.noteRefusal())
+        state.noteRoom()
+        #expect(state.noteRefusal())
+    }
+
+    @Test func scanReportsFailureWhenCapacityCutTheBatchShort() async throws {
+        let (manager, repo) = try fullRepo()
+        defer { manager.close() }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cap-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("x".utf8).write(to: dir.appendingPathComponent("a.pdf"))
+        let ok = await FileScanner().scanDirectoryReportingSuccess(
+            path: dir, exclusions: .none, initialStatus: .pending, threshold: nil, repository: repo,
+            bypassDebounce: true, enableLocalHashDedup: false)
+        #expect(!ok)
+    }
+}

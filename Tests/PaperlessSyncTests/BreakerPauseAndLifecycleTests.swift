@@ -164,6 +164,37 @@ final class SessionLifecycleTests: XCTestCase {
         XCTAssertGreaterThan(settings.lastRunTime, old)
     }
 
+    func testUncommittedMonitorEventsHoldLastRunTimeAtSessionStart() async throws {
+        let (lifecycle, settings) = makeLifecycle()
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        settings.lastRunTime = old
+        lifecycle.hasUncommittedMonitorEvents = { true }
+        try await Task.sleep(for: .milliseconds(100))
+        let quit = Date()
+
+        lifecycle.recordRunTime()
+
+        XCTAssertGreaterThan(settings.lastRunTime, old, "the clean scan still covers everything before the session")
+        XCTAssertLessThan(settings.lastRunTime, quit.addingTimeInterval(-0.05), "discarded events must stay inside the next scan")
+    }
+
+    func testQueueRefusalKeepsLastRunTime() {
+        let db = DatabaseManager(path: ":memory:")
+        try? db.open()
+        let repo = CompositeSyncRepository(dbManager: db)
+        let defaults = UserDefaults(suiteName: "b2-\(UUID().uuidString)") ?? .standard
+        let settings = SyncSettings(permissionManager: PermissionManager(defaults: defaults))
+        let lifecycle = LifecycleCoordinator(
+            dbManager: db, syncRepo: repo, syncSettings: settings, notificationManager: NotificationManager())
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        settings.lastRunTime = old
+        _ = repo.notifications.capacity.noteRefusal()
+
+        lifecycle.recordRunTime()
+
+        XCTAssertEqual(settings.lastRunTime, old, "files the full queue refused must stay inside the next scan")
+    }
+
     func testClosedDatabaseSessionDoesNotAdvanceLastRunTime() async {
         let missing = NSTemporaryDirectory() + "no-such-dir-\(UUID().uuidString)/paperlesssync.db"
         let runtime = PaperlessSyncRuntime.makeLive(databasePath: missing)

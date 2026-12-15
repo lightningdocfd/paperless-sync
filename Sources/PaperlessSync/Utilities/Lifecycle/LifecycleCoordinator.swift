@@ -11,6 +11,8 @@ final class LifecycleCoordinator {
     private let notificationManager: NotificationManager
     /// Whether this session scanned every configured watch root; only then may `lastRunTime` advance.
     var sessionScannedAllRoots = true
+    /// Reports whether the file monitor holds events that were never recorded; set by the runtime coordinator.
+    var hasUncommittedMonitorEvents: @MainActor () -> Bool = { false }
     /// When this session began; `lastRunTime` falls back to it on a first run that never finished scanning.
     private let sessionStart = Date()
 
@@ -90,9 +92,16 @@ final class LifecycleCoordinator {
     /// Advances `lastRunTime` only when the monitor reported a clean scan of every root, so a session that never finished scanning cannot hide files.
     /// A first run that never finished still records its start, so the next launch does not treat everything as new-since-now.
     func recordRunTime() {
-        guard sessionScannedAllRoots, syncSettings.unavailableWatchPaths.isEmpty else {
+        let queueRefused = syncRepo.notifications.capacity.everRefused
+        guard sessionScannedAllRoots, syncSettings.unavailableWatchPaths.isEmpty, !queueRefused else {
             Logger.info("Keeping lastRunTime: this session did not finish scanning every watch root", log: .general)
-            if syncSettings.lastRunTime == .distantPast { syncSettings.lastRunTime = sessionStart }
+            if syncSettings.lastRunTime == .distantPast, !queueRefused { syncSettings.lastRunTime = sessionStart }
+            return
+        }
+        // Events the monitor discarded at quit would be skipped by the next scan, so keep them newer than lastRunTime.
+        if hasUncommittedMonitorEvents() {
+            Logger.info("Holding lastRunTime at the session start: monitor events were not yet recorded", log: .general)
+            if syncSettings.lastRunTime < sessionStart { syncSettings.lastRunTime = sessionStart }
             return
         }
         syncSettings.updateLastRunTime()

@@ -44,6 +44,24 @@ struct MainWindowView: View {
                 .background(Color.red.opacity(0.08))
                 Divider()
             }
+            if controller.uiOrchestrator.queueFull {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Queue Full")
+                            .font(.headline)
+                        Text("New files are not being recorded. Clear History or lower retention to make room.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.orange.opacity(0.08))
+                Divider()
+            }
             if controller.uiOrchestrator.wasDbReset {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")

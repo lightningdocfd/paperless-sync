@@ -21,6 +21,8 @@ class PermissionManager {
     /// Paths whose unresolved-bookmark error was already logged this launch.
     @ObservationIgnored private var loggedUnavailable: Set<String> = []
 
+    @ObservationIgnored private var mountRetrier: VolumeMountRetrier?
+
     private let defaults: UserDefaults
     private let bookmarksKey: String
     
@@ -30,6 +32,21 @@ class PermissionManager {
         restoreBookmarks()
     }
     
+    /// Re-resolves unavailable bookmarks when a volume mounts; the change in `accessibleFolders` restarts monitoring.
+    func startObservingVolumeMounts() {
+        guard mountRetrier == nil else { return }
+        let retrier = VolumeMountRetrier(
+            hasUnavailable: { [weak self] in self?.unavailableFolders.isEmpty == false },
+            restore: { [weak self] in self?.restoreBookmarks() })
+        retrier.start()
+        mountRetrier = retrier
+    }
+
+    func stopObservingVolumeMounts() {
+        mountRetrier?.stop()
+        mountRetrier = nil
+    }
+
     /// Save a security-scoped bookmark for a URL.
     /// Returns true if successful.
     func saveBookmark(for url: URL) -> Bool {

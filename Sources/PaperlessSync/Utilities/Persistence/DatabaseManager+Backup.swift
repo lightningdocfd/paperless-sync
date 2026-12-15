@@ -29,7 +29,7 @@ extension DatabaseManager {
             let tempURL = url.deletingLastPathComponent()
                 .appendingPathComponent(".\(url.lastPathComponent).backup-\(UUID().uuidString)")
             do {
-                try vacuumInto(path: tempURL.path)
+                try Self.vacuumInto(db, path: tempURL.path)
                 try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tempURL.path)
                 if fm.fileExists(atPath: url.path) {
                     _ = try fm.replaceItemAt(url, withItemAt: tempURL, options: .usingNewMetadataOnly)
@@ -52,12 +52,24 @@ extension DatabaseManager {
         }
         let destination = resolved(url.path)
         let live = ["", "-wal", "-shm"].map { resolved(dbPath + $0) }
-        guard !live.contains(destination) else {
+        let sameName = live.contains(destination)
+        let sameFile = Self.isSameFileAsAny(url.path, of: ["", "-wal", "-shm"].map { dbPath + $0 })
+        guard !sameName, !sameFile else {
             throw DatabaseError.queryFailed("backup destination is the live database or one of its sidecar files")
         }
     }
 
-    private func vacuumInto(path: String) throws {
+    /// True when `path` exists and shares device and inode with any of `others` (hard links, case variants).
+    static func isSameFileAsAny(_ path: String, of others: [String]) -> Bool {
+        var target = stat()
+        guard stat(path, &target) == 0 else { return false }
+        return others.contains { other in
+            var info = stat()
+            return stat(other, &info) == 0 && info.st_dev == target.st_dev && info.st_ino == target.st_ino
+        }
+    }
+
+    private static func vacuumInto(_ db: OpaquePointer?, path: String) throws {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, "VACUUM INTO ?", -1, &stmt, nil) == SQLITE_OK else {
             Logger.error("Backup failed: could not prepare VACUUM INTO", log: .database)
@@ -65,7 +77,7 @@ extension DatabaseManager {
         }
         defer { sqlite3_finalize(stmt) }
 
-        guard sqlite3_bind_text(stmt, 1, path, -1, Self.SQLITE_TRANSIENT_PTR) == SQLITE_OK else {
+        guard sqlite3_bind_text(stmt, 1, path, -1, SQLITE_TRANSIENT_PTR) == SQLITE_OK else {
             throw DatabaseError.bindFailed
         }
 
@@ -173,9 +185,12 @@ extension DatabaseManager {
         }
     }
 
+    /// Writes a consistent snapshot of the source (including rows only present in an adjacent -wal) to `stagedPath`.
     private func stageCopy(of sourceUrl: URL, atPath stagedPath: String) throws {
         do {
-            try FileManager.default.copyItem(at: sourceUrl, to: URL(fileURLWithPath: stagedPath))
+            let (handle, _) = try Self.openForValidation(sourceUrl)
+            defer { sqlite3_close_v2(handle) }
+            try Self.vacuumInto(handle, path: stagedPath)
         } catch {
             try? FileManager.default.removeItem(atPath: stagedPath)
             throw error
@@ -268,9 +283,9 @@ extension DatabaseManager {
         }
         sqlite3_finalize(integrityStmt)
 
-        // Columns every schema version has; later ones are added by migration when the backup is opened.
+        // Columns every schema version has (createTables indexes next_retry_at before migrations run); later ones are added by migration when the backup is opened.
         let columns = try queueColumns(in: validationDB)
-        let missing = ["file_path", "status", "created_at", "updated_at"].filter { !columns.contains($0) }
+        let missing = ["file_path", "status", "next_retry_at", "created_at", "updated_at"].filter { !columns.contains($0) }
         guard !columns.isEmpty else {
             throw DatabaseError.restoreSourceInvalid("not a Paperless Sync database (no queue table)")
         }

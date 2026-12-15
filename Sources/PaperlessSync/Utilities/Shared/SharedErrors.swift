@@ -64,6 +64,7 @@ enum DatabaseError: Error, LocalizedError {
     case restoreSourceIsLiveDatabase
     case restoreSourceIsSymlink
     case restoreSourceInvalid(String)
+    case queueFull(refused: Int)
 
     var errorDescription: String? {
         switch self {
@@ -79,6 +80,8 @@ enum DatabaseError: Error, LocalizedError {
             return "Cannot restore the database from itself; choose a backup file"
         case .restoreSourceIsSymlink:
             return "Cannot restore from a symlink; choose the actual backup file"
+        case .queueFull(let refused):
+            return "The queue is full; \(refused) new file(s) were not recorded"
         case .restoreSourceInvalid(let reason):
             return "Backup file is not a valid database and cannot be restored: \(reason)"
         }

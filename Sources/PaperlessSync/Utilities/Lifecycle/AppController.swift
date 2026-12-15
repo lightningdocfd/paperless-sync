@@ -304,6 +304,7 @@ class AppController {
             onAppTermination: { [weak self] in self?.handleAppTermination() },
             onWorkspaceSleep: { [weak self] in self?.handleWorkspaceSleep() }
         )
+        syncSettings.permissionManager.startObservingVolumeMounts()
         refreshPauseState()
     }
 
@@ -364,6 +365,7 @@ class AppController {
                 self.uiOrchestrator.pendingCount = snapshot.pending
                 self.uiOrchestrator.failedCount = snapshot.failed
                 self.uiOrchestrator.awaitingConfirmationCount = snapshot.awaiting
+                self.uiOrchestrator.queueFull = self.syncRepo.notifications.capacity.isFull
                 Logger.trace(
                     "AppController.refreshTask: Updates Applied (Pending: \(snapshot.pending), Failed: \(snapshot.failed))"
                 )
@@ -400,6 +402,7 @@ class AppController {
         hasShutDown = true
 
         runtimeCoordinator.stopObservingLifecycle()
+        syncSettings.permissionManager.stopObservingVolumeMounts()
         refreshTask?.cancel()
         monitorRestartTask?.cancel()
         monitorRestartTask = nil

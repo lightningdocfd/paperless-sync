@@ -232,6 +232,9 @@ struct FileScanner: FileScannerProtocol {
         do {
             _ = try repository.addFilesWithStatus(batch, bypassDebounce: bypassDebounce)
             return true
+        } catch DatabaseError.queueFull {
+            // The repository already warned for this burst; the batch is incomplete, so the scan did not succeed.
+            return false
         } catch {
             Logger.error("Failed to track batch of files: \(error.localizedDescription)", log: .fileMonitor)
             return false

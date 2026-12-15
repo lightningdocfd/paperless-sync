@@ -33,6 +33,7 @@ final class AppControllerRuntimeCoordinator {
         self.lifecycleCoordinator = lifecycleCoordinator
         self.syncSettings = syncSettings
         lifecycleCoordinator.sessionScannedAllRoots = false
+        lifecycleCoordinator.hasUncommittedMonitorEvents = { [weak monitor] in monitor?.hasUncommittedEvents ?? false }
         monitor.onScanCompletionChanged = { [weak lifecycleCoordinator] complete in
             lifecycleCoordinator?.sessionScannedAllRoots = complete
         }

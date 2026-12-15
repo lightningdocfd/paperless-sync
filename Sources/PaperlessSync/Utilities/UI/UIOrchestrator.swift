@@ -27,6 +27,8 @@ class UIOrchestrator {
     var wasDbReset = false
     /// The database could not be opened at launch, so nothing is queued, deduplicated or recorded.
     var dbOpenFailed = false
+    /// The queue is at its row limit and is refusing new files.
+    var queueFull = false
 
     /// Called once the database has been (re)opened successfully from the app, e.g. after a restore.
     func databaseDidOpen() {

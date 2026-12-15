@@ -69,7 +69,12 @@ final class DatabaseReviewFixesTests: XCTestCase {
         }
 
         XCTAssertFalse(try repo.addFile("/new/path.pdf", fileSize: 1))
-        XCTAssertEqual(try repo.addFilesWithStatus([ScannedFile(path: "/new/other.pdf", size: 1, status: .pending, hash: nil)]), 0)
+        XCTAssertThrowsError(
+            try repo.addFilesWithStatus([ScannedFile(path: "/new/other.pdf", size: 1, status: .pending, hash: nil)])
+        ) { error in
+            guard case DatabaseError.queueFull(let refused) = error else { return XCTFail("got \(error)") }
+            XCTAssertEqual(refused, 1)
+        }
 
         XCTAssertTrue(try repo.addFile("/full/1", fileSize: 999), "an existing row must still be re-queued when full")
         XCTAssertEqual(try repo.count(status: .pending), 1)

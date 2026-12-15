@@ -86,6 +86,10 @@ actor FileEventIntake {
     // periphery:ignore - test hook: reports held replay events
     /// True while an event for an in-flight `path` is held for replay.
     func hasPendingReplay(for path: String) -> Bool { replay[path] != nil }
+    /// Paths accepted by `submit` and not yet recorded, vanished or excluded, with the time each was first seen.
+    private let uncommitted = Mutex<[String: Date]>([:])
+    /// True while an accepted event has not reached the queue, so discarding it would hide its file from the next launch's scan.
+    nonisolated var hasUncommittedEvents: Bool { uncommitted.withLock { !$0.isEmpty } }
     /// Every dropped event in the current burst, from the stream buffer or the pending-set cap.
     private let dropCount = Mutex(0)
     /// `dropCount` when the last resync was requested; later drops mean that scan may have missed files.
@@ -136,7 +140,9 @@ actor FileEventIntake {
     /// Hands a file event to the intake from any thread without allocating a task.
     /// Events are dropped once the buffer is full — this is the backpressure bound.
     nonisolated func submit(path: String, exclusions: ExclusionEvaluator) {
-        if case .dropped = continuation.yield(PendingEvent(path: path, exclusions: exclusions)) {
+        let result = continuation.yield(PendingEvent(path: path, exclusions: exclusions))
+        if case .enqueued = result { uncommitted.withLock { $0[path] = $0[path] ?? Date() } }
+        if case .dropped = result {
             dropCount.withLock { $0 += 1 }
             let first = overflowScheduled.withLock { scheduled in
                 defer { scheduled = true }
@@ -265,6 +271,7 @@ actor FileEventIntake {
             guard !isStopping else { return }
             guard let current = Self.fileIdentity(atPath: event.path) else {
                 Logger.debug("File vanished or unreadable during settle window: \(Logger.maskPath(event.path))", log: .fileMonitor)
+                markResolved(event.path)
                 continue
             }
             // Unreadable at the first sample but present now (renamed into place): still arriving, so retry.
@@ -294,6 +301,7 @@ actor FileEventIntake {
 
             // Final check against current rules
             if event.exclusions.shouldExclude(path: event.path) {
+                markResolved(event.path)
                 continue
             }
 
@@ -312,10 +320,17 @@ actor FileEventIntake {
                         event.path, fileSize: current.size, initialStatus: .pending, skippedReason: nil
                     )
                 }
+                markResolved(event.path)
             } catch {
                 Logger.error("Failed to track file after event: \(error.localizedDescription)", log: .fileMonitor)
             }
         }
+    }
+
+    /// Forgets a path whose event is fully handled, unless a newer event for it is waiting to replay.
+    private func markResolved(_ path: String) {
+        guard replay[path] == nil else { return }
+        uncommitted.withLock { _ = $0.removeValue(forKey: path) }
     }
 
     /// Re-enqueues events that arrived while their path was being stabilized.
