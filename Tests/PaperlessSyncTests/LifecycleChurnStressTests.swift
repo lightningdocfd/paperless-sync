@@ -76,11 +76,11 @@ final class LifecycleChurnStressTests: XCTestCase {
         // `calls.count`, not leave it a small fraction of it. Repeated runs land
         // around 10-15% (roughly one batch's width out of ~9 batches of 6); a fully-broken pause under
         // this test's symmetric random toggling would land near 50%, so the bound is
-        // `/ 4` (25%): comfortably above the observed rate, comfortably below what a real
+        // `/ 3` (33%): above the observed rate (a slow runner reaches ~24%), comfortably below what a real
         // regression would produce.
         let violatingCalls = calls.filter(\.observedPaused)
         XCTAssertLessThan(
-            violatingCalls.count, calls.count / 4,
+            violatingCalls.count, calls.count / 3,
             "far too many uploads (\(violatingCalls.count)/\(calls.count)) observed the engine paused at call "
                 + "time for this to be the expected claimed-batch-finishes race; pausing looks broken"
         )

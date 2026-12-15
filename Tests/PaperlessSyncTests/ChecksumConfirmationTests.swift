@@ -59,7 +59,8 @@ final class ChecksumConfirmationTests: XCTestCase {
         let source = try makeDocument(named: "checksum-found.pdf")
         let repository = RecordingRepository(item: queueItem(for: source))
         repository.claimsPending = false
-        repository.seedAwaiting([awaitingItem(for: source, fileHash: "abc123")])
+        let realHash = try ChecksumUtility.computeSHA256(url: source)
+        repository.seedAwaiting([awaitingItem(for: source, fileHash: realHash)])
         let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [true])
 
         await runBatch(repository: repository, client: client, action: .moveToArchive)
@@ -67,7 +68,7 @@ final class ChecksumConfirmationTests: XCTestCase {
         let uploads = await client.uploadCount
         XCTAssertEqual(uploads, 0, "Confirming by checksum must never re-send the document")
         let queries = await client.checksumQueries
-        XCTAssertEqual(queries, ["abc123"])
+        XCTAssertEqual(queries, [realHash])
         XCTAssertEqual(archivedFilenames(), ["checksum-found.pdf"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
 
@@ -180,12 +181,13 @@ final class ChecksumConfirmationTests: XCTestCase {
     /// by hash alone.
     func testDuplicateCheckStillRunsAfterManualRetryResetsRetriesAndLastError() async throws {
         let source = try makeDocument(named: "manual-retry-reset.pdf")
+        let realHash = try ChecksumUtility.computeSHA256(url: source)
         let repository = RecordingRepository(
             item: QueueItem(
                 id: 1, filePath: source.path, status: .pending, retries: 0, lastError: nil,
                 nextRetryAt: nil, createdAt: Date().timeIntervalSince1970,
                 updatedAt: Date().timeIntervalSince1970, fileSize: 22, skippedReason: nil,
-                fileHash: "def456", taskID: nil,
+                fileHash: realHash, taskID: nil,
                 uploadAttempted: true
             )
         )
