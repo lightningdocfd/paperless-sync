@@ -301,7 +301,8 @@ final class PaperlessClientTests: XCTestCase {
   /// including documents that only report `original_checksum`.
   func testFetchRemoteManifestMapsChecksumsToDocumentIDs() async throws {
     let results = "[{\"id\":11,\"checksum\":\"aaa\"},"
-      + "{\"id\":12,\"original_checksum\":\"bbb\"},{\"id\":13}]"
+      + "{\"id\":12,\"original_checksum\":\"bbb\"},{\"id\":13},"
+      + "{\"id\":14,\"versions\":[{\"id\":14,\"checksum\":\"ccc\"}]}]"
     let server = try LoopbackTestServer(routes: [
       LoopbackRoute(
         pathPrefix: "/api/documents/",
@@ -318,7 +319,8 @@ final class PaperlessClientTests: XCTestCase {
 
     XCTAssertEqual(manifest["aaa"], 11)
     XCTAssertEqual(manifest["bbb"], 12, "`original_checksum` must be used when `checksum` is absent")
-    XCTAssertEqual(manifest.count, 2, "A document with no checksum contributes no manifest entry")
+    XCTAssertEqual(manifest["ccc"], 14, "Paperless-ngx 3.x keeps the checksum under versions[]")
+    XCTAssertEqual(manifest.count, 3, "A document with no checksum contributes no manifest entry")
   }
 
   // MARK: - Upload operation

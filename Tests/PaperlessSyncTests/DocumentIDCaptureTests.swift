@@ -107,14 +107,14 @@ final class DocumentIDCaptureTests: XCTestCase {
         XCTAssertEqual(found.documentID, 99)
     }
 
-    func testRowsWithoutChecksumFieldsYieldIDOnlyForASingleMatch() async throws {
+    func testRowsWithoutChecksumFieldsAreNeverConfirmed() async throws {
         let single = try await lookup(body: "{\"count\":1,\"results\":[{\"id\":5}]}")
-        XCTAssertEqual(single.documentID, 5)
-        XCTAssertTrue(single.exists)
+        XCTAssertFalse(single.exists)
+        XCTAssertNil(single.documentID)
 
         let several = try await lookup(body: "{\"count\":2,\"results\":[{\"id\":5},{\"id\":6}]}")
-        XCTAssertTrue(several.exists)
-        XCTAssertNil(several.documentID, "never guess among several candidates")
+        XCTAssertFalse(several.exists)
+        XCTAssertNil(several.documentID)
 
         let none = try await lookup(body: "{\"count\":0,\"results\":[]}")
         XCTAssertFalse(none.exists)
@@ -161,7 +161,7 @@ final class DocumentIDCaptureTests: XCTestCase {
         return QueueItem(
             id: 9, filePath: url.path, status: status, retries: 0, lastError: nil, nextRetryAt: nil,
             createdAt: now, updatedAt: now, fileSize: size, skippedReason: nil, fileHash: hash,
-            taskID: taskID, fileMtime: mtime
+            taskID: taskID, fileMtime: mtime, uploadAttempted: hash != nil
         )
     }
 

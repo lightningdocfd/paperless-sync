@@ -71,7 +71,7 @@ final class DocumentIDPersistenceTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.filePath)), ["/tmp/legacy-a.pdf", "/tmp/legacy-b.pdf"])
         XCTAssertTrue(rows.allSatisfy { $0.documentID == nil })
         XCTAssertEqual(try schemaVersion(), DatabaseManager.currentSchemaVersion)
-        XCTAssertEqual(DatabaseManager.currentSchemaVersion, 11)
+        XCTAssertGreaterThanOrEqual(DatabaseManager.currentSchemaVersion, 11)
 
         let id = try XCTUnwrap(rows.first { $0.filePath == "/tmp/legacy-a.pdf" }).id
         try repo.setDocumentID(id: id, documentID: 5)

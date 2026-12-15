@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import CryptoKit
 import Foundation
 import SQLite3
 
 protocol CacheRepositoryProtocol: Sendable {
     func replaceRemoteManifest(checksums: [String: Int]) throws
-    /// Replaces the manifest and records the server URL it was fetched from.
+    /// Replaces the manifest and records the source marker (`ManifestSource.identifier`) of the server it came from.
     func replaceRemoteManifest(checksums: [String: Int], sourceURL: String?) throws
-    /// The server URL the stored manifest came from, or nil when none is recorded.
+    /// The source marker of the server the stored manifest came from, or nil when none is recorded.
     func remoteManifestSourceURL() -> String?
     func isChecksumRemote(_ checksum: String) -> Bool
     func upsertTagCache(tags: [String: Int]) throws
@@ -115,5 +116,26 @@ final class CacheRepository: CacheRepositoryProtocol {
                 }
             }
         }
+    }
+}
+
+/// The credential-free marker stored for the server a cached manifest came from.
+enum ManifestSource {
+    /// SHA-256 hex of the lowercased scheme, host, port and path; userinfo, query and fragment are left out.
+    static func identifier(for rawURL: String) -> String {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        var canonical = trimmed.lowercased()
+        if let components = URLComponents(string: trimmed), let host = components.host {
+            var path = components.path.lowercased()
+            while path.hasSuffix("/") { path.removeLast() }
+            let port = components.port.map { ":\($0)" } ?? ""
+            canonical = "\((components.scheme ?? "").lowercased())://\(host.lowercased())\(port)\(path)"
+        }
+        return SHA256.hash(data: Data(canonical.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// True for a value `identifier(for:)` produced; anything else is an older raw URL marker.
+    static func isIdentifier(_ value: String) -> Bool {
+        value.count == 64 && value.allSatisfy { $0.isASCII && ($0.isNumber || ("a"..."f").contains($0)) }
     }
 }

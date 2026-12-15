@@ -19,7 +19,7 @@ extension QueueRepository {
         try dbManager.sync { db in
             let sql = """
             SELECT id, file_path, status, retries, last_error, next_retry_at, created_at, updated_at,
-                   file_size, skipped_reason, file_hash, task_id, file_mtime, document_id
+                   file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted
             FROM queue
             WHERE status = 'awaiting_confirmation' AND (next_retry_at IS NULL OR next_retry_at <= ?)
             ORDER BY updated_at ASC
@@ -57,7 +57,7 @@ extension QueueRepository {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "set awaiting confirmation") {
                 // swiftlint:disable:next line_length
-                let sql = "UPDATE queue SET status = 'awaiting_confirmation', terminal = 0, document_id = NULL, task_id = ?, last_error = NULL, next_retry_at = NULL, updated_at = ? WHERE id = ?"
+                let sql = "UPDATE queue SET status = 'awaiting_confirmation', terminal = 0, document_id = NULL, upload_attempted = 1, task_id = ?, last_error = NULL, next_retry_at = NULL, updated_at = ? WHERE id = ?"
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
                 defer { sqlite3_finalize(stmt) }
@@ -78,7 +78,8 @@ extension QueueRepository {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "set awaiting confirmation by checksum") {
                 let sql = """
-                UPDATE queue SET status = 'awaiting_confirmation', terminal = 0, document_id = NULL, task_id = NULL, last_error = NULL,
+                UPDATE queue SET status = 'awaiting_confirmation', terminal = 0, document_id = NULL,
+                                 upload_attempted = 1, task_id = NULL, last_error = NULL,
                                  next_retry_at = NULL, updated_at = ? WHERE id = ?
                 """
                 var stmt: OpaquePointer?
@@ -88,6 +89,21 @@ extension QueueRepository {
                 sqlite3_bind_int64(stmt, 2, id)
                 if sqlite3_step(stmt) != SQLITE_DONE { throw DatabaseError.executionFailed }
                 notifications.send()
+            }
+        }
+    }
+
+    /// Records that this row's bytes are about to be POSTed, so a later checksum lookup counts as evidence.
+    func markUploadAttempted(id: Int64) throws {
+        try dbManager.sync { db in
+            try dbManager.withTransaction(name: "mark upload attempted") {
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, "UPDATE queue SET upload_attempted = 1 WHERE id = ?", -1, &stmt, nil) != SQLITE_OK {
+                    throw DatabaseError.prepareFailed
+                }
+                defer { sqlite3_finalize(stmt) }
+                sqlite3_bind_int64(stmt, 1, id)
+                if sqlite3_step(stmt) != SQLITE_DONE { throw DatabaseError.executionFailed }
             }
         }
     }

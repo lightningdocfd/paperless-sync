@@ -126,7 +126,7 @@ final class ConfirmationRetryBoundTests: XCTestCase {
         try db.open()
         defer { db.close() }
         let cache = CacheRepository(dbManager: db)
-        try cache.replaceRemoteManifest(checksums: ["kept": 1], sourceURL: "ftp://same.example")
+        try cache.replaceRemoteManifest(checksums: ["kept": 1], sourceURL: ManifestSource.identifier(for: "ftp://same.example"))
         let engine = makeEngine(
             repo: RecordingRepository(item: queueItem(path: "/tmp/none.pdf")), cache: cache,
             url: "ftp://same.example", client: ReceiptClient(receipt: .unverified("x"))

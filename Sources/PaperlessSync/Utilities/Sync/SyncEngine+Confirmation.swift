@@ -435,6 +435,7 @@ extension SyncEngine {
         documentID: Int?,
         mode: CloseOutMode
     ) throws {
+        let verifiedIdentity = Self.fileIdentity(atPath: item.filePath)
         try syncRepo.setStatus(id: item.id, status: .done, error: nil, nextRetry: nil, incrementRetry: false)
         if let documentID {
             do { try syncRepo.setDocumentID(id: item.id, documentID: documentID) } catch {
@@ -449,6 +450,11 @@ extension SyncEngine {
 
         // Judged after the `.done` write so a file removed in between is skipped, not acted on.
         let runAction = mode != .confirmedFileGone && !(mode == .directUpload && confirmedFileIsGone(item))
+        if runAction, let verifiedIdentity, let current = Self.fileIdentity(atPath: item.filePath),
+           current != verifiedIdentity {
+            requeueReplacedFile(item: item, fresh: current)
+            return
+        }
         if runAction, let context,
            let completionError = applyPostUploadAction(
                uploadCfg: context.uploadCfg, sourcePath: item.filePath, watchPaths: context.watchPaths) {
@@ -459,133 +465,40 @@ extension SyncEngine {
 
     static let confirmationBatchLimit = 25
 
-    func applyPostUploadAction(uploadCfg: UploadConfig, sourcePath: String, watchPaths: [String]) -> String? {
-        do {
-            if let issue = PostUploadPathValidator.validationError(
-                actionRawValue: uploadCfg.postUploadAction,
-                archiveFolderPath: uploadCfg.archiveFolderPath,
-                watchPaths: watchPaths
-            ) {
-                throw NSError(domain: "PaperlessSync", code: 2, userInfo: [NSLocalizedDescriptionKey: issue])
-            }
-            try SyncRouting.applyPostUploadAction(
-                rawValue: uploadCfg.postUploadAction,
-                archiveFolderPath: uploadCfg.archiveFolderPath,
-                sourcePath: sourcePath
-            )
-            return nil
-        } catch {
-            let msg = "Post-upload action failed: \(error.localizedDescription)"
-            Logger.error(msg, log: .sync)
-            return msg
-        }
+    /// Size, mtime and file id (device + inode) of the file at a path; nil when it cannot be stat'd.
+    struct FileIdentity: Equatable, Sendable {
+        let size: Int64
+        let mtime: Double?
+        // periphery:ignore - read by the synthesized Equatable comparison
+        let device: Int
+        // periphery:ignore - read by the synthesized Equatable comparison
+        let fileID: UInt64
     }
 
-    func handleUploadError(
-        _ error: Error,
-        item: QueueItem,
-        notify: NotificationTarget,
-        maxRetries: Int,
-        uploadCfg: UploadConfig? = nil,
-        unreachableProbe: ServerOutage.UnreachableProbe? = nil
-    ) async -> SyncItemResult {
-        if let netError = error as? NetworkError, netError.isAuthRejection {
-            return await handleAuthFailure(netError, item: item, notify: notify)
-        }
-
-        Logger.error("Upload failed: \(error)", log: .network)
-        await progressReporter.setUploadProgress(nil)
-
-        let probe = unreachableProbe ?? uploadCfg.map { serverUnreachableProbe($0) }
-        if await ServerOutage.isOutage(error, probe: probe) {
-            let until = await circuitBreaker.recordOutage()
-            requeueForServerOutage(item, until: until)
-            return .skipped(ServerOutage.lastError)
-        }
-
-        do {
-            if error.localizedDescription.contains("Unsupported file type") {
-                try syncRepo.setSkipped(
-                    id: item.id,
-                    reason: "Unsupported file type: Paperless-ngx rejects 'application/octet-stream'. "
-                        + "Please check the file extension."
-                )
-                // Terminal outcome: notify once, no retry will ever be attempted.
-                notifier.notifyFailure(
-                    filename: notify.filename, error: error.localizedDescription,
-                    mode: notify.mode, enabled: notify.enabled
-                )
-                return .skipped("Unsupported file type")
-            } else if let netError = error as? NetworkError, case .clientError(_, let message) = netError {
-                // A 4xx the server rejected the bytes for will not succeed on an identical retry,
-                // so the row is marked terminal at once instead of spending `maxRetries` attempts.
-                try syncRepo.setTerminalFailure(id: item.id, error: message)
-                notifier.notifyFailure(
-                    filename: notify.filename, error: message, mode: notify.mode, enabled: notify.enabled
-                )
-                return .failed(message)
-            } else if RetryPolicy(maxRetries: maxRetries).isTerminal(retries: item.retries) {
-                // This failure follows the last allowed retry.
-                let description = "Max retries exceeded: \(error.localizedDescription)"
-                try syncRepo.setTerminalFailure(id: item.id, error: description)
-                // Terminal outcome: this is the one notification for the whole retry sequence.
-                notifier.notifyFailure(
-                    filename: notify.filename, error: description, mode: notify.mode, enabled: notify.enabled
-                )
-                return .failed("Max retries exceeded")
-            } else {
-                let backoff = CycleScheduler.calculateBackoff(retries: item.retries)
-                try syncRepo.setStatus(
-                    id: item.id, status: .pending, error: error.localizedDescription,
-                    nextRetry: Date().timeIntervalSince1970 + backoff, incrementRetry: true
-                )
-                // Not terminal: no notification until the retries are spent.
-                Logger.info("Scheduled retry for \(Logger.maskPath(item.filePath)) in \(backoff)s", log: .sync)
-                return .failed(error.localizedDescription)
-            }
-        } catch {
-            Logger.error("Failed to update item status: \(error)", log: .database)
-            return .failed("Database error")
-        }
-    }
-
-    func handleAuthFailure(
-        _ netError: NetworkError,
-        item: QueueItem,
-        notify: NotificationTarget
-    ) async -> SyncItemResult {
-        await recordAuthRejection(netError, notify: notify)
-        setStatusLoggingFailure(
-            id: item.id, status: .failed, error: "\(RetryPolicy.authFailureErrorPrefix): \(netError.localizedDescription)"
+    static func fileIdentity(atPath path: String) -> FileIdentity? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+              let size = (attrs[.size] as? NSNumber)?.int64Value else { return nil }
+        return FileIdentity(
+            size: size,
+            mtime: (attrs[.modificationDate] as? Date)?.timeIntervalSince1970,
+            device: (attrs[.systemNumber] as? NSNumber)?.intValue ?? 0,
+            fileID: (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
         )
-        await progressReporter.setUploadProgress(nil)
-        return .authFailed
     }
 
-    // periphery:ignore:parameters netError
-    /// Feeds one 401/403 to the auth breaker and raises the once-per-outage notification; touches no row.
-    func recordAuthRejection(_ netError: NetworkError, notify: NotificationTarget) async {
-        let result = await circuitBreaker.recordAuthFailure()
-        if result.tripped {
-            await progressReporter.setAuthPauseActive(true)
-            Logger.logSyncEvent(.circuitBreakerTripped(reason: "Auth failed 5x", lockoutSeconds: result.lockoutSeconds))
-        }
-        // One notification per auth outage (see `CircuitBreaker.shouldNotifyAuthFailure`).
-        if await circuitBreaker.shouldNotifyAuthFailure() {
-            notifier.notifyFailure(
-                filename: notify.filename, error: "Auth failed. Sync paused.",
-                mode: notify.mode, enabled: notify.enabled
+    /// A different file landed on the path after the upload was verified: leave it alone and re-queue it as new content.
+    private func requeueReplacedFile(item: QueueItem, fresh: FileIdentity) {
+        Logger.warning(
+            "File replaced before the post-upload action; skipping it and re-queuing: \(Logger.maskPath(item.filePath))",
+            log: .sync
+        )
+        do {
+            try syncRepo.deferWithoutRetry(
+                id: item.id, until: Date(), freshFileSize: fresh.size, freshFileMtime: fresh.mtime,
+                clearFileIdentity: true
             )
-        }
-    }
-}
-
-extension NetworkError {
-    /// True for a 401/403, the two responses that mean the credentials were refused.
-    var isAuthRejection: Bool {
-        switch self {
-        case .unauthorized, .forbidden: return true
-        default: return false
+        } catch {
+            Logger.error("Failed to re-queue a replaced file: \(error.localizedDescription)", log: .database)
         }
     }
 }

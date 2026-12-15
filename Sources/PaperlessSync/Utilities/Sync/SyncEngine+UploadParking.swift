@@ -54,7 +54,7 @@ extension SyncEngine {
             log: .sync
         )
         await progressReporter.setUploadProgress(nil)
-        return .skipped("Awaiting server confirmation")
+        return .accepted("Awaiting server confirmation")
     }
 
     /// Falls back to checksum-based confirmation when the server gave back no task id at all.
@@ -78,7 +78,7 @@ extension SyncEngine {
             log: .sync
         )
         await progressReporter.setUploadProgress(nil)
-        return .skipped("Awaiting server confirmation")
+        return .accepted("Awaiting server confirmation")
     }
 
     /// The row's stored hash when it has one, otherwise a freshly computed SHA-256 of the file on
@@ -97,21 +97,15 @@ extension SyncEngine {
     // `resumeStoredTaskIfAny`'s re-poll for a stored task id, so a retry never resubmits bytes the
     // server already has just because there was no task id to re-poll.
     //
-    // Gated only on the row having a stored hash, never on the *current* post-upload-action
+    // Gated on a stored hash and a prior upload attempt, never on the *current* post-upload-action
     // setting: the row may have parked for checksum confirmation while the action required it,
     // then had the user switch to an action that does not (e.g. `keep`) while it sat awaiting
     // confirmation. `needsConfirmation` is recomputed from the live setting on every call, so
     // gating on it here would silently stop checking the server and re-upload a duplicate the
     // moment the setting changed underneath a parked row.
     //
-    // Also deliberately not additionally gated on `retries > 0` / `last_error != nil`: a manual
-    // "Retry" from the History view (`QueueRepository.retryItem`) resets both of those to zero/nil
-    // on ANY non-`processing` row, including one parked `awaiting_confirmation` by checksum — so a
-    // gate keyed off retry count would go right back to skipping this check for exactly the row it
-    // exists to protect. A brand-new row's in-memory `item.fileHash` is always nil on its first
-    // attempt regardless — `checkDeduplicate` only persists the computed hash to the database, not
-    // back onto this struct — so hash-presence alone already cannot fire before the row has been
-    // through at least one prior cycle.
+    // Gated on `uploadAttempted` as well as the hash: intake and local dedup store a hash on rows
+    // that were never POSTed, so a hash alone is no proof the server's copy came from this row.
     // periphery:ignore:parameters enableHashDedup
     func resumeByChecksumIfAny(
         item: QueueItem,
@@ -121,7 +115,7 @@ extension SyncEngine {
         enableHashDedup: Bool,
         rethrowLookupFailure: Bool = false
     ) async throws -> SyncItemResult? {
-        guard let hash = item.fileHash, !hash.isEmpty else { return nil }
+        guard item.uploadAttempted, let hash = item.fileHash, !hash.isEmpty else { return nil }
         guard let baseURL = try checksumLookupURL(uploadCfg, rethrowFailure: rethrowLookupFailure) else { return nil }
 
         let found: (exists: Bool, documentID: Int?)

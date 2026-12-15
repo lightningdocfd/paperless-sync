@@ -27,6 +27,10 @@ extension HostileServerStressTests {
         // An auth failure spends no retry, so batch 2 re-tries that row; the token is still bad.
         postResponses.append(LoopbackTestServer.json("{\"detail\":\"Invalid token\"}", status: 401))
         let sequencedPosts = SequencedResponses(postResponses)
+        // The checksum lookup lists every file's hash under versions[], as Paperless-ngx 3.x does.
+        let versionRows = try sources.enumerated().map { index, source in
+            "{\"id\":\(index + 1),\"versions\":[{\"id\":\(index + 1),\"checksum\":\"\(try ChecksumUtility.computeSHA256(url: source))\"}]}"
+        }.joined(separator: ",")
 
         let server = try startServer(routes: [
             LoopbackRoute(
@@ -35,7 +39,7 @@ extension HostileServerStressTests {
             ),
             LoopbackRoute(
                 method: "GET", pathPrefix: "/api/documents/",
-                response: LoopbackTestServer.json("{\"count\":1}")
+                response: LoopbackTestServer.json("{\"count\":1,\"results\":[\(versionRows)]}")
             )
         ])
 

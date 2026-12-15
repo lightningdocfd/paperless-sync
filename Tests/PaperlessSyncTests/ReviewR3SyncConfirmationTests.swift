@@ -446,6 +446,7 @@ final class ReviewR3SyncConfirmationTests: XCTestCase {
     private func missingHashedRow(_ name: String) throws -> QueueItem {
         let (url, item) = try queueFile(name, claim: false)
         try repo.setFileHash(id: item.id, hash: "hash-\(name)")
+        try repo.markUploadAttempted(id: item.id)
         try FileManager.default.removeItem(at: url)
         return item
     }

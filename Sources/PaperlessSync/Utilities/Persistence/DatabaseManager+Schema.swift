@@ -43,7 +43,8 @@ extension DatabaseManager {
             task_id TEXT,
             hidden INTEGER NOT NULL DEFAULT 0,
             terminal INTEGER NOT NULL DEFAULT 0,
-            document_id INTEGER
+            document_id INTEGER,
+            upload_attempted INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_status ON queue(status);
         CREATE INDEX IF NOT EXISTS idx_next_retry ON queue(next_retry_at);
@@ -117,9 +118,18 @@ extension DatabaseManager {
             try execute(sql: sql, operation: "mark legacy terminal failures")
         }
 
+        // v12: rows that were already in flight or had a failed attempt count as having attempted an upload.
+        if currentVersion < 12 {
+            let sql = """
+            UPDATE queue SET upload_attempted = 1
+            WHERE status IN ('awaiting_confirmation', 'processing', 'done') OR retries > 0 OR task_id IS NOT NULL OR last_error IS NOT NULL
+            """
+            try execute(sql: sql, operation: "mark legacy rows with an upload attempt")
+        }
+
         // A database already at the current version only gets the idempotent repair above.
         guard currentVersion < Self.currentSchemaVersion else { return }
-        try execute(sql: "PRAGMA user_version = 11;", operation: "set schema version 11")
+        try execute(sql: "PRAGMA user_version = 12;", operation: "set schema version 12")
     }
 
     /// One column added to `queue` by a migration.
@@ -154,7 +164,8 @@ extension DatabaseManager {
             ColumnAddition(column: "task_id", type: "TEXT"),
             ColumnAddition(column: "hidden", type: "INTEGER NOT NULL DEFAULT 0"),
             ColumnAddition(column: "terminal", type: "INTEGER NOT NULL DEFAULT 0"),
-            ColumnAddition(column: "document_id", type: "INTEGER")
+            ColumnAddition(column: "document_id", type: "INTEGER"),
+            ColumnAddition(column: "upload_attempted", type: "INTEGER NOT NULL DEFAULT 0")
         ]
 
         for addition in additions where !columns.contains(addition.column) {

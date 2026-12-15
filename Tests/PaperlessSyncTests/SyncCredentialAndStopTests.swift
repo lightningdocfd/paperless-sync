@@ -14,7 +14,7 @@ struct SyncCredentialAndStopTests {
     @Test func findDocumentByHashRefreshesExpiredTokenWithCredentials() async throws {
         let lookups = SequencedResponses([
             LoopbackTestServer.json(#"{"detail":"Invalid token."}"#, status: 401),
-            LoopbackTestServer.json(#"{"count":1,"results":[{"id":42}]}"#)
+            LoopbackTestServer.json(#"{"count":1,"results":[{"id":42,"versions":[{"id":42,"checksum":"abc"}]}]}"#)
         ])
         let server = try LoopbackTestServer(routes: [
             LoopbackRoute(method: "POST", pathPrefix: "/api/token/", response: LoopbackTestServer.json(#"{"token":"fresh"}"#)),

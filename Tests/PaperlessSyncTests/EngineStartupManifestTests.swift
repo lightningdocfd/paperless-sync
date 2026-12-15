@@ -18,14 +18,14 @@ struct EngineStartupManifestTests {
         let db = DatabaseManager(path: IsolatedRuntime.temporaryDatabasePath())
         let (engine, cache) = makeEngine(db: db, provider: MockRuntimeConfigProvider(config: makeTestRuntimeConfig()))
         try db.open()
-        try cache.replaceRemoteManifest(checksums: ["abc": 1], sourceURL: "https://old.example.com")
+        try cache.replaceRemoteManifest(checksums: ["abc": 1], sourceURL: ManifestSource.identifier(for: "https://old.example.com"))
 
         let loop = Task { await engine.start() }
         try await Task.sleep(for: .milliseconds(300))
         await engine.shutdown()
         await loop.value
 
-        #expect(await engine.lastSnapshotURL == "https://old.example.com")
+        #expect(await engine.lastSnapshotURL == ManifestSource.identifier(for: "https://old.example.com"))
         #expect(cache.isChecksumRemote("abc"))
     }
 

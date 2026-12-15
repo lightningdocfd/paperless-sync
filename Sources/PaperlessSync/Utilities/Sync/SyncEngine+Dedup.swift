@@ -7,6 +7,13 @@
 import Foundation
 
 extension SyncEngine {
+    /// The stored manifest's source marker, or nil after dropping a manifest whose source is missing or a raw URL.
+    static func trustedManifestSource(_ cacheRepo: any CacheRepositoryProtocol) -> String? {
+        if let source = cacheRepo.remoteManifestSourceURL(), ManifestSource.isIdentifier(source) { return source }
+        try? cacheRepo.replaceRemoteManifest(checksums: [:])
+        return nil
+    }
+
     /// A file's mtime must be at least this old before its bytes are trusted for hashing or
     /// upload. `FileEventIntake` enforces the same quiet period at intake time, but a row can
     /// still reach here with fresher content than that: the file was edited again after being
@@ -135,7 +142,8 @@ extension SyncEngine {
         if enableServerSideDedup {
             Logger.debug("Secondary Defense: Performing live API hash check for \(notify.filename)...", log: .sync)
             guard let baseURL = URL(string: uploadCfg.paperlessURL) else {
-                Logger.error("Skipping live dedup check due to invalid Paperless URL: '\(uploadCfg.paperlessURL)'", log: .sync)
+                let safeURL = Self.safePaperlessURLForLogs(uploadCfg.paperlessURL)
+                Logger.error("Skipping live dedup check due to invalid Paperless URL: '\(safeURL)'", log: .sync)
                 snapshotRefreshNeeded = true
                 return nil
             }

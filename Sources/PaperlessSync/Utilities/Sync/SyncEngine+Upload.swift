@@ -17,6 +17,8 @@ extension SyncEngine {
         /// A 401/403 on this item: counted as a failure for display but never toward the global breaker.
         case authFailed
         case skipped(String)
+        /// The server took the bytes and the row is parked for confirmation: a skip for display, a success for the breaker.
+        case accepted(String)
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -53,11 +55,8 @@ extension SyncEngine {
                 )
             }
 
-            if maxFileSizeBytes > 0 && item.fileSize > maxFileSizeBytes {
-                let reason = "File size \(item.fileSize / 1_048_576)MB exceeds \(maxFileSizeBytes / 1_048_576)MB limit"
-                Logger.info("Skipping oversized file: \(Logger.maskPath(item.filePath))", log: .sync)
-                try syncRepo.setSkipped(id: item.id, reason: reason)
-                return .skipped(reason)
+            if let skipped = try skipIfIneligible(item, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions) {
+                return skipped
             }
 
             if let deferred = try freshnessGuardDeferral(for: item) {
@@ -91,6 +90,25 @@ extension SyncEngine {
             return await handleUploadError(
                 error, item: item, notify: notify, maxRetries: maxRetries, uploadCfg: uploadCfg)
         }
+    }
+
+    /// Skips a row an exclusion rule or the size limit rules out; a row holding a consume task is settled, not re-judged.
+    private func skipIfIneligible(
+        _ item: QueueItem, maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
+    ) throws -> SyncItemResult? {
+        if item.taskID?.isEmpty != false, let rule = exclusions.reason(forPath: item.filePath) {
+            let reason = "Excluded by rule: \(rule.displayText)"
+            Logger.info("Skipping excluded file: \(Logger.maskPath(item.filePath))", log: .sync)
+            try syncRepo.setSkipped(id: item.id, reason: reason)
+            return .skipped(reason)
+        }
+        if maxFileSizeBytes > 0 && item.fileSize > maxFileSizeBytes {
+            let reason = "File size \(item.fileSize / 1_048_576)MB exceeds \(maxFileSizeBytes / 1_048_576)MB limit"
+            Logger.info("Skipping oversized file: \(Logger.maskPath(item.filePath))", log: .sync)
+            try syncRepo.setSkipped(id: item.id, reason: reason)
+            return .skipped(reason)
+        }
+        return nil
     }
 
     /// While an outage hold is active, returns the row to `pending` until the hold ends without touching the network or a retry.
@@ -288,6 +306,7 @@ extension SyncEngine {
         let preSize = preUploadAttrs?[.size] as? Int64
         let preMtime = (preUploadAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970
 
+        try syncRepo.markUploadAttempted(id: item.id)
         let receipt = try await uploadReportingProgress(
             item: item, routing: routing, uploadCfg: uploadCfg, showProgress: showProgress
         )
@@ -361,6 +380,8 @@ extension SyncEngine {
     func requeueAfterConfirmationFailure(
         item: QueueItem, maxRetries: Int, reason: String, incrementRetry: Bool
     ) -> Bool {
+        // An edited file is judged fresh instead of spending a retry on the old content's verdict.
+        if requeueIfEditedSinceUpload(item: item) { return false }
         do {
             if incrementRetry, RetryPolicy(maxRetries: maxRetries).isTerminal(retries: item.retries) {
                 try syncRepo.setTerminalFailure(id: item.id, error: "Max retries exceeded: \(reason)")

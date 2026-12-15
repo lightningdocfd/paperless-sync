@@ -410,7 +410,11 @@ final class RecordingRepository: @unchecked Sendable, SyncRepositoryProtocol, Ca
         claimsPending ? [item] : []
     }
 
+    /// Runs after each recorded status write, so a test can change the file between writes.
+    var onSetStatus: (@Sendable (QueueStatus) -> Void)?
+
     func setStatus(id: Int64, status: QueueStatus, error: String?, nextRetry: Double?, incrementRetry: Bool) throws {
+        defer { onSetStatus?(status) }
         record(Update(status: status, note: error, nextRetry: nextRetry, incrementRetry: incrementRetry))
     }
 

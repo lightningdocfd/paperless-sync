@@ -128,7 +128,8 @@ final class StaleMetadataRetryResumeTests: XCTestCase {
         let now = Date().timeIntervalSince1970
         let item = QueueItem(
             id: 1, filePath: missing.path, status: .pending, retries: 0, lastError: nil, nextRetryAt: nil,
-            createdAt: now, updatedAt: now, fileSize: 22, skippedReason: nil, fileHash: "abc123", taskID: nil
+            createdAt: now, updatedAt: now, fileSize: 22, skippedReason: nil, fileHash: "abc123", taskID: nil,
+            uploadAttempted: true
         )
         let repository = RecordingRepository(item: item)
         let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [true])
@@ -158,7 +159,8 @@ final class StaleMetadataRetryResumeTests: XCTestCase {
         let now = Date().timeIntervalSince1970
         let item = QueueItem(
             id: 1, filePath: missing.path, status: .pending, retries: 0, lastError: nil, nextRetryAt: nil,
-            createdAt: now, updatedAt: now, fileSize: 22, skippedReason: nil, fileHash: "abc123", taskID: nil
+            createdAt: now, updatedAt: now, fileSize: 22, skippedReason: nil, fileHash: "abc123", taskID: nil,
+            uploadAttempted: true
         )
         let repository = RecordingRepository(item: item)
         let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [true])
@@ -179,6 +181,34 @@ final class StaleMetadataRetryResumeTests: XCTestCase {
         XCTAssertFalse(
             repository.statusUpdates.contains { $0.status == .done }, "no done write for an offline file"
         )
+    }
+
+    /// A fresh pending row carries a hash from intake dedup but has never been POSTed, so a
+    /// checksum match on the server says nothing about this row and must not close it.
+    func testChecksumResumeIgnoresRowThatNeverAttemptedAnUpload() async throws {
+        let file = try makePDF()
+        let now = Date().timeIntervalSince1970
+        let item = QueueItem(
+            id: 1, filePath: file.path, status: .pending, retries: 0, lastError: nil, nextRetryAt: nil,
+            createdAt: now, updatedAt: now, fileSize: 22, skippedReason: nil, fileHash: "abc123", taskID: nil
+        )
+        let repository = RecordingRepository(item: item)
+        let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [true])
+        let engine = SyncEngine(
+            client: client, syncRepo: repository, cacheRepo: repository, isOpenProvider: { true },
+            notifier: SilentNotifier(),
+            runtimeConfigProvider: FixedRuntimeConfig(config: Self.minimalRuntime(root: scratch.path)),
+            progressReporter: SilentProgressReporter()
+        )
+
+        let result = try await engine.resumeByChecksumIfAny(
+            item: item, notify: NotificationTarget(filename: "doc.pdf", mode: .both, enabled: false),
+            uploadCfg: uploadConfig(url: "https://example.com"), watchPaths: [scratch.path],
+            enableHashDedup: true
+        )
+
+        XCTAssertNil(result, "no checksum resume for a row that never attempted an upload")
+        XCTAssertFalse(repository.statusUpdates.contains { $0.status == .done })
     }
 
     private static func minimalRuntime(root: String) -> SyncRuntimeConfig {

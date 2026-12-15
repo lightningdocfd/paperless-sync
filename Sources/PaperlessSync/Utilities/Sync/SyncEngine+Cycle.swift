@@ -33,7 +33,7 @@ extension SyncEngine {
     /// Refreshes the remote snapshot when it is stale. Deliberately non-throwing: uploads are
     /// still correct without a fresh manifest, they just lose the cheap dedup shortcut.
     func refreshSnapshotIfStale(syncCfg: SyncRuntimeConfig) async {
-        let targetURL = syncCfg.uploadConfig.paperlessURL
+        let targetURL = ManifestSource.identifier(for: syncCfg.uploadConfig.paperlessURL)
         // The cached snapshot belongs to whichever server it was fetched from. Switching servers
         // (primary/secondary fallback, or editing the URL in Settings) must invalidate it
         // immediately — otherwise dedup keeps consulting the OLD server's manifest for up to an
@@ -71,6 +71,7 @@ extension SyncEngine {
         var failed = 0
         var skipped = 0
         var authFailed = 0
+        var accepted = 0
         let exclusions = ExclusionEvaluator(rules: syncCfg.exclusionRules, watchRoots: syncCfg.watchPaths)
 
         await withTaskGroup(of: SyncItemResult.self) { group in
@@ -111,11 +112,14 @@ extension SyncEngine {
                     failed += 1
                     authFailed += 1
                 case .skipped: skipped += 1
+                case .accepted:
+                    skipped += 1
+                    accepted += 1
                 }
             }
         }
 
-        return BatchResult(success: success, failed: failed, skipped: skipped, authFailed: authFailed)
+        return BatchResult(success: success, failed: failed, skipped: skipped, authFailed: authFailed, accepted: accepted)
     }
 
     /// Feeds the cycle's failure count to the circuit breaker, pausing the engine if it trips.
@@ -135,6 +139,9 @@ extension SyncEngine {
             await progressReporter.setEngineStalled(false)
             return
         }
+
+        // A server-accepted or confirmed upload in the same cycle ends the earlier failure streak.
+        if successCount > 0 { await circuitBreaker.recordGlobalSuccess() }
 
         guard await circuitBreaker.recordGlobalFailures(failedCount) else { return }
         Logger.logSyncEvent(.circuitBreakerTripped(reason: "Global failure limit reached", lockoutSeconds: 0))
@@ -190,6 +197,6 @@ extension SyncEngine {
     func markSnapshotFreshForTesting() {
         snapshotRefreshNeeded = false
         lastSnapshotRefresh = Date()
-        lastSnapshotURL = "https://example.com"
+        lastSnapshotURL = ManifestSource.identifier(for: "https://example.com")
     }
 }

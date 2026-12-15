@@ -32,6 +32,7 @@ extension QueueRepository {
                     file_hash = CASE WHEN ? THEN NULL ELSE file_hash END,
                     task_id = CASE WHEN ? THEN NULL ELSE task_id END,
                     document_id = CASE WHEN ? THEN NULL ELSE document_id END,
+                    upload_attempted = CASE WHEN ? THEN 0 ELSE upload_attempted END,
                     retries = CASE WHEN ? THEN 0 ELSE retries END,
                     last_error = CASE WHEN ? THEN NULL ELSE last_error END,
                     hidden = CASE WHEN ? THEN 0 ELSE hidden END,
@@ -53,7 +54,8 @@ extension QueueRepository {
                 sqlite3_bind_int(stmt, 8, clearFileIdentity ? 1 : 0)
                 sqlite3_bind_int(stmt, 9, clearFileIdentity ? 1 : 0)
                 sqlite3_bind_int(stmt, 10, clearFileIdentity ? 1 : 0)
-                sqlite3_bind_int64(stmt, 11, id)
+                sqlite3_bind_int(stmt, 11, clearFileIdentity ? 1 : 0)
+                sqlite3_bind_int64(stmt, 12, id)
 
                 if sqlite3_step(stmt) != SQLITE_DONE { throw DatabaseError.executionFailed }
                 notifications.send()

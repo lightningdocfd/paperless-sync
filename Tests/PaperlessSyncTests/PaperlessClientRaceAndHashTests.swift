@@ -76,7 +76,11 @@ extension PaperlessClientTests {
 
   func testCheckDocumentExistsByHashReportsMatch() async throws {
     let server = try LoopbackTestServer(routes: [
-      LoopbackRoute(pathPrefix: "/api/documents/", response: LoopbackTestServer.json("{\"count\":1}"))
+      LoopbackRoute(
+        pathPrefix: "/api/documents/",
+        response: LoopbackTestServer.json(
+          "{\"count\":1,\"results\":[{\"id\":1,\"versions\":[{\"id\":1,\"checksum\":\"DEADBEEF\"}]}]}")
+      )
     ])
     server.start()
     defer { server.stop() }

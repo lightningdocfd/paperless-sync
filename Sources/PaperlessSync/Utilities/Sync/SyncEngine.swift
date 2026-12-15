@@ -103,9 +103,7 @@ actor SyncEngine {
         self.cycleScheduler = CycleScheduler()
         if isOpenProvider() {
             manifestSourceLoaded = true
-            // A persisted manifest with no recorded source server cannot be trusted for dedup.
-            lastSnapshotURL = cacheRepo.remoteManifestSourceURL()
-            if lastSnapshotURL == nil { try? cacheRepo.replaceRemoteManifest(checksums: [:]) }
+            lastSnapshotURL = Self.trustedManifestSource(cacheRepo)
         }
     }
 
@@ -282,6 +280,8 @@ actor SyncEngine {
         let skipped: Int
         /// Subset of `failed` caused by 401/403; excluded from the global failure breaker.
         var authFailed = 0
+        /// Subset of `skipped`: uploads the server accepted and parked for confirmation.
+        var accepted = 0
         var total: Int { success + failed + skipped }
 
         static let empty = BatchResult(success: 0, failed: 0, skipped: 0)
@@ -289,7 +289,7 @@ actor SyncEngine {
         func adding(_ other: BatchResult) -> BatchResult {
             BatchResult(
                 success: success + other.success, failed: failed + other.failed, skipped: skipped + other.skipped,
-                authFailed: authFailed + other.authFailed
+                authFailed: authFailed + other.authFailed, accepted: accepted + other.accepted
             )
         }
     }
@@ -339,7 +339,7 @@ actor SyncEngine {
 
             await recordCycleOutcome(
                 failedCount: uploads.failed - uploads.authFailed, authFailedCount: uploads.authFailed,
-                successCount: uploads.success, syncCfg: syncCfg, notifMode: notifMode
+                successCount: uploads.success + uploads.accepted + confirmationResult.success, syncCfg: syncCfg, notifMode: notifMode
             )
             return uploads.adding(confirmationResult)
 
@@ -354,7 +354,8 @@ actor SyncEngine {
 
     func refreshSnapshot(uploadCfg: UploadConfig) async throws {
         guard let baseURL = URL(string: uploadCfg.paperlessURL) else {
-            Logger.error("❌ Snapshot Refresh FAILED: Invalid Paperless URL: '\(uploadCfg.paperlessURL)'", log: .sync)
+            let safeURL = Self.safePaperlessURLForLogs(uploadCfg.paperlessURL)
+            Logger.error("❌ Snapshot Refresh FAILED: Invalid Paperless URL: '\(safeURL)'", log: .sync)
             throw NetworkError.invalidURL
         }
 
@@ -365,7 +366,7 @@ actor SyncEngine {
             throw error
         }
 
-        Logger.info("🔄 Phase 4: Starting Snapshot Refresh for \(baseURL)...", log: .sync)
+        Logger.info("🔄 Phase 4: Starting Snapshot Refresh for \(Self.safePaperlessURLForLogs(uploadCfg.paperlessURL))...", log: .sync)
         
         do {
             // 1. Verify Identity (Heartbeat)
@@ -389,7 +390,7 @@ actor SyncEngine {
                 credentials: uploadCfg.credentials,
                 extraHeaders: uploadCfg.extraHeaders
             )
-            try cacheRepo.replaceRemoteManifest(checksums: manifest, sourceURL: uploadCfg.paperlessURL)
+            try cacheRepo.replaceRemoteManifest(checksums: manifest, sourceURL: ManifestSource.identifier(for: uploadCfg.paperlessURL))
             Logger.logSyncEvent(.snapshotRefresh(itemCount: manifest.count))
             
         } catch {
@@ -436,9 +437,16 @@ extension SyncEngine {
     fileprivate func adoptManifestSourceIfNeeded() {
         guard !manifestSourceLoaded else { return }
         manifestSourceLoaded = true
-        if let source = cacheRepo.remoteManifestSourceURL() {
+        adoptStoredManifestSource()
+    }
+
+    /// Takes the stored manifest's source marker; a missing or older raw-URL marker drops the manifest
+    /// so the next refresh rewrites it under the hashed marker.
+    fileprivate func adoptStoredManifestSource() {
+        if let source = cacheRepo.remoteManifestSourceURL(), ManifestSource.isIdentifier(source) {
             lastSnapshotURL = source
         } else {
+            lastSnapshotURL = nil
             try? cacheRepo.replaceRemoteManifest(checksums: [:])
         }
     }

@@ -39,7 +39,7 @@ final class StatsRepository: @unchecked Sendable {
         try dbManager.sync { db in
             let sql = """
             SELECT id, file_path, status, retries, last_error, next_retry_at, created_at, updated_at,
-                   file_size, skipped_reason, file_hash, task_id, file_mtime, document_id
+                   file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted
             FROM queue WHERE hidden = 0 ORDER BY updated_at DESC LIMIT ?
             """
             var stmt: OpaquePointer?

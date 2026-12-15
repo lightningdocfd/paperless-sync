@@ -143,8 +143,8 @@ final class ChecksumConfirmationTests: XCTestCase {
     /// post-upload action to `keep` — which does not require confirmation — before the row is
     /// retried, the old gate (`needsConfirmation && hash != nil`, recomputed from the *live*
     /// setting) skipped the checksum re-check entirely and sent the bytes again, creating a
-    /// duplicate on a server that stores duplicates. The gate must key off the row having a hash,
-    /// not off what the post-upload action happens to be right now.
+    /// duplicate on a server that stores duplicates. The gate must key off the row having a hash
+    /// and a prior upload attempt, not off what the post-upload action happens to be right now.
     func testDuplicateCheckStillRunsAfterPostUploadActionSwitchedToKeepWhileRowWasParked() async throws {
         let source = try makeDocument(named: "action-switched-to-keep.pdf")
         // Mirrors the row state after `expireConfirmationIfStale` sends a checksum park back to
@@ -155,7 +155,8 @@ final class ChecksumConfirmationTests: XCTestCase {
                 lastError: "Upload not confirmed (the server does not yet show this checksum)",
                 nextRetryAt: nil, createdAt: Date().timeIntervalSince1970,
                 updatedAt: Date().timeIntervalSince1970, fileSize: 22, skippedReason: nil,
-                fileHash: "abc123", taskID: nil
+                fileHash: "abc123", taskID: nil,
+                uploadAttempted: true
             )
         )
         let client = ReceiptClient(receipt: .unverified("should never be reached"), checksumResults: [true])
@@ -184,7 +185,8 @@ final class ChecksumConfirmationTests: XCTestCase {
                 id: 1, filePath: source.path, status: .pending, retries: 0, lastError: nil,
                 nextRetryAt: nil, createdAt: Date().timeIntervalSince1970,
                 updatedAt: Date().timeIntervalSince1970, fileSize: 22, skippedReason: nil,
-                fileHash: "def456", taskID: nil
+                fileHash: "def456", taskID: nil,
+                uploadAttempted: true
             )
         )
         let client = ReceiptClient(receipt: .unverified("should never be reached"), checksumResults: [true])
@@ -218,7 +220,8 @@ final class ChecksumConfirmationTests: XCTestCase {
         QueueItem(
             id: 1, filePath: url.path, status: .pending, retries: 0, lastError: nil, nextRetryAt: nil,
             createdAt: Date().timeIntervalSince1970, updatedAt: Date().timeIntervalSince1970,
-            fileSize: fileSize, skippedReason: nil, fileHash: fileHash, taskID: nil
+            fileSize: fileSize, skippedReason: nil, fileHash: fileHash, taskID: nil,
+            uploadAttempted: fileHash != nil
         )
     }
 

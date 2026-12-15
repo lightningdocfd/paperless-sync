@@ -98,7 +98,7 @@ actor PaperlessMetadataService {
             
             let decoded: DocumentPage = try await transport.decodeJSON(data, response: response)
             for doc in decoded.results {
-                for hash in [doc.checksum, doc.originalChecksum].compactMap({ $0 }) {
+                for hash in doc.allChecksums {
                     manifest[hash.lowercased()] = doc.id
                 }
             }
@@ -118,8 +118,7 @@ actor PaperlessMetadataService {
         try await findDocumentByHash(hash: hash, baseURL: baseURL, config: config).exists
     }
 
-    /// `checkDocumentExistsByHash` plus the matched document's id. Without checksum fields in the
-    /// rows the id is returned only when `count == 1`; several candidates are never guessed between.
+    /// `checkDocumentExistsByHash` plus the matched document's id; only a row whose checksum matches counts.
     func findDocumentByHash(hash: String, baseURL: URL, config: UploadConfig) async throws -> (exists: Bool, documentID: Int?) {
         let documentsURL = baseURL.appendingPathComponent("api/documents/")
         guard var searchURL = URLComponents(url: documentsURL, resolvingAgainstBaseURL: false) else { return (false, nil) }
@@ -135,16 +134,10 @@ actor PaperlessMetadataService {
         let decoded: HashResp = try await transport.decodeJSON(data, response: response)
         guard decoded.count > 0 else { return (false, nil) }
 
-        // Belt-and-suspenders: if the response carries rows with a checksum field, require one to
-        // actually match (case-insensitively) rather than trust `count` alone — a server that,
-        // despite the filter parameter, still behaves like the unfiltered case above would
-        // otherwise report a false positive on every upload.
-        guard let results = decoded.results, results.contains(where: { $0.checksum != nil || $0.originalChecksum != nil }) else {
-            return (true, decoded.count == 1 ? decoded.results?.first?.id : nil)
-        }
-        let matched = results.first {
-            ($0.checksum?.caseInsensitiveCompare(hash) == .orderedSame)
-                || ($0.originalChecksum?.caseInsensitiveCompare(hash) == .orderedSame)
+        // Confirmed only when a returned row actually carries the hash (top-level or per version);
+        // `count` alone, or a row with no checksum at all, never authorises a destructive action.
+        let matched = decoded.results?.first { doc in
+            doc.allChecksums.contains { $0.caseInsensitiveCompare(hash) == .orderedSame }
         }
         return (matched != nil, matched?.id)
     }
@@ -426,16 +419,35 @@ actor PaperlessMetadataService {
 // Declared at file scope rather than inside the functions that decode them: nested, a reader
 // cannot see the shape of the API response without first finding the function it hides in.
 
+/// One entry of Paperless-ngx 3.x `versions[]`, where the list rows keep their checksums.
+private struct PaperlessDocumentVersionDTO: Codable {
+    let checksum: String?
+    let originalChecksum: String?
+
+    enum CodingKeys: String, CodingKey {
+        case checksum
+        case originalChecksum = "original_checksum"
+    }
+}
+
 /// One document as returned by `/api/documents/`, read only for its checksums.
 private struct PaperlessDocumentDTO: Codable {
     let id: Int
     let checksum: String?
     let originalChecksum: String?
+    let versions: [PaperlessDocumentVersionDTO]?
 
     enum CodingKeys: String, CodingKey {
         case id
         case checksum
         case originalChecksum = "original_checksum"
+        case versions
+    }
+
+    /// Every checksum the row reports, top-level and per version.
+    var allChecksums: [String] {
+        let versionHashes = (versions ?? []).flatMap { [$0.checksum, $0.originalChecksum] }
+        return ([checksum, originalChecksum] + versionHashes).compactMap { $0 }
     }
 }
 
