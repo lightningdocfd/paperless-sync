@@ -106,12 +106,12 @@ extension SyncEngine {
         return try skipByRule(item, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions)
     }
 
-    /// For a settled row whose resume paths found nothing to settle: skips it when excluded (never one holding a task id) or oversized.
+    /// For a settled row whose resume paths found nothing to settle (its task, if any, is dead): skips it when excluded or oversized.
     private func skipIfIneligibleAfterResume(
         _ item: QueueItem, maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
     ) throws -> SyncItemResult? {
         guard isSettledRow(item) else { return nil }
-        if item.taskID?.isEmpty != false, let skipped = try skipExcluded(item, exclusions: exclusions) { return skipped }
+        if let skipped = try skipExcluded(item, exclusions: exclusions) { return skipped }
         return try skipOversized(item, maxFileSizeBytes: maxFileSizeBytes)
     }
 

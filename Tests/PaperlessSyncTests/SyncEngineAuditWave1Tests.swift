@@ -312,6 +312,27 @@ extension SyncEngineAuditWave1Tests {
         XCTAssertEqual(uploads, 0)
     }
 
+    func testExcludedRowWhoseTaskFailedIsSkippedNotReposted() async throws {
+        let file = watchDirectory.appendingPathComponent("bundle.zip")
+        try Data("zip-bytes".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-30)], ofItemAtPath: file.path)
+        let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, hash: nil, taskID: "task-dead")
+        let repo = RecordingRepository(item: item)
+        let client = ReceiptClient(receipt: .unverified("x"), taskStates: [.failure(message: "consume failed")])
+        let engine = makeEngine(repo: repo, cache: nil, client: client)
+
+        _ = await engine.processItem(
+            item, maxFileSizeBytes: 0, maxRetries: 3, showProgress: false,
+            uploadCfg: uploadConfig(action: .keep), watchPaths: [watchDirectory.path],
+            exclusions: ExclusionEvaluator(rules: ExclusionRules(categories: [.archives]), watchRoots: [watchDirectory.path]),
+            enableHashDedup: false, enableServerSideDedup: false, correspondentMappings: [:],
+            notificationsEnabled: false, notifMode: .both
+        )
+
+        let uploads = await client.uploadCount
+        XCTAssertEqual(uploads, 0, "an excluded file must not be re-posted after its consume task died")
+    }
+
     func testFailureVerdictForAnEditedFileCountsAsSkippedNotFailed() async throws {
         let repo = try seededAwaiting(editedSinceUpload: true, updatedAt: Date().timeIntervalSince1970)
         let client = ReceiptClient(receipt: .unverified("x"), taskStates: [.failure(message: "consume failed")])

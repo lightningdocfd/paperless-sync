@@ -39,6 +39,14 @@ struct RestoreSourceAuditTests {
         #expect(throws: Never.self) { try DatabaseManager.validateBackupFileForRestore(at: good) }
     }
 
+    @Test func expressionIndexOnFilePathDoesNotCountAsUnique() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let bad = dir.appendingPathComponent("expr.db")
+        exec(bad.path, schema(unique: false) + "CREATE UNIQUE INDEX idx_expr ON queue(file_path, lower(status));")
+        #expect(throws: DatabaseError.self) { try DatabaseManager.validateBackupFileForRestore(at: bad) }
+    }
+
     @Test func hardLinkToTheLiveDatabaseIsRefused() throws {
         let dir = try makeDir()
         defer { try? FileManager.default.removeItem(at: dir) }

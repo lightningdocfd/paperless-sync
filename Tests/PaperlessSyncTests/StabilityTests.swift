@@ -79,6 +79,14 @@ final class StabilityTests: XCTestCase {
         let missing = expected.subtracting(newQueued)
         XCTAssertTrue(allNewQueued, "files created during and after the restarts must reach the queue; missing \(missing)")
         XCTAssertEqual(newQueued, expected, "exactly the new files, each once")
+
+        // After the final startup scan has finished, a new file must arrive through the live event stream alone.
+        await monitor.waitForScanForTesting()
+        let live = dir.appendingPathComponent("new_live.txt")
+        try "live".write(to: live, atomically: true, encoding: .utf8)
+        let liveExpected = live.resolvingSymlinksInPath().path
+        let liveQueued = try await pollUntil { try queuedPaths(syncRepo, prefix: "/new_live").contains(liveExpected) }
+        XCTAssertTrue(liveQueued, "a file created after the last restart must be delivered by FSEvents")
         monitor.stopMonitoring()
         XCTAssertEqual(try queuedCount(syncRepo), 100, "rapid restarts must not duplicate or lose the original rows")
     }

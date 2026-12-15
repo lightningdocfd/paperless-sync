@@ -350,7 +350,8 @@ extension DatabaseManager {
             }
             var columns: [String] = []
             while sqlite3_step(info) == SQLITE_ROW {
-                if let text = sqlite3_column_text(info, 2) { columns.append(String(cString: text)) }
+                // An expression term has no column name; it must keep the index from counting as plain file_path.
+                columns.append(sqlite3_column_text(info, 2).map { String(cString: $0) } ?? "<expr>")
             }
             sqlite3_finalize(info)
             if columns == ["file_path"] { return true }
