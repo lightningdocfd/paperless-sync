@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Paperless Sync is a macOS 15+ menu bar app (SwiftUI, Swift 6 language mode, SwiftPM, no third-party dependencies) that watches folders with FSEvents and uploads new files to a Paperless-ngx server through a durable SQLite queue. One executable target (`PaperlessSync`) and one test target (`PaperlessSyncTests`). License is GPL-3.0-only; new Swift files start with `// SPDX-License-Identifier: GPL-3.0-only`.
+
+## Commands
+
+```bash
+swift build --build-tests                 # CI builds with tests; zero warnings expected
+swift test --no-parallel                  # full suite; must be serial (see below)
+swift test --no-parallel --filter 'SomeTests/testName'   # single suite or test
+swiftlint lint --strict                   # any warning fails CI
+find Sources Tests -name "*.swift" -print0 | xargs -0 swift-format lint --configuration .swift-format
+./scripts/build-app.sh                    # real .app bundle in build/ (ad-hoc signed unless SIGNING_IDENTITY is set)
+swift run PaperlessSync                   # quick debug run; menu bar and notifications need the .app bundle instead
+```
+
+- Tests must run serially: suites share one Keychain item and the real `NSStatusBar` status item. CI sets `PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER=10` to loosen timing budgets on slow runners.
+- CI also runs Periphery (unused code, config in `.periphery.yml`) after `swift build --build-tests`: `periphery scan --skip-build --index-store-path .build/out --strict --no-superfluous-ignore-comments` (older toolchains use `.build/debug/index/store`).
+- `stress.yml` is manual-only and runs `NuclearStressTests|ChaosTests|LifecycleChurnStressTests`; they are part of a plain local `swift test` too, so expect it to be slow.
+- `.swiftlint.yml` thresholds sit at the current worst offender (file ≤ 600 lines, function body ≤ 60, type body ≤ 300, complexity ≤ 10, 5 parameters). They may be tightened but should not be raised, which is why large types are split into `Type+Topic.swift` extensions.
+- Releases: pushing a `v*` tag runs `release.yml`, which requires the tag to equal `CFBundleShortVersionString` in `Info.plist`. Bump `Info.plist` in the release commit (`chore: release X.Y.Z`).
+
+## Architecture
+
+All logic lives under `Sources/PaperlessSync/Utilities/`; `Views/` is SwiftUI only. The app is mostly Swift actors plus a `@MainActor` lifecycle layer, wired through `*Dependencies.swift` structs of closures so tests can inject fakes.
+
+**Pipeline:** `FileMonitor` (FSEvents, recursive, in `Monitoring/`) → event classification/filtering and `FileScanner` startup scans → rows in the SQLite queue (`QueueRepository`) → `SyncEngine` actor claims rows, uploads via `PaperlessTransport`, then settles them.
+
+- **`SyncEngine`** (`Sync/`, actor, split across many `SyncEngine+*.swift` extensions): the cycle loop, dedup by checksum, upload, error classification, parking, and deferred confirmation. It delegates pause state to `PauseManager`, delays/backoff to `CycleScheduler`, and failure lockout to `CircuitBreaker`. Because these are extensions on one actor, isolation is unchanged by the split.
+- **Delete-safety invariant:** a post-upload action (move/trash the original) must only run after the server confirms the document was stored. Uploads the server accepted but has not finished consuming sit in an `awaiting_confirmation` state and are polled by `SyncEngine+Confirmation`, outside the upload task group so slow consume tasks cost no upload slot. Rows stuck in `processing` are reclaimed by `resetExpiredLeases`, whose lease must stay longer than the confirmation timeout.
+- **Persistence** (`Persistence/`, plus `QueueRepository` and `StatsRepository`): `DatabaseManager` owns the SQLite handle on one private serial queue (schema, backup, vacuum and integrity check are `DatabaseManager+*` extensions). `CompositeSyncRepository` composes the queue and stats repositories behind `SyncRepositoryProtocol`, which is what the engine and tests see.
+- **Networking** (`Networking/`): `PaperlessClient`/`PaperlessTransport` (upload, MIME, preview, response parsing), `ConnectionSettings` (token or user/password, secondary server address, certificate pinning, Keychain-backed credentials), `InsecureHTTPPolicy` (refuses to send the token over non-local `http://` unless allowed), `NetworkMonitor`, and `PaperlessMetadataService` for tags, correspondents and document types.
+- **Lifecycle** (`Lifecycle/`): `AppController` plus its `+DatabaseRestore/+DocumentLink/+MonitorRestart/+Pause` extensions, `LifecycleCoordinator`, `PaperlessSyncRuntime`, SIGTERM handling, and `LivenessWatchdog`, which detects a sync loop that is alive but has stopped starting cycles. `AppPauseStateEvaluator` and `PauseManager` fold Low Power Mode, network loss, FSEvents failure and permission errors into pause reasons.
+- **Settings** (`Settings/`): `SyncSettings` and its rules (tag-from-folder, correspondent/document-type patterns, exclusions). `ExclusionTester` and `UploadPreview` (`UI/`) reuse the same routing logic (`Sync/SyncRouting.swift`) as real uploads so the previews match what would happen.
+- **Diagnostics**: `DiagnosticsExporter` and `DiagnosticsRedactor` (`Shared/`) must redact file names, folder names and server addresses; keep that true when adding new log fields.
+
+## Conventions specific to this repo
+
+- Swift 6 strict concurrency is an error in every configuration. Where a type is `@unchecked Sendable`, the file carries a `// SAFETY:` comment explaining what guards the state (see `DatabaseManager`); follow that pattern.
+- Docs travel with the change: update `README.md` and `docs/` in the same commit as behavior changes. CI skips the macOS jobs for docs-only diffs (`docs/`, `*.md`, `LICENSE`, dependabot config).
+- Secret scanning runs over full history (`.gitleaks.toml`), and workflow actions are pinned by SHA, so keep both when editing `.github/workflows/`.
+- Credentials belong in the Keychain only, never in preferences or the queue database.
+
+## Git remotes
+
+`origin` is GitHub (`lightningdocfd/paperless-sync`, SSH). A `gitea` remote mirrors it on the self-hosted Gitea.
