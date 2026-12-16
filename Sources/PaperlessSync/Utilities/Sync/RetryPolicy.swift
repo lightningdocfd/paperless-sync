@@ -5,6 +5,7 @@
 //
 
 import Foundation
+import Synchronization
 
 /// `maxRetries = N` allows N retries after the first attempt (N + 1 attempts; 0 means one attempt).
 /// A failure is terminal once `retries >= maxRetries`. Permanence is persisted in `queue.terminal`,
@@ -79,7 +80,9 @@ enum ServerOutage {
 
 extension SyncEngine {
     /// Probe that asks the engine's own client whether the server answers right now; any reply, even a rejection, counts as up.
-    func serverUnreachableProbe(_ cfg: UploadConfig) -> ServerOutage.UnreachableProbe {
+    func serverUnreachableProbe(
+        _ cfg: UploadConfig, watchdogTimeout: Duration = .seconds(5)
+    ) -> ServerOutage.UnreachableProbe {
         let client = self.client
         return {
             guard let base = URL(string: cfg.paperlessURL) else { return false }
@@ -87,8 +90,10 @@ extension SyncEngine {
                 try await client.verifyServerIdentity(
                     baseURL: base, credentials: cfg.credentials, extraHeaders: cfg.extraHeaders)
             }
+            let timedOut = Mutex(false)
             let watchdog = Task {
-                try await Task.sleep(for: .seconds(5))
+                try await Task.sleep(for: watchdogTimeout)
+                timedOut.withLock { $0 = true }
                 verify.cancel()
             }
             defer { watchdog.cancel() }
@@ -96,6 +101,10 @@ extension SyncEngine {
                 try await verify.value
                 return false
             } catch {
+                let ns = error as NSError
+                let wasCancelled = error is CancellationError
+                    || (ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled)
+                if wasCancelled && timedOut.withLock({ $0 }) { return true }
                 return ServerOutage.isDefiniteOutage(error) || ServerOutage.isAmbiguousOutage(error)
                     || error is CancellationError
             }

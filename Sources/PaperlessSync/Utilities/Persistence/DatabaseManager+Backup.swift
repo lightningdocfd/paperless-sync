@@ -314,13 +314,19 @@ extension DatabaseManager {
         sqlite3_finalize(integrityStmt)
 
         // Columns every schema version has (createTables indexes next_retry_at before migrations run); later ones are added by migration when the backup is opened.
-        let columns = try queueColumns(in: validationDB)
+        let columnTypes = try queueColumnTypes(in: validationDB)
+        let columns = Set(columnTypes.keys)
         let missing = ["file_path", "status", "next_retry_at", "created_at", "updated_at"].filter { !columns.contains($0) }
         guard !columns.isEmpty else {
             throw DatabaseError.restoreSourceInvalid("not a Paperless Sync database (no queue table)")
         }
         guard missing.isEmpty else {
             throw DatabaseError.restoreSourceInvalid("queue table is missing columns: \(missing.joined(separator: ", "))")
+        }
+        // Non-REAL affinity would round mtimes to text and make every unchanged file look edited.
+        if let mtimeType = columnTypes["file_mtime"], !Self.hasRealAffinity(mtimeType) {
+            throw DatabaseError.restoreSourceInvalid(
+                "backup rejected: queue.file_mtime is declared '\(mtimeType)', not REAL, so file times would lose precision")
         }
         guard try queueHasUniqueFilePath(in: validationDB) else {
             throw DatabaseError.restoreSourceInvalid("queue.file_path has no unique index, so uploads could not be de-duplicated")
@@ -359,19 +365,35 @@ extension DatabaseManager {
         return false
     }
 
-    /// Column names of the `queue` table, empty when the table does not exist.
-    private static func queueColumns(in handle: OpaquePointer?) throws -> Set<String> {
+    /// SQLite's affinity rules in order: INT, then CHAR/CLOB/TEXT, then BLOB/empty, only then REAL/FLOA/DOUB.
+    static func hasRealAffinityForTesting(_ t: String) -> Bool { hasRealAffinity(t) }
+    private static func hasRealAffinity(_ declaredType: String) -> Bool {
+        // Byte-wise, ASCII-only case folding mirrors SQLite; String search would see through combining marks.
+        let bytes = declaredType.utf8.map { (97...122).contains($0) ? $0 - 32 : $0 }
+        func contains(_ word: String) -> Bool {
+            let needle = Array(word.utf8)
+            return bytes.count >= needle.count && (0...(bytes.count - needle.count)).contains { start in
+                Array(bytes[start..<(start + needle.count)]) == needle
+            }
+        }
+        if ["INT", "CHAR", "CLOB", "TEXT", "BLOB"].contains(where: contains) { return false }
+        return ["REAL", "FLOA", "DOUB"].contains(where: contains)
+    }
+
+    /// Column names of the `queue` table mapped to their declared types, empty when the table does not exist.
+    private static func queueColumnTypes(in handle: OpaquePointer?) throws -> [String: String] {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, "PRAGMA table_info(queue);", -1, &stmt, nil) == SQLITE_OK else {
             sqlite3_finalize(stmt)
             throw DatabaseError.restoreSourceInvalid("could not inspect the queue table")
         }
         defer { sqlite3_finalize(stmt) }
-        var names = Set<String>()
+        var types: [String: String] = [:]
         while sqlite3_step(stmt) == SQLITE_ROW {
-            if let text = sqlite3_column_text(stmt, 1) { names.insert(String(cString: text)) }
+            guard let text = sqlite3_column_text(stmt, 1) else { continue }
+            types[String(cString: text)] = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
         }
-        return names
+        return types
     }
 
     func execute(sql: String, operation: String) throws {

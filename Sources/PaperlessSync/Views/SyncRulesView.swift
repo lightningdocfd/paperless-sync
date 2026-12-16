@@ -20,7 +20,8 @@ struct SyncRulesView: View {
     var settings: SyncSettings
     private let fileMonitor: FileMonitor
     @State private var newPath = ""
-    @State private var isScanning = false
+    @State private var activeScans = 0
+    private var isScanning: Bool { activeScans > 0 }
     @State private var addError: String?
     @State private var pathPendingRemoval: String?
     @State private var readability: [String: Bool] = [:]
@@ -136,11 +137,7 @@ struct SyncRulesView: View {
                     }
 
                     Button {
-                        isScanning = true
-                        Task {
-                            await fileMonitor.forceScan()
-                            await MainActor.run { isScanning = false }
-                        }
+                        runScan { await fileMonitor.forceScan() }
                     } label: {
                          if isScanning {
                              ProgressView().controlSize(.small)
@@ -153,12 +150,8 @@ struct SyncRulesView: View {
                     .accessibilityLabel("Scan watched folders now")
 
                     Button {
-                        isScanning = true
-                        Task {
-                            let threshold = Date().addingTimeInterval(-14 * 24 * 60 * 60)
-                            await fileMonitor.forceScan(threshold: threshold)
-                            await MainActor.run { isScanning = false }
-                        }
+                        let threshold = Date().addingTimeInterval(-14 * 24 * 60 * 60)
+                        runScan { await fileMonitor.forceScan(threshold: threshold) }
                     } label: {
                          if isScanning {
                              ProgressView().controlSize(.small)
@@ -208,7 +201,7 @@ struct SyncRulesView: View {
         ) { prompt in
             Button("Upload") {
                 if promptQueue.isStillWatched(watchPaths: settings.watchPaths) {
-                    Task { await fileMonitor.forceScan(threshold: nil, watchPaths: [prompt.path]) }
+                    runScan { await fileMonitor.forceScan(threshold: nil, watchPaths: [prompt.path]) }
                 }
             }
             Button("Skip", role: .cancel) {}
@@ -239,6 +232,15 @@ struct SyncRulesView: View {
     private var rescanEnabled: Bool {
         RescanControlPolicy.isEnabled(
             watchPaths: settings.watchPaths, unavailableFolders: settings.unavailableWatchPaths, isScanning: isScanning)
+    }
+
+    /// Runs a scan while counting it, so the rescan controls stay disabled until every scan has finished.
+    private func runScan(_ scan: @escaping @MainActor () async -> Void) {
+        activeScans += 1
+        Task {
+            await scan()
+            activeScans -= 1
+        }
     }
 
     /// Counts older files off-main after an explicit add and asks once whether to upload them.
