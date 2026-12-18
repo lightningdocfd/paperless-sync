@@ -365,6 +365,7 @@ extension DatabaseManager {
         return false
     }
 
+    // periphery:ignore - called only from tests, which the scan excludes
     /// SQLite's affinity rules in order: INT, then CHAR/CLOB/TEXT, then BLOB/empty, only then REAL/FLOA/DOUB.
     static func hasRealAffinityForTesting(_ t: String) -> Bool { hasRealAffinity(t) }
     private static func hasRealAffinity(_ declaredType: String) -> Bool {
