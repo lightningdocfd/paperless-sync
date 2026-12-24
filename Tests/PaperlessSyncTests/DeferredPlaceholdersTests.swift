@@ -6,7 +6,7 @@ import Synchronization
 import XCTest
 
 final class DeferredPlaceholdersTests: XCTestCase {
-    private var dir: URL!
+    fileprivate var dir: URL!
 
     override func setUpWithError() throws {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("deferred-\(UUID().uuidString)", isDirectory: true)
@@ -170,15 +170,49 @@ final class DeferredPlaceholdersTests: XCTestCase {
         XCTAssertFalse(lines.contains { $0.contains("false") }, "No removal is left to outlive a cut-off addition")
     }
 
-    func testAnUnreadableListIsRewrittenRatherThanAppendedTo() throws {
+    func testAnUnreadableListIsKeptUntilItCanBeRead() throws {
+        let url = dir.appendingPathComponent("list.json")
+        try JSONEncoder().encode(["/a/one.pdf"]).write(to: url)
+        let original = try Data(contentsOf: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: url.path)
+        let store = DeferredPlaceholders(fileURL: url)
+        store.add("/a/two.pdf")
+        XCTAssertFalse(store.save(), "Nothing is written over an unread list")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        XCTAssertTrue(store.contains("/a/one.pdf"), "The entries are read once the file allows it")
+        XCTAssertEqual(store.lateReadCount, 1, "A running scan is told entries arrived")
+        XCTAssertTrue(store.save())
+        let reloaded = DeferredPlaceholders(fileURL: url)
+        XCTAssertTrue(reloaded.contains("/a/one.pdf"))
+        XCTAssertTrue(reloaded.contains("/a/two.pdf"))
+    }
+
+    func testARemovalMadeWhileUnreadableStays() throws {
         let url = dir.appendingPathComponent("list.json")
         try JSONEncoder().encode(["/a/one.pdf"]).write(to: url)
         try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: url.path)
         let store = DeferredPlaceholders(fileURL: url)
-        store.add("/a/two.pdf")
-        XCTAssertTrue(store.save())
+        store.add("/a/one.pdf")
+        store.remove("/a/one.pdf")
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        XCTAssertTrue(DeferredPlaceholders(fileURL: url).contains("/a/two.pdf"))
+        XCTAssertFalse(store.contains("/a/one.pdf"))
+    }
+
+    func testAListInAnInaccessibleFolderIsNotTreatedAsMissing() throws {
+        let folder = dir.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("list.json")
+        try JSONEncoder().encode(["/a/one.pdf"]).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let store = DeferredPlaceholders(fileURL: url)
+        store.add("/a/two.pdf")
+        XCTAssertFalse(store.save())
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        XCTAssertTrue(store.save())
+        XCTAssertTrue(DeferredPlaceholders(fileURL: url).contains("/a/one.pdf"))
     }
 
     func testFailedSaveIsReported() {
@@ -279,5 +313,42 @@ final class DeferredPlaceholdersTests: XCTestCase {
         try Data("x".utf8).write(to: other)
         store.add(other.path)
         XCTAssertFalse(store.contains(held), "An entry whose parent is now a file cannot exist")
+    }
+}
+
+extension DeferredPlaceholdersTests {
+    func testAListThatStaysUnreadableIsSetAside() throws {
+        let url = dir.appendingPathComponent("list.json")
+        try JSONEncoder().encode(["/a/one.pdf"]).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        let patient = DeferredPlaceholders(fileURL: url)
+        for _ in 0..<5 { XCTAssertFalse(patient.save(), "Repeated saves alone never set it aside") }
+        XCTAssertEqual(try asideFiles(), 0)
+
+        let store = DeferredPlaceholders(fileURL: url, setAsideAfter: 0)
+        store.add("/a/two.pdf")
+        XCTAssertTrue(store.save())
+        XCTAssertEqual(try asideFiles(), 1)
+        XCTAssertTrue(DeferredPlaceholders(fileURL: url).contains("/a/two.pdf"))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        XCTAssertTrue(DeferredPlaceholders(fileURL: url, setAsideAfter: 0).save())
+        XCTAssertEqual(try asideFiles(), 2, "An earlier set-aside list is kept")
+    }
+
+    private func asideFiles() throws -> Int {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.contains(".unreadable-") }.count
+    }
+
+    /// The queued file of an ordinary observation must not be remembered again by a late read.
+    func testAFileQueuedWhileTheListIsUnreadableIsNotRemembered() throws {
+        let url = dir.appendingPathComponent("list.json")
+        try JSONEncoder().encode(["/a/one.pdf"]).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: url.path)
+        let store = DeferredPlaceholders(fileURL: url)
+        let gate = CloudPlaceholderGate(isDataless: { _ in false }, deferred: store)
+        gate.accountedFor("/a/one.pdf", gate.observe("/a/one.pdf"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertFalse(store.contains("/a/one.pdf"))
     }
 }

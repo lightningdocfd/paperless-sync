@@ -9,11 +9,13 @@ struct PlaceholderJournal {
         let added: Bool
     }
 
-    /// What a journal held when read; `damaged` when a line was cut off or unreadable.
+    /// What a journal held when read; `damaged` when a line was cut off, `unreadable` when the file
+    /// exists but could not be read at all.
     struct Contents {
         var paths = Set<String>()
         var lines = 0
         var damaged = false
+        var unreadable = false
     }
 
     let url: URL
@@ -21,8 +23,13 @@ struct PlaceholderJournal {
     var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
 
     func load() -> Contents {
-        // A file that exists but cannot be read is damaged: appending to it could corrupt it.
-        guard let data = try? Data(contentsOf: url) else { return Contents(damaged: exists) }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            // Only a missing file is an empty list; an inaccessible folder also hides an existing one.
+            return Contents(unreadable: (error as? CocoaError)?.code != .fileReadNoSuchFile)
+        }
         // A file holding one JSON array of paths is read too, then rewritten in journal form.
         if let paths = try? JSONDecoder().decode([String].self, from: data) {
             return Contents(paths: Set(paths), damaged: true)
@@ -45,6 +52,12 @@ struct PlaceholderJournal {
     static func coalesced(_ changes: [Change]) -> [Change] {
         Dictionary(changes.map { ($0.path, $0.added) }, uniquingKeysWith: { $1 })
             .map { Change(path: $0.key, added: $0.value) }
+    }
+
+    /// Renames a journal that stays unreadable, keeping its contents on disk beside the new one.
+    func setAside() throws {
+        let aside = url.appendingPathExtension("unreadable-\(UUID().uuidString)")
+        try FileManager.default.moveItem(at: url, to: aside)
     }
 
     func append(_ changes: [Change]) throws {

@@ -154,6 +154,7 @@ class PermissionManager {
                 if url.startAccessingSecurityScopedResource() {
                     // A moved or renamed folder resolves to a new path; key it by that path.
                     if url.path != path {
+                        WatchRootEnrollment.move(from: path, to: url.path, defaults: defaults)
                         if updates[url.path] == nil { updates[url.path] = updates[path] }
                         updates.removeValue(forKey: path)
                     }

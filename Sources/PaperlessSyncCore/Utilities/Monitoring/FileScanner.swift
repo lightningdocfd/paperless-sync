@@ -227,6 +227,7 @@ struct FileScanner: FileScannerProtocol {
             return false
         }
 
+        let lateReads = placeholders.deferred.lateReadCount
         var fileBatch: [ScannedFile] = []
         // Only a scan with a cutoff needs folder arrivals, and those are always over a watch root.
         var folders = FolderArrivals(since: threshold == nil ? .distantPast : enrolledAt(path.path))
@@ -263,7 +264,7 @@ struct FileScanner: FileScannerProtocol {
         if !fileBatch.isEmpty {
             succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce, context: context) && succeeded
         }
-        succeeded = placeholders.deferred.save() && succeeded
+        succeeded = placeholders.deferred.save() && placeholders.deferred.lateReadCount == lateReads && succeeded
         return succeeded && !Task.isCancelled
     }
 

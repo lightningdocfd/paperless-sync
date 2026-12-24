@@ -18,6 +18,13 @@ final class DeferredPlaceholders: @unchecked Sendable {
     /// Set when the journal cannot be appended to and must be written whole.
     private var needsRewrite = false
     private var journalLines = 0
+    /// Set while the journal exists but cannot be read; nothing is written over it until it has been.
+    private var unread = false
+    private var firstFailedRead: Date?
+    /// How long the journal must stay unreadable before it is set aside.
+    private let setAsideAfter: TimeInterval
+    /// How often the list became available after startup; a scan that sees this change may have missed entries.
+    private var lateReads = 0
     private var lastPrune = Date.distantPast
     private let isGone: @Sendable (String) -> Bool
     private let journal: PlaceholderJournal?
@@ -27,17 +34,47 @@ final class DeferredPlaceholders: @unchecked Sendable {
 
     /// `fileURL` nil keeps the set in memory only.
     init(
-        fileURL: URL?, pruneThreshold: Int = 10_000,
+        fileURL: URL?, pruneThreshold: Int = 10_000, setAsideAfter: TimeInterval = 3_600,
         isGone: @escaping @Sendable (String) -> Bool = DeferredPlaceholders.isConfirmedDeleted
     ) {
         self.isGone = isGone
         self.pruneThreshold = pruneThreshold
+        self.setAsideAfter = setAsideAfter
         journal = fileURL.map(PlaceholderJournal.init)
         let stored = journal?.load() ?? PlaceholderJournal.Contents()
         paths = Dictionary(uniqueKeysWithValues: stored.paths.map { ($0, 0) })
         journalLines = stored.lines
         needsRewrite = stored.damaged
+        unread = stored.unreadable
     }
+
+    /// Reads a journal that could not be read earlier, keeping what changed meanwhile; callers hold `lock`.
+    private func loadIfUnread() {
+        guard unread, let stored = journal?.load(), !stored.unreadable else { return }
+        let removed = Set(PlaceholderJournal.coalesced(unsaved).filter { !$0.added }.map(\.path))
+        for path in stored.paths where paths[path] == nil && !removed.contains(path) { paths[path] = 0 }
+        journalLines = stored.lines
+        needsRewrite = needsRewrite || stored.damaged
+        unread = false
+        lateReads += 1
+    }
+
+    /// Sets a journal that has stayed unreadable aside so syncing can go on; callers hold `lock`. The wait
+    /// is in time, not saves, because one launch can save many times within a brief failure.
+    private func giveUpIfStillUnreadable() {
+        guard unread else { return }
+        let since = firstFailedRead ?? Date()
+        firstFailedRead = since
+        Logger.error("The deferred placeholder list cannot be read", log: .fileMonitor)
+        guard Date().timeIntervalSince(since) >= setAsideAfter, (try? journal?.setAside()) != nil else { return }
+        Logger.error("Set the unreadable placeholder list aside and started a new one", log: .fileMonitor)
+        unread = false
+        needsRewrite = true
+        lateReads += 1
+    }
+
+    /// Compare before and after a scan: a change means entries arrived while it ran.
+    var lateReadCount: Int { lock.withLock { lateReads } }
 
     /// Queues a change for the next save; callers hold `lock`.
     private func note(_ path: String, added: Bool) {
@@ -75,11 +112,21 @@ final class DeferredPlaceholders: @unchecked Sendable {
         }
     }
 
+    /// While the journal is unread, records that a queued `path` must not come back when it is read.
+    func forgetUnread(_ path: String) {
+        lock.withLock { if unread && paths[path] == nil { note(path, added: false) } }
+    }
+
     /// The generation of the latest deferral of `path`, nil when it is not remembered.
-    func generation(of path: String) -> UInt64? { lock.withLock { paths[path] } }
+    func generation(of path: String) -> UInt64? {
+        lock.withLock {
+            loadIfUnread()
+            return paths[path]
+        }
+    }
 
     /// True when `path` is remembered as an undownloaded placeholder.
-    func contains(_ path: String) -> Bool { lock.withLock { paths[path] != nil } }
+    func contains(_ path: String) -> Bool { generation(of: path) != nil }
 
     /// Drops entries whose file is gone while its folder is still reachable, so deleted files cannot pile
     /// up but an unmounted volume's entries survive. Runs at most once per `minimumInterval`.
@@ -112,33 +159,43 @@ final class DeferredPlaceholders: @unchecked Sendable {
     }
 
     /// Appends the changes since the last save, or rewrites the journal when it is missing, damaged or
-    /// mostly stale. A failed write returns false and leaves the whole list pending for the next save.
+    /// mostly stale. False leaves the changes pending: the write failed or the journal is unreadable.
     @discardableResult
     func save() -> Bool {
         guard let journal else { return true }
         return saveLock.withLock {
-            let missing = !journal.exists
-            let (changes, whole): ([PlaceholderJournal.Change], [String]?) = lock.withLock {
-                guard needsRewrite || !unsaved.isEmpty else { return ([], nil) }
-                let changes = PlaceholderJournal.coalesced(unsaved)
-                unsaved = []
-                let stale = journalLines + changes.count > 2 * paths.count + 1_000
-                guard needsRewrite || missing || stale else {
-                    journalLines += changes.count
-                    return (changes, nil)
-                }
-                needsRewrite = false
-                journalLines = paths.count
-                return (changes, Array(paths.keys))
+            let readable = lock.withLock {
+                loadIfUnread()
+                giveUpIfStillUnreadable()
+                return !unread
             }
-            do {
-                if let whole { try journal.rewrite(whole) } else if !changes.isEmpty { try journal.append(changes) }
-                return true
-            } catch {
-                lock.withLock { needsRewrite = true }
-                Logger.error("Failed to save deferred placeholders: \(error.localizedDescription)", log: .fileMonitor)
-                return false
+            return readable && write(to: journal)
+        }
+    }
+
+    /// Writes what is pending; callers hold `saveLock`.
+    private func write(to journal: PlaceholderJournal) -> Bool {
+        let missing = !journal.exists
+        let (changes, whole): ([PlaceholderJournal.Change], [String]?) = lock.withLock {
+            guard needsRewrite || !unsaved.isEmpty else { return ([], nil) }
+            let changes = PlaceholderJournal.coalesced(unsaved)
+            unsaved = []
+            let stale = journalLines + changes.count > 2 * paths.count + 1_000
+            guard needsRewrite || missing || stale else {
+                journalLines += changes.count
+                return (changes, nil)
             }
+            needsRewrite = false
+            journalLines = paths.count
+            return (changes, Array(paths.keys))
+        }
+        do {
+            if let whole { try journal.rewrite(whole) } else if !changes.isEmpty { try journal.append(changes) }
+            return true
+        } catch {
+            lock.withLock { needsRewrite = true }
+            Logger.error("Failed to save deferred placeholders: \(error.localizedDescription)", log: .fileMonitor)
+            return false
         }
     }
 }

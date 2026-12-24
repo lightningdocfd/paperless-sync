@@ -66,7 +66,8 @@ final class LifecycleStressTests: XCTestCase {
         while controller.uiOrchestrator.isPaused, Date() < resumeDeadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTAssertFalse(controller.uiOrchestrator.isPaused, "two pause toggles must leave the controller resumed")
+        let reason = String(describing: controller.uiOrchestrator.pauseReason)
+        XCTAssertFalse(controller.uiOrchestrator.isPaused, "two pause toggles must leave the controller resumed: \(reason)")
         XCTAssertGreaterThanOrEqual(controller.uiOrchestrator.pendingCount, 0)
     }
 }

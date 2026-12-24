@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import SQLite3
 import XCTest
 
@@ -140,14 +141,105 @@ final class CloudPlaceholderScanTests: XCTestCase {
         XCTAssertEqual(skipped.count, 1, "The prompt still offers it")
     }
 
+    private func isolatedDefaults() throws -> (UserDefaults, String) {
+        let suite = "com.paperlesssync.macos.tests.enrollment-\(UUID().uuidString)"
+        return (try XCTUnwrap(UserDefaults(suiteName: suite)), suite)
+    }
+
     func testEnrollmentIsRecordedOnceAndForgotten() async throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
         let root = tempDir.appendingPathComponent("enrolled").path
-        let first = WatchRootEnrollment.date(for: root)
+        WatchRootEnrollment.enroll(root, defaults: defaults)
+        let first = WatchRootEnrollment.date(for: root, defaults: defaults)
         try await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(WatchRootEnrollment.date(for: root), first)
-        WatchRootEnrollment.forget(root)
-        XCTAssertGreaterThan(WatchRootEnrollment.date(for: root), first)
-        WatchRootEnrollment.forget(root)
+        WatchRootEnrollment.enroll(root, defaults: defaults)
+        XCTAssertEqual(WatchRootEnrollment.date(for: root, defaults: defaults), first)
+        WatchRootEnrollment.forget(root, defaults: defaults)
+        XCTAssertGreaterThan(WatchRootEnrollment.date(for: root, defaults: defaults), first)
+    }
+
+    /// A folder watched before enrollment existed counts arrivals since the last run.
+    func testAnExistingWatchFolderTakesTheLastRunTime() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let lastRun = Date(timeIntervalSinceNow: -86_400)
+        defaults.set(lastRun, forKey: SyncSettings.Keys.lastRunTime)
+        let root = tempDir.appendingPathComponent("old-root").path
+        XCTAssertEqual(WatchRootEnrollment.date(for: root, defaults: defaults), lastRun)
+    }
+
+    func testARenamedWatchFolderKeepsItsEnrollment() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let old = tempDir.appendingPathComponent("before", isDirectory: true)
+        let new = tempDir.appendingPathComponent("after", isDirectory: true)
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        WatchRootEnrollment.enroll(old.path, defaults: defaults)
+        let enrolled = WatchRootEnrollment.date(for: old.path, defaults: defaults)
+        try FileManager.default.moveItem(at: old, to: new)
+
+        WatchRootEnrollment.move(from: old.path, to: new.path, defaults: defaults)
+
+        XCTAssertEqual(WatchRootEnrollment.date(for: new.path, defaults: defaults), enrolled)
+    }
+
+    @MainActor
+    func testAddingAndRemovingAWatchFolderEnrollsAndForgetsIt() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = tempDir.appendingPathComponent("added", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let settings = SyncSettings(permissionManager: PermissionManager(defaults: defaults, bookmarksKey: "bm"))
+        let before = Date()
+        XCTAssertTrue(settings.addWatchPath(folder))
+        let key = "watchRootEnrolledAt." + Self.realPath(folder.path)
+        let recorded = try XCTUnwrap(SettingsStore.defaults.object(forKey: key) as? Date)
+        XCTAssertGreaterThanOrEqual(recorded, before)
+        settings.removeWatchPath(folder.path)
+        XCTAssertNil(SettingsStore.defaults.object(forKey: key))
+    }
+
+    @MainActor
+    func testRestoringARenamedWatchFolderMovesItsEnrollment() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let old = tempDir.appendingPathComponent("was", isDirectory: true)
+        let new = tempDir.appendingPathComponent("now", isDirectory: true)
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        let manager = PermissionManager(defaults: defaults, bookmarksKey: "bm")
+        XCTAssertTrue(manager.saveBookmark(for: old))
+        WatchRootEnrollment.enroll(old.path, defaults: defaults)
+        let enrolled = WatchRootEnrollment.date(for: old.path, defaults: defaults)
+        try FileManager.default.moveItem(at: old, to: new)
+
+        manager.restoreBookmarks()
+
+        XCTAssertEqual(defaults.object(forKey: "watchRootEnrolledAt." + Self.realPath(new.path)) as? Date, enrolled)
+    }
+
+    /// Entries read partway through a scan may apply to files it already passed.
+    func testAScanDuringWhichTheListBecomesReadableIsIncomplete() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("m".utf8).write(to: root.appendingPathComponent("plain.pdf"))
+        let list = tempDir.appendingPathComponent("list.json")
+        try JSONEncoder().encode(["/a/one.pdf"]).write(to: list)
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: list.path)
+        let gate = CloudPlaceholderGate(
+            isDataless: { _ in
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: list.path)
+                return false
+            },
+            deferred: DeferredPlaceholders(fileURL: list)
+        )
+
+        let complete = await FileScanner(placeholders: gate).scanDirectoryReportingSuccess(
+            path: root, exclusions: .none, initialStatus: .pending, threshold: nil,
+            repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
+        )
+
+        XCTAssertFalse(complete)
     }
 
     func testOrdinaryFileStillRespectsTheDateCutoff() async throws {

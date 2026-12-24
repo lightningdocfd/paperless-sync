@@ -30,7 +30,11 @@ extension SyncSettings {
     }
 
     func addWatchPath(_ url: URL) -> Bool {
-        return permissionManager.saveBookmark(for: url)
+        // Enrolled before the bookmark is saved, so the scan it triggers already sees the date.
+        WatchRootEnrollment.enroll(url.path)
+        let saved = permissionManager.saveBookmark(for: url)
+        if !saved && !watchPaths.contains(url.path) { WatchRootEnrollment.forget(url.path) }
+        return saved
     }
 
     func removeWatchPath(_ path: String) {
