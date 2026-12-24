@@ -168,7 +168,7 @@ final class QueueRepository: @unchecked Sendable {
             let count = try countInternal(db: db, status: nil)
             if count >= Self.maxQueueSize, try !pathExists(db: db, path: path) {
                 noteCapacityRefusal(count: 1)
-                return false
+                throw DatabaseError.queueFull(refused: 1, refusedPaths: [path])
             }
             if count < Self.maxQueueSize { notifications.capacity.noteRoom() }
 

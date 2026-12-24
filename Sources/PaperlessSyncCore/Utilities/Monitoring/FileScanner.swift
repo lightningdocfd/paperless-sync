@@ -104,17 +104,19 @@ struct FileScanner: FileScannerProtocol {
         }
         guard !context.exclusions.shouldExclude(path: pathStr) else { return nil }
         guard FileManager.default.isReadableFile(atPath: pathStr) else { return nil }
+        // Finder/`mv` preserve mtime, so a file dropped into the watch folder while the app was
+        // closed can carry a modification date that predates the last run. Use whichever date is
+        // most recent among the three the filesystem exposes, so the drop itself is never missed.
+        let candidateDates = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate].compactMap { $0 }
+        // The cutoff applies first, so a placeholder the user chose to skip is never remembered.
+        let isDeferred = placeholders.deferred.contains(pathStr)
+        guard Self.passesCutoff(candidateDates.max() ?? .distantPast, isDeferred, context.threshold) else { return nil }
         // Hashing or uploading a placeholder would download it; a later scan or event picks it up once it is local.
         let observation = placeholders.observe(pathStr)
         guard observation.state != .placeholder else {
             Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(pathStr))", log: .fileMonitor)
             return nil
         }
-        // Finder/`mv` preserve mtime, so a file dropped into the watch folder while the app was
-        // closed can carry a modification date that predates the last run. Use whichever date is
-        // most recent among the three the filesystem exposes, so the drop itself is never missed.
-        let candidateDates = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate].compactMap { $0 }
-        guard Self.passesCutoff(candidateDates.max() ?? .distantPast, observation.state, context.threshold) else { return nil }
         if observation.state == .formerPlaceholder { context.deferrals.seen.withLock { $0[pathStr] = observation } }
 
         // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a terminal
@@ -146,10 +148,10 @@ struct FileScanner: FileScannerProtocol {
         )
     }
 
-    /// A file newer than the cutoff passes, and so does a downloaded placeholder, which keeps its old dates.
-    private static func passesCutoff(_ referenceDate: Date, _ state: CloudPlaceholderGate.State, _ threshold: Date?) -> Bool {
+    /// A file newer than the cutoff passes, and so does a deferred placeholder, which keeps its old dates.
+    private static func passesCutoff(_ referenceDate: Date, _ isDeferred: Bool, _ threshold: Date?) -> Bool {
         guard let threshold else { return true }
-        return state == .formerPlaceholder || referenceDate >= threshold
+        return isDeferred || referenceDate >= threshold
     }
 
     /// True when `pathStr` already matches the last-known-`done` identity in `context.doneLookup`
@@ -249,9 +251,7 @@ struct FileScanner: FileScannerProtocol {
         if !fileBatch.isEmpty {
             succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce, context: context) && succeeded
         }
-        let saved = placeholders.deferred.save()
-        let overflowed = placeholders.deferred.takeOverflow()
-        succeeded = saved && !overflowed && succeeded
+        succeeded = placeholders.deferred.save() && succeeded
         return succeeded && !Task.isCancelled
     }
 

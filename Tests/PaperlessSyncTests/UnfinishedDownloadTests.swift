@@ -35,6 +35,19 @@ struct UnfinishedDownloadTests {
         #expect(evaluator(root).shouldExclude(path: inner.path))
     }
 
+    @Test func watchRootAtOrInsideADownloadBundleIsSkipped() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundle = root.appendingPathComponent("a.pdf.download", isDirectory: true)
+        let nested = bundle.appendingPathComponent("parts", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        for folder in [bundle, nested] {
+            let inner = folder.appendingPathComponent("a.pdf")
+            try Data("x".utf8).write(to: inner)
+            #expect(evaluator(folder).shouldExclude(path: inner.path))
+        }
+    }
+
     @Test func ordinaryFolderWithABrowserSuffixStillScans() throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -38,7 +38,7 @@ struct QueueCapacityVisibilityTests {
     @Test func singleFileRefusalIsRecorded() throws {
         let (manager, repo) = try fullRepo()
         defer { manager.close() }
-        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+        #expect(throws: DatabaseError.self) { try repo.addFile("/new/one.pdf", fileSize: 1) }
         #expect(repo.notifications.capacity.isFull)
         #expect(repo.notifications.capacity.everRefused)
     }
@@ -46,7 +46,7 @@ struct QueueCapacityVisibilityTests {
     @Test func roomClearsTheLiveFlagButNotTheSessionRecord() throws {
         let (manager, repo) = try fullRepo()
         defer { manager.close() }
-        _ = try repo.addFile("/new/one.pdf", fileSize: 1)
+        #expect(throws: DatabaseError.self) { try repo.addFile("/new/one.pdf", fileSize: 1) }
         try manager.sync { db in #expect(sqlite3_exec(db, "DELETE FROM queue WHERE file_path = '/full/1';", nil, nil, nil) == SQLITE_OK) }
         #expect(try repo.addFile("/new/two.pdf", fileSize: 1))
         #expect(!repo.notifications.capacity.isFull)
@@ -103,7 +103,7 @@ struct QueueFullTransitionTests {
         defer { manager.close() }
         let rescans = Counter()
         repo.notifications.capacity.onRoomFreed = { rescans.bump() }
-        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+        #expect(throws: DatabaseError.self) { try repo.addFile("/new/one.pdf", fileSize: 1) }
         #expect(repo.notifications.capacity.isFull)
 
         try repo.deleteUploads(status: .failed)
@@ -117,7 +117,7 @@ struct QueueFullTransitionTests {
         defer { manager.close() }
         let rescans = Counter()
         repo.notifications.capacity.onRoomFreed = { rescans.bump() }
-        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+        #expect(throws: DatabaseError.self) { try repo.addFile("/new/one.pdf", fileSize: 1) }
 
         try repo.deleteUploads(status: .skipped)
 
@@ -130,7 +130,7 @@ struct QueueFullTransitionTests {
         defer { manager.close() }
         let rescans = Counter()
         repo.notifications.capacity.onRoomFreed = { rescans.bump() }
-        #expect(try repo.addFile("/new/one.pdf", fileSize: 1) == false)
+        #expect(throws: DatabaseError.self) { try repo.addFile("/new/one.pdf", fileSize: 1) }
 
         try repo.pruneHistory(limit: 10)
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 @testable import PaperlessSyncCore
+import SQLite3
 import Synchronization
 import XCTest
 
@@ -50,6 +51,38 @@ final class CloudPlaceholderIntakeTests: XCTestCase {
         let queued = try await eventually { mockRepo.addFileCalls.contains { $0.path == fileURL.path } }
         XCTAssertTrue(queued, "Queued once it is downloaded")
         XCTAssertEqual(mockRepo.addFileCalls.filter { $0.path == fileURL.path }.count, 1)
+    }
+
+    /// A full queue refuses the downloaded file, so it must stay deferred for a later scan.
+    func testDeferralSurvivesAFullQueue() async throws {
+        let database = DatabaseManager(path: ":memory:")
+        try database.open()
+        defer { database.close() }
+        let rows = QueueRepository.maxQueueSize
+        try database.sync { db in
+            let sql = """
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(rows))
+            INSERT INTO queue (file_path, status, created_at, updated_at, file_size, file_mtime)
+            SELECT '/full/' || i, 'done', 1, 1, 10, 1 FROM n;
+            """
+            XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        }
+        let repo = CompositeSyncRepository(dbManager: database)
+        let fileURL = tempDir.appendingPathComponent("downloaded.pdf")
+        try Data("content".utf8).write(to: fileURL)
+        let store = DeferredPlaceholders(fileURL: nil)
+        store.add(fileURL.path)
+        let intake = FileEventIntake(
+            syncRepo: repo, settleDelay: .milliseconds(20), confirmDelay: .milliseconds(20),
+            unstableRetryDelay: .milliseconds(50), minimumQuietPeriod: 0,
+            placeholders: CloudPlaceholderGate(isDataless: { _ in false }, deferred: store)
+        )
+
+        intake.submit(path: fileURL.path, exclusions: .none)
+        let handled = try await eventually { !intake.hasUncommittedEvents }
+        XCTAssertTrue(handled)
+        XCTAssertTrue(repo.notifications.capacity.isFull, "The queue refused the file")
+        XCTAssertTrue(store.contains(fileURL.path))
     }
 
     /// A placeholder event stays unresolved until its deferral is on disk, then resolves on a later retry.

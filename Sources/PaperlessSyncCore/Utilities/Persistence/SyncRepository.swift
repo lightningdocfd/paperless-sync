@@ -241,6 +241,7 @@ protocol SyncRepositoryProtocol: Sendable {
     /// `skippedReason` is only persisted when `initialStatus == .skipped` (e.g. "Empty file" for a
     /// zero-byte file); it is ignored otherwise. `nil` leaves any existing `skipped_reason` alone
     /// on an unchanged row and clears it on a changed one, matching `addFilesWithStatus`.
+    /// False means the row was already current; a full queue refusing a new path throws `queueFull`.
     func addFile(_ path: String, fileSize: Int64, initialStatus: QueueStatus, skippedReason: String?) throws -> Bool
     func claimNextPendingBatch(debounce: Double, maxRetries: Int, limit: Int) throws -> [QueueItem]
     func setStatus(id: Int64, status: QueueStatus, error: String?, nextRetry: Double?, incrementRetry: Bool) throws

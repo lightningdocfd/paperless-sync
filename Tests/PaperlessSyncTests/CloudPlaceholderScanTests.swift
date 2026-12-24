@@ -60,13 +60,27 @@ final class CloudPlaceholderScanTests: XCTestCase {
         let cutoff = Date(timeIntervalSinceNow: 3600)
 
         let first = CloudPlaceholderGate(isDataless: { _ in true }, deferred: DeferredPlaceholders(fileURL: stateFile))
-        await scan(root, gate: first, threshold: cutoff)
+        await scan(root, gate: first, threshold: Date(timeIntervalSinceNow: -3600))
         XCTAssertFalse(try isQueued("later.pdf"))
         XCTAssertGreaterThan(try Data(contentsOf: stateFile).count, 2, "The deferral must be saved for the next launch")
 
         let second = CloudPlaceholderGate(isDataless: { _ in false }, deferred: DeferredPlaceholders(fileURL: stateFile))
         await scan(root, gate: second, threshold: cutoff)
         XCTAssertTrue(try isQueued("later.pdf"), "A former placeholder must bypass the date cutoff")
+    }
+
+    /// A placeholder older than the cutoff is one the user skipped, so downloading it must not queue it.
+    func testSkippedOldPlaceholderIsNeitherRememberedNorQueued() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("f".utf8).write(to: root.appendingPathComponent("old.pdf"))
+        let store = DeferredPlaceholders(fileURL: nil)
+        let cutoff = Date(timeIntervalSinceNow: 3600)
+
+        await scan(root, gate: CloudPlaceholderGate(isDataless: { _ in true }, deferred: store), threshold: cutoff)
+        XCTAssertFalse(store.contains(Self.realPath(root.appendingPathComponent("old.pdf").path)))
+        await scan(root, gate: CloudPlaceholderGate(isDataless: { _ in false }, deferred: store), threshold: cutoff)
+        XCTAssertFalse(try isQueued("old.pdf"))
     }
 
     func testOrdinaryFileStillRespectsTheDateCutoff() async throws {
@@ -143,19 +157,6 @@ final class CloudPlaceholderScanTests: XCTestCase {
         let queued = try syncRepo.getHistory(limit: 10).map(\.filePath).filter { $0.contains("/watch/") }
         XCTAssertEqual(queued.count, 1)
         XCTAssertFalse(stillHeld.contains(queued[0]), "The accepted file's deferral is cleared")
-    }
-
-    func testOverflowingTheDeferredListMakesTheScanIncomplete() async throws {
-        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Data("1".utf8).write(to: root.appendingPathComponent("one.pdf"))
-        try Data("2".utf8).write(to: root.appendingPathComponent("two.pdf"))
-        let gate = CloudPlaceholderGate(isDataless: { _ in true }, deferred: DeferredPlaceholders(fileURL: nil, capacity: 1))
-        let complete = await FileScanner(placeholders: gate).scanDirectoryReportingSuccess(
-            path: root, exclusions: .none, initialStatus: .pending, threshold: nil,
-            repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
-        )
-        XCTAssertFalse(complete, "An untracked placeholder means the cutoff must not advance")
     }
 
     func testFailedDeferralSaveMakesTheScanIncomplete() async throws {

@@ -330,6 +330,9 @@ actor FileEventIntake {
             )
             placeholders.accountedFor(event.path, observation)
             markResolved(event.path)
+        } catch DatabaseError.queueFull {
+            // The file stays deferred for the rescan that follows once the queue has room.
+            markResolved(event.path)
         } catch {
             Logger.error("Failed to track file after event: \(error.localizedDescription)", log: .fileMonitor)
         }
@@ -353,21 +356,6 @@ actor FileEventIntake {
         for event in batch {
             guard let exclusions = replay.removeValue(forKey: event.path) else { continue }
             enqueue(path: event.path, exclusions: exclusions)
-        }
-    }
-
-    /// True when either the size or the mtime differ between two samples of the same file. A
-    /// sample where only one side could read an mtime is treated as changed — this is the confirm
-    /// window, so a `stat` that suddenly stops returning an mtime is itself a sign of an in-flight
-    /// write, not something to wave through.
-    private static func identityChanged(
-        _ a: (size: Int64, mtime: TimeInterval?), _ b: (size: Int64, mtime: TimeInterval?)
-    ) -> Bool {
-        if a.size != b.size { return true }
-        switch (a.mtime, b.mtime) {
-        case (nil, nil): return false
-        case let (lhs?, rhs?): return lhs != rhs
-        default: return true
         }
     }
 
@@ -424,5 +412,22 @@ actor FileEventIntake {
         let size = attributes[.size] as? Int64 ?? 0
         let mtime = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970
         return (size, mtime)
+    }
+}
+
+extension FileEventIntake {
+    /// True when either the size or the mtime differ between two samples of the same file. A
+    /// sample where only one side could read an mtime is treated as changed — this is the confirm
+    /// window, so a `stat` that suddenly stops returning an mtime is itself a sign of an in-flight
+    /// write, not something to wave through.
+    fileprivate static func identityChanged(
+        _ a: (size: Int64, mtime: TimeInterval?), _ b: (size: Int64, mtime: TimeInterval?)
+    ) -> Bool {
+        if a.size != b.size { return true }
+        switch (a.mtime, b.mtime) {
+        case (nil, nil): return false
+        case let (lhs?, rhs?): return lhs != rhs
+        default: return true
+        }
     }
 }

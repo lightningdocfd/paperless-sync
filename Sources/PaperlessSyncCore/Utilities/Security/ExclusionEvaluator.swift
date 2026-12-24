@@ -126,7 +126,8 @@ struct ExclusionEvaluator: Sendable {
         guard let filename = components.last else { return nil }
 
         if Self.isSystemJunk(filename) || Self.isUnfinishedDownload(lowerName: filename, path: path)
-            || components.dropLast().contains(where: { $0.hasSuffix(".download") }) { return .systemJunk }
+            // The full path is checked, so a watch root at or inside a download bundle is covered too.
+            || lower.split(separator: "/").dropLast().contains(where: { $0.hasSuffix(".download") }) { return .systemJunk }
 
         for component in components.dropLast() {
             if let reason = folderNames[component] { return reason }

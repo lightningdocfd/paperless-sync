@@ -2,6 +2,7 @@
 import CoreServices
 import Foundation
 @testable import PaperlessSyncCore
+import Synchronization
 import XCTest
 
 final class DeferredPlaceholdersTests: XCTestCase {
@@ -40,35 +41,35 @@ final class DeferredPlaceholdersTests: XCTestCase {
         XCTAssertTrue(DeferredPlaceholders(fileURL: url).contains("/a/one.pdf"), "A failed save must stay pending")
     }
 
-    func testFullSetReclaimsRoomFromDeletedFiles() throws {
-        let store = DeferredPlaceholders(fileURL: nil, capacity: 2)
+    func testCrowdedSetDropsTheEntriesOfDeletedFiles() throws {
+        let store = DeferredPlaceholders(fileURL: nil, pruneThreshold: 2)
         let kept = dir.appendingPathComponent("kept.pdf")
         try Data("x".utf8).write(to: kept)
+        let gone = dir.appendingPathComponent("gone.pdf")
         store.add(kept.path)
-        store.add(dir.appendingPathComponent("gone.pdf").path)
-        let fresh = dir.appendingPathComponent("fresh.pdf")
-        store.add(fresh.path)
-        XCTAssertTrue(store.contains(fresh.path), "A deleted file's entry must not block a new one")
+        store.add(gone.path)
+        store.add(dir.appendingPathComponent("fresh.pdf").path)
+        XCTAssertFalse(store.contains(gone.path), "A deleted file's entry is cleaned out")
         XCTAssertTrue(store.contains(kept.path))
     }
 
-    func testFullSetOfLiveFilesRefusesNewEntries() throws {
-        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
-        let one = dir.appendingPathComponent("one.pdf")
-        try Data("x".utf8).write(to: one)
-        store.add(one.path)
-        store.add(dir.appendingPathComponent("two.pdf").path)
-        XCTAssertTrue(store.contains(one.path))
-        XCTAssertFalse(store.contains(dir.appendingPathComponent("two.pdf").path))
+    /// The threshold only triggers cleanup; a placeholder is never turned away.
+    func testNoPlaceholderIsRefusedPastTheThreshold() throws {
+        let store = DeferredPlaceholders(fileURL: nil, pruneThreshold: 1)
+        let files = ["one.pdf", "two.pdf", "three.pdf"].map { dir.appendingPathComponent($0) }
+        for file in files {
+            try Data("x".utf8).write(to: file)
+            store.add(file.path)
+        }
+        XCTAssertTrue(files.allSatisfy { store.contains($0.path) })
     }
 
     func testEntriesUnderADeletedFolderArePruned() throws {
-        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
-        store.add(dir.appendingPathComponent("removed-folder/old.pdf").path)
-        let live = dir.appendingPathComponent("live.pdf")
-        try Data("x".utf8).write(to: live)
-        store.add(live.path)
-        XCTAssertTrue(store.contains(live.path), "A deleted folder's entries must not fill the set")
+        let store = DeferredPlaceholders(fileURL: nil, pruneThreshold: 1)
+        let old = dir.appendingPathComponent("removed-folder/old.pdf").path
+        store.add(old)
+        store.add(dir.appendingPathComponent("live.pdf").path)
+        XCTAssertFalse(store.contains(old))
     }
 
     func testFailedSaveIsReported() {
@@ -78,7 +79,7 @@ final class DeferredPlaceholdersTests: XCTestCase {
     }
 
     func testUnmountedVolumeEntriesSurvivePruning() throws {
-        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
+        let store = DeferredPlaceholders(fileURL: nil, pruneThreshold: 1)
         let offline = "/Volumes/NoSuchDisk-\(UUID().uuidString)/scan.pdf"
         store.add(offline)
         let live = dir.appendingPathComponent("live.pdf")
@@ -130,12 +131,24 @@ final class DeferredPlaceholdersTests: XCTestCase {
         XCTAssertTrue(store.contains("/a/one.pdf"), "The deferral added mid-check is newer than the observation")
     }
 
+    func testPruningKeepsAPathDeferredAgainDuringTheCheck() {
+        let box = Mutex<DeferredPlaceholders?>(nil)
+        let store = DeferredPlaceholders(fileURL: nil, pruneThreshold: 1, isGone: { path in
+            box.withLock { $0 }?.add(path)
+            return true
+        })
+        store.add("/a/one.pdf")
+        box.withLock { $0 = store }
+        store.add("/a/two.pdf")
+        XCTAssertTrue(store.contains("/a/one.pdf"), "The newer deferral survives the prune")
+    }
+
     func testEntriesInAnUnreadableFolderSurvivePruning() throws {
         let folder = dir.appendingPathComponent("locked", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let inside = folder.appendingPathComponent("held.pdf")
         try Data("x".utf8).write(to: inside)
-        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
+        let store = DeferredPlaceholders(fileURL: nil, pruneThreshold: 1)
         store.add(inside.path)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
@@ -148,13 +161,14 @@ final class DeferredPlaceholdersTests: XCTestCase {
     func testEntriesUnderAParentThatBecameAFileArePruned() throws {
         let parent = dir.appendingPathComponent("was-a-folder")
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
-        store.add(parent.appendingPathComponent("held.pdf").path)
+        let store = DeferredPlaceholders(fileURL: nil, pruneThreshold: 1)
+        let held = parent.appendingPathComponent("held.pdf").path
+        store.add(held)
         try FileManager.default.removeItem(at: parent)
         try Data("x".utf8).write(to: parent)
         let other = dir.appendingPathComponent("other.pdf")
         try Data("x".utf8).write(to: other)
         store.add(other.path)
-        XCTAssertTrue(store.contains(other.path), "An entry whose parent is now a file cannot exist and must free its slot")
+        XCTAssertFalse(store.contains(held), "An entry whose parent is now a file cannot exist")
     }
 }

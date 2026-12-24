@@ -69,7 +69,7 @@ final class DatabaseRestoreAndIndexRepairTests: XCTestCase {
             XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
         }
 
-        XCTAssertFalse(try repo.addFile("/new/path.pdf", fileSize: 1))
+        XCTAssertThrowsError(try repo.addFile("/new/path.pdf", fileSize: 1))
         XCTAssertThrowsError(
             try repo.addFilesWithStatus([ScannedFile(path: "/new/other.pdf", size: 1, status: .pending, hash: nil)])
         ) { error in

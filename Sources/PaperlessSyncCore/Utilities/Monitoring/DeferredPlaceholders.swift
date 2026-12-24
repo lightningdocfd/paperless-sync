@@ -15,16 +15,20 @@ final class DeferredPlaceholders: @unchecked Sendable {
     private var nextGeneration: UInt64 = 1
     private var dirty = false
     private var lastPrune = Date.distantPast
-    private var overflowed = false
+    private let isGone: @Sendable (String) -> Bool
     private let fileURL: URL?
 
-    /// Bounds the remembered set; entries for deleted files are dropped when it fills.
-    private let capacity: Int
+    /// Above this many entries, adding one first drops the entries of deleted files. No placeholder is refused.
+    private let pruneThreshold: Int
 
     /// `fileURL` nil keeps the set in memory only.
-    init(fileURL: URL?, capacity: Int = 10_000) {
+    init(
+        fileURL: URL?, pruneThreshold: Int = 10_000,
+        isGone: @escaping @Sendable (String) -> Bool = DeferredPlaceholders.isConfirmedDeleted
+    ) {
+        self.isGone = isGone
         self.fileURL = fileURL
-        self.capacity = capacity
+        self.pruneThreshold = pruneThreshold
         if let fileURL, let data = try? Data(contentsOf: fileURL),
            let stored = try? JSONDecoder().decode([String].self, from: data) {
             paths = Dictionary(uniqueKeysWithValues: Set(stored).map { ($0, 0) })
@@ -43,22 +47,14 @@ final class DeferredPlaceholders: @unchecked Sendable {
 
     /// Remembers `path` as a placeholder, starting a new generation even if it is already remembered.
     func add(_ path: String) {
-        let full = lock.withLock { paths.count >= capacity && paths[path] == nil }
-        if full { pruneMissing(minimumInterval: 60) }
+        let crowded = lock.withLock { paths.count >= pruneThreshold && paths[path] == nil }
+        if crowded { pruneMissing(minimumInterval: 60) }
         lock.withLock {
-            guard paths[path] != nil || paths.count < capacity else {
-                overflowed = true
-                Logger.warning("Deferred placeholder list is full; a new placeholder may be missed", log: .fileMonitor)
-                return
-            }
             if paths[path] == nil { dirty = true }
             paths[path] = nextGeneration
             nextGeneration += 1
         }
     }
-
-    /// True once if a placeholder was refused because the list was full; reading it clears it.
-    func takeOverflow() -> Bool { lock.withLock { defer { overflowed = false }; return overflowed } }
 
     /// Forgets `path`, or only its deferral of `generation` when one is given; true when it was removed.
     @discardableResult
@@ -77,31 +73,33 @@ final class DeferredPlaceholders: @unchecked Sendable {
     /// True when `path` is remembered as an undownloaded placeholder.
     func contains(_ path: String) -> Bool { lock.withLock { paths[path] != nil } }
 
-    /// Drops entries whose file is gone while its folder is still reachable, so deleted files cannot fill
-    /// the set but an unmounted volume's entries survive. Runs at most once per `minimumInterval`.
+    /// Drops entries whose file is gone while its folder is still reachable, so deleted files cannot pile
+    /// up but an unmounted volume's entries survive. Runs at most once per `minimumInterval`.
     private func pruneMissing(minimumInterval: TimeInterval) {
-        let snapshot: Set<String>? = lock.withLock {
+        let snapshot: [String: UInt64]? = lock.withLock {
             guard Date().timeIntervalSince(lastPrune) >= minimumInterval else { return nil }
             lastPrune = Date()
-            return Set(paths.keys)
+            return paths
         }
         guard let snapshot else { return }
-        let fileManager = FileManager.default
-        let missing = snapshot.filter { Self.isGone($0, fileManager) }
+        let missing = snapshot.filter { isGone($0.key) }
         guard !missing.isEmpty else { return }
         lock.withLock {
-            for path in missing { paths[path] = nil }
-            dirty = true
+            // A path deferred again since the snapshot has a newer generation and stays.
+            for (path, generation) in missing where paths[path] == generation {
+                paths[path] = nil
+                dirty = true
+            }
         }
     }
 
     /// True when `path` is confirmed deleted; a path on a `/Volumes` disk that is not mounted, or one that
     /// cannot be examined (permissions, I/O), is unreachable, not gone.
-    private static func isGone(_ path: String, _ fileManager: FileManager) -> Bool {
+    static let isConfirmedDeleted: @Sendable (String) -> Bool = { path in
         var info = stat()
         guard lstat(path, &info) != 0, errno == ENOENT || errno == ENOTDIR else { return false }
         let parts = path.split(separator: "/", omittingEmptySubsequences: true)
-        if parts.count >= 2, parts[0] == "Volumes" { return fileManager.fileExists(atPath: "/Volumes/" + parts[1]) }
+        if parts.count >= 2, parts[0] == "Volumes" { return FileManager.default.fileExists(atPath: "/Volumes/" + parts[1]) }
         return true
     }
 
