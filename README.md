@@ -156,4 +156,4 @@ one.
 Paperless Sync is licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`); see [LICENSE](LICENSE). Copyright (C) Paperless Sync contributors.
 
-The app icon (`Sources/PaperlessSync/icon.png`) is AI-generated artwork.
+The app icon (`Sources/PaperlessSync/Resources/icon.png`) is AI-generated artwork.

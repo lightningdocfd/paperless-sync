@@ -1,6 +1,6 @@
 # Proposed structural improvements
 
-Date: 2026-12-23. Commit examined: `a3c2648`. Status: items 1–8 in the priorities table were implemented afterwards (item 9's untracked Gemini image was left for the owner to decide) (swift-format removed under option A, routing comparison cut to 100 × 100, `.dSYM` zip added to releases); the text below is the original proposal.
+Date: 2026-12-23. Commit examined: `a3c2648`. Status: items 1–8 in the priorities table were implemented afterwards (item 9's untracked Gemini image was left for the owner to decide) (swift-format removed under option A, routing comparison cut to 100 × 100, `.dSYM` zip added to releases); the loose-file and icon moves in section 4 were also done; the text below is the original proposal.
 
 The repository contains no Rust. "Build hygiene" is read as the SwiftPM build, CI and lint tooling.
 

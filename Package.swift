@@ -15,7 +15,7 @@ let package = Package(
             name: "PaperlessSync",
             dependencies: [],
             path: "Sources/PaperlessSync",
-            exclude: ["icon.png", "AppIcon.icns"],
+            exclude: ["Resources"],
             swiftSettings: [
                 // Swift 6 language mode: data-race safety is enforced as errors in
                 // every configuration.
