@@ -187,9 +187,17 @@ extension PaperlessTransport {
 
         let readHandle = try FileHandle(forReadingFrom: fileURL)
         defer { try? readHandle.close() }
-        let chunkSize = 262_144  // 256 KB
-        while let chunk = try readHandle.read(upToCount: chunkSize), !chunk.isEmpty {
-            try writeData(chunk)
+        // 256 KB chunks, each inside its own autorelease pool so the copy does not grow with file size.
+        let chunkSize = 262_144
+        var reachedEnd = false
+        while !reachedEnd {
+            try autoreleasepool {
+                guard let chunk = try readHandle.read(upToCount: chunkSize), !chunk.isEmpty else {
+                    reachedEnd = true
+                    return
+                }
+                try writeData(chunk)
+            }
         }
 
         try writeString("\r\n")
