@@ -36,12 +36,18 @@ struct CloudPlaceholderGate: Sendable {
         self.deferred = deferred
     }
 
-    /// Records a placeholder as deferred, and forgets a deferred path once it is local.
+    /// Records a placeholder as deferred. A path that was deferred reports `formerPlaceholder` until
+    /// `accountedFor` is called, so the deferral outlives a failed queue write.
     func state(of path: String) -> State {
         if isDataless(path) {
             deferred.add(path)
             return .placeholder
         }
-        return deferred.remove(path) ? .formerPlaceholder : .local
+        return deferred.contains(path) ? .formerPlaceholder : .local
+    }
+
+    /// Forgets the deferral once the queue has accepted the file.
+    func accountedFor(_ path: String) {
+        deferred.remove(path)
     }
 }

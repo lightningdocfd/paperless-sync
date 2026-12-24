@@ -79,6 +79,63 @@ final class CloudPlaceholderScanTests: XCTestCase {
         XCTAssertFalse(try isQueued("plain.pdf"), "The cutoff still applies to ordinary files")
     }
 
+    func testDeferralIsForgottenOnlyAfterTheQueueAcceptsTheFile() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("held.pdf")
+        try Data("e".utf8).write(to: file)
+        let store = DeferredPlaceholders(fileURL: nil)
+        // The scanner records the deferral itself, in its own path spelling.
+        await scan(root, gate: CloudPlaceholderGate(isDataless: { _ in true }, deferred: store))
+        let held = Self.realPath(file.path)
+        XCTAssertTrue(store.contains(held), "The scan must remember the placeholder")
+        let local = CloudPlaceholderGate(isDataless: { _ in false }, deferred: store)
+
+        database.close()
+        let complete = await FileScanner(placeholders: local).scanDirectoryReportingSuccess(
+            path: root, exclusions: .none, initialStatus: .pending, threshold: nil,
+            repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
+        )
+        XCTAssertFalse(complete, "A rejected queue write is an incomplete scan")
+        XCTAssertTrue(store.contains(held), "The deferral must outlive a failed queue write")
+
+        try database.open()
+        await scan(root, gate: local)
+        XCTAssertTrue(try isQueued("held.pdf"))
+        XCTAssertFalse(store.contains(held), "The deferral is forgotten once the file is queued")
+    }
+
+    private static func realPath(_ path: String) -> String {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        return realpath(path, &buffer) != nil ? String(cString: buffer) : path
+    }
+
+    func testOverflowingTheDeferredListMakesTheScanIncomplete() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: root.appendingPathComponent("one.pdf"))
+        try Data("2".utf8).write(to: root.appendingPathComponent("two.pdf"))
+        let gate = CloudPlaceholderGate(isDataless: { _ in true }, deferred: DeferredPlaceholders(fileURL: nil, capacity: 1))
+        let complete = await FileScanner(placeholders: gate).scanDirectoryReportingSuccess(
+            path: root, exclusions: .none, initialStatus: .pending, threshold: nil,
+            repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
+        )
+        XCTAssertFalse(complete, "An untracked placeholder means the cutoff must not advance")
+    }
+
+    func testFailedDeferralSaveMakesTheScanIncomplete() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: root.appendingPathComponent("one.pdf"))
+        let unwritable = DeferredPlaceholders(fileURL: tempDir.appendingPathComponent("missing/state.json"))
+        let complete = await FileScanner(placeholders: CloudPlaceholderGate(isDataless: { _ in true }, deferred: unwritable))
+            .scanDirectoryReportingSuccess(
+                path: root, exclusions: .none, initialStatus: .pending, threshold: nil,
+                repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
+            )
+        XCTAssertFalse(complete, "Deferrals that are not on disk mean incomplete coverage")
+    }
+
     func testDatalessFlagIsRecognised() {
         XCTAssertTrue(FileMaterialization.isDataless(flags: 0x4000_0000))
         XCTAssertTrue(FileMaterialization.isDataless(flags: 0x4000_0020))

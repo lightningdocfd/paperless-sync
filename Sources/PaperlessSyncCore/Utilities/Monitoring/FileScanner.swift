@@ -228,17 +228,26 @@ struct FileScanner: FileScannerProtocol {
             }
             
             if fileBatch.count >= batchSize {
-                succeeded = Self.record(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
+                succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
                 fileBatch.removeAll()
                 await Task.yield()
             }
         }
 
         if !fileBatch.isEmpty {
-            succeeded = Self.record(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
+            succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
         }
-        succeeded = placeholders.deferred.save() && succeeded
+        let saved = placeholders.deferred.save()
+        let overflowed = placeholders.deferred.takeOverflow()
+        succeeded = saved && !overflowed && succeeded
         return succeeded && !Task.isCancelled
+    }
+
+    /// Saves a batch, then forgets the deferral of every file the queue now holds.
+    private func commit(_ batch: [ScannedFile], to repository: any SyncRepositoryProtocol, bypassDebounce: Bool) -> Bool {
+        guard Self.record(batch, to: repository, bypassDebounce: bypassDebounce) else { return false }
+        for file in batch { placeholders.accountedFor(file.path) }
+        return true
     }
 
     /// Saves one batch of scanned files; false (after logging) when the repository rejects it.

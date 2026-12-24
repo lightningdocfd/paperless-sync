@@ -96,4 +96,29 @@ final class DeferredPlaceholdersTests: XCTestCase {
         let data = FSEventStreamEventFlags(kFSEventStreamEventFlagItemModified)
         XCTAssertFalse(FileMonitor.isPlaceholderMetadataChange(flags: data, path: "/a/one.pdf", deferred: store))
     }
+
+    func testGateClassificationDoesNotForgetTheDeferral() {
+        let store = DeferredPlaceholders(fileURL: nil)
+        store.add("/a/one.pdf")
+        let gate = CloudPlaceholderGate(isDataless: { _ in false }, deferred: store)
+        XCTAssertEqual(gate.state(of: "/a/one.pdf"), .formerPlaceholder)
+        XCTAssertEqual(gate.state(of: "/a/one.pdf"), .formerPlaceholder, "Asking twice must not consume it")
+        gate.accountedFor("/a/one.pdf")
+        XCTAssertEqual(gate.state(of: "/a/one.pdf"), .local)
+    }
+
+    func testEntriesInAnUnreadableFolderSurvivePruning() throws {
+        let folder = dir.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let inside = folder.appendingPathComponent("held.pdf")
+        try Data("x".utf8).write(to: inside)
+        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
+        store.add(inside.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let other = dir.appendingPathComponent("other.pdf")
+        try Data("x".utf8).write(to: other)
+        store.add(other.path)
+        XCTAssertTrue(store.contains(inside.path), "A path that cannot be examined is not a deleted path")
+    }
 }

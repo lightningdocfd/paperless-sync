@@ -40,4 +40,26 @@ final class CloudPlaceholderIntakeTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(mockRepo.addFileCalls.filter { $0.path == fileURL.path }.count, 1, "Queued once it is downloaded")
     }
+
+    /// A placeholder event stays unresolved until its deferral is on disk, then resolves on a later retry.
+    func testPlaceholderEventStaysUnresolvedUntilTheDeferralIsSaved() async throws {
+        let missing = tempDir.appendingPathComponent("later", isDirectory: true)
+        let store = DeferredPlaceholders(fileURL: missing.appendingPathComponent("state.json"))
+        let intake = FileEventIntake(
+            syncRepo: MockQueueRepository(), settleDelay: .milliseconds(20), confirmDelay: .milliseconds(20),
+            unstableRetryDelay: .milliseconds(50), minimumQuietPeriod: 0,
+            placeholders: CloudPlaceholderGate(isDataless: { _ in true }, deferred: store)
+        )
+        let fileURL = tempDir.appendingPathComponent("evicted.pdf")
+        try Data("content".utf8).write(to: fileURL)
+
+        intake.submit(path: fileURL.path, exclusions: .none)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertTrue(intake.hasUncommittedEvents, "An unsaved deferral keeps the event pending")
+
+        try FileManager.default.createDirectory(at: missing, withIntermediateDirectories: true)
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertFalse(intake.hasUncommittedEvents, "The event resolves once the deferral is durable")
+        XCTAssertTrue(store.contains(fileURL.path))
+    }
 }

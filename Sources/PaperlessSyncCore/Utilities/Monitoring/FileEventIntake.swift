@@ -253,8 +253,11 @@ actor FileEventIntake {
     /// Waits for a whole batch to stabilize with one pair of debounce windows, then records the
     /// files whose size and mtime stopped changing and whose mtime is old enough to trust.
     private func stabilize(_ batch: [PendingEvent]) async { // swiftlint:disable:this cyclomatic_complexity
+        var pendingDeferrals: [PendingEvent] = []
         defer {
-            placeholders.deferred.save()
+            // A placeholder event stays unresolved until its deferral is on disk, so a failed save is retried.
+            let durable = placeholders.deferred.save()
+            for event in pendingDeferrals { if durable { markResolved(event.path) } else { scheduleRetry(event) } }
             inFlight.subtract(batch.map(\.path))
             replayInFlightEvents(for: batch)
         }
@@ -306,30 +309,28 @@ actor FileEventIntake {
             }
 
             // Final check against current rules; a cloud placeholder waits until it is downloaded.
-            if event.exclusions.shouldExclude(path: event.path) || isUndownloadedPlaceholder(event.path) {
-                markResolved(event.path)
-                continue
-            }
+            if event.exclusions.shouldExclude(path: event.path) { markResolved(event.path); continue }
+            if isUndownloadedPlaceholder(event.path) { pendingDeferrals.append(event); continue }
 
-            do {
-                // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a
-                // terminal `failed` row and a failure notification. Skip it here too, mirroring
-                // `FileScanner.decideFile` — the upsert re-evaluates on every later event, so a
-                // file that grows past zero bytes is picked back up as a genuine content change.
-                if current.size == 0 {
-                    _ = try syncRepo.addFile(
-                        event.path, fileSize: 0, initialStatus: .skipped, skippedReason: "Empty file"
-                    )
-                } else {
-                    // New events always default to pending
-                    _ = try syncRepo.addFile(
-                        event.path, fileSize: current.size, initialStatus: .pending, skippedReason: nil
-                    )
-                }
-                markResolved(event.path)
-            } catch {
-                Logger.error("Failed to track file after event: \(error.localizedDescription)", log: .fileMonitor)
-            }
+            trackFile(event, size: current.size)
+        }
+    }
+
+    /// Queues a stabilized file, forgetting its placeholder deferral and resolving the event once stored.
+    private func trackFile(_ event: PendingEvent, size: Int64) {
+        do {
+            // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a terminal
+            // `failed` row and a failure notification. Skip it here too, mirroring
+            // `FileScanner.decideFile` — the upsert re-evaluates on every later event, so a
+            // file that grows past zero bytes is picked back up as a genuine content change.
+            let empty = size == 0
+            _ = try syncRepo.addFile(
+                event.path, fileSize: size, initialStatus: empty ? .skipped : .pending, skippedReason: empty ? "Empty file" : nil
+            )
+            placeholders.accountedFor(event.path)
+            markResolved(event.path)
+        } catch {
+            Logger.error("Failed to track file after event: \(error.localizedDescription)", log: .fileMonitor)
         }
     }
 
