@@ -5,9 +5,13 @@ import Foundation
 /// Moving a folder in updates only that folder's "date added", not the dates of the files inside it.
 struct FolderArrivals {
     /// Arrivals up to this time are ignored: the folder was there when watching began.
-    var since = Date.distantPast
+    private let since: Date
     /// The latest arrival of the folder at each enumeration level and of those above it.
     private var latest: [Date] = []
+
+    init(since: Date = .distantPast) {
+        self.since = since
+    }
 
     /// Forgets folders at `level` and below; called for every entry, so one that cannot be examined
     /// never passes a sibling's arrival on to its children.
