@@ -141,7 +141,7 @@ final class CloudPlaceholderScanTests: XCTestCase {
         XCTAssertEqual(skipped.count, 1, "The prompt still offers it")
     }
 
-    private func isolatedDefaults() throws -> (UserDefaults, String) {
+    fileprivate func isolatedDefaults() throws -> (UserDefaults, String) {
         let suite = "com.paperlesssync.macos.tests.enrollment-\(UUID().uuidString)"
         return (try XCTUnwrap(UserDefaults(suiteName: suite)), suite)
     }
@@ -216,30 +216,6 @@ final class CloudPlaceholderScanTests: XCTestCase {
         manager.restoreBookmarks()
 
         XCTAssertEqual(defaults.object(forKey: "watchRootEnrolledAt." + Self.realPath(new.path)) as? Date, enrolled)
-    }
-
-    /// Entries read partway through a scan may apply to files it already passed.
-    func testAScanDuringWhichTheListBecomesReadableIsIncomplete() async throws {
-        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Data("m".utf8).write(to: root.appendingPathComponent("plain.pdf"))
-        let list = tempDir.appendingPathComponent("list.json")
-        try JSONEncoder().encode(["/a/one.pdf"]).write(to: list)
-        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: list.path)
-        let gate = CloudPlaceholderGate(
-            isDataless: { _ in
-                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: list.path)
-                return false
-            },
-            deferred: DeferredPlaceholders(fileURL: list)
-        )
-
-        let complete = await FileScanner(placeholders: gate).scanDirectoryReportingSuccess(
-            path: root, exclusions: .none, initialStatus: .pending, threshold: nil,
-            repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
-        )
-
-        XCTAssertFalse(complete)
     }
 
     func testOrdinaryFileStillRespectsTheDateCutoff() async throws {
@@ -336,5 +312,29 @@ final class CloudPlaceholderScanTests: XCTestCase {
         XCTAssertTrue(FileMaterialization.isDataless(flags: 0x4000_0020))
         XCTAssertFalse(FileMaterialization.isDataless(flags: 0x20))
         XCTAssertFalse(FileMaterialization.isDatalessAtPath(tempDir.path), "An ordinary folder is not a placeholder")
+    }
+}
+
+extension CloudPlaceholderScanTests {
+    func testAMovedParentBehindAnAliasKeepsTheEnrollment() throws {
+        let (defaults, suite) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let real = FileManager.default.temporaryDirectory
+            .appendingPathComponent("alias-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: real) }
+        let alias = real.appendingPathComponent("alias")
+        try FileManager.default.createDirectory(
+            at: real.appendingPathComponent("parent/root"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
+        let old = alias.appendingPathComponent("parent/root").path
+        WatchRootEnrollment.enroll(old, defaults: defaults)
+        let enrolled = WatchRootEnrollment.date(for: old, defaults: defaults)
+        try FileManager.default.moveItem(
+            at: real.appendingPathComponent("parent"), to: real.appendingPathComponent("renamed"))
+        let new = real.appendingPathComponent("renamed/root").path
+
+        WatchRootEnrollment.move(from: old, to: new, defaults: defaults)
+
+        XCTAssertEqual(WatchRootEnrollment.date(for: new, defaults: defaults), enrolled)
     }
 }

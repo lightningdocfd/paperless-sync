@@ -57,10 +57,7 @@ struct CloudPlaceholderGate: Sendable {
     /// Forgets the deferral that `observation` saw once the queue has accepted the file; a newer
     /// deferral of the same path is kept.
     func accountedFor(_ path: String, _ observation: Observation) {
-        guard let generation = observation.generation else {
-            deferred.forgetUnread(path)
-            return
-        }
+        guard let generation = observation.generation else { return }
         deferred.remove(path, ifGeneration: generation)
     }
 }

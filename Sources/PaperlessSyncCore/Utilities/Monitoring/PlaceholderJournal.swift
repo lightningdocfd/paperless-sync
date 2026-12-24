@@ -54,7 +54,7 @@ struct PlaceholderJournal {
             .map { Change(path: $0.key, added: $0.value) }
     }
 
-    /// Renames a journal that stays unreadable, keeping its contents on disk beside the new one.
+    /// Renames a journal that cannot be read, keeping its contents on disk beside the new one.
     func setAside() throws {
         let aside = url.appendingPathExtension("unreadable-\(UUID().uuidString)")
         try FileManager.default.moveItem(at: url, to: aside)
