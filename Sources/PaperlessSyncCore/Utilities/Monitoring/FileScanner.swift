@@ -50,6 +50,13 @@ extension FileScannerProtocol {
 
 /// Responsible for crawling the file system and identifying files for synchronization.
 struct FileScanner: FileScannerProtocol {
+    /// Reports whether a path is a cloud placeholder; injectable so tests need no real placeholder.
+    private let isDataless: @Sendable (String) -> Bool
+
+    init(isDataless: @escaping @Sendable (String) -> Bool = FileMaterialization.isDatalessAtPath) {
+        self.isDataless = isDataless
+    }
+
     /// Everything about a scan that does not change from one file to the next.
     ///
     /// Threaded through as one value rather than seven parallel arguments: they are established
@@ -90,6 +97,11 @@ struct FileScanner: FileScannerProtocol {
         }
         guard !context.exclusions.shouldExclude(path: pathStr) else { return nil }
         guard FileManager.default.isReadableFile(atPath: pathStr) else { return nil }
+        // Hashing or uploading a placeholder would download it; a later scan or event picks it up once it is local.
+        guard !isDataless(pathStr) else {
+            Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(pathStr))", log: .fileMonitor)
+            return nil
+        }
         // Finder/`mv` preserve mtime, so a file dropped into the watch folder while the app was
         // closed can carry a modification date that predates the last run. Use whichever date is
         // most recent among the three the filesystem exposes, so the drop itself is never missed.

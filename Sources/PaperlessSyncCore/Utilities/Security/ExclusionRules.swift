@@ -38,7 +38,7 @@ enum ExclusionCategory: String, CaseIterable, Codable, Sendable, Identifiable {
     var extensions: [String] {
         switch self {
         case .archives: return ["zip", "tar", "gz", "rar", "7z", "bz2"]
-        case .temporaryFiles: return ["tmp", "temp"]
+        case .temporaryFiles: return ["tmp", "temp", "crdownload", "part", "download", "opdownload", "partial"]
         case .systemFiles, .developerFolders: return []
         case .images: return ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "svg", "webp", "heic"]
         case .audioVideo:

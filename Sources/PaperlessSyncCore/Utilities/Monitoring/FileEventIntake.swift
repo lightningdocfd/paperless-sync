@@ -75,6 +75,8 @@ actor FileEventIntake {
     private var droppedEventCount = 0
     /// Asks the owner for a full rescan; invoked once per burst of dropped events.
     private let resync: @Sendable () -> Void
+    /// Reports whether a path is a cloud placeholder; injectable so tests need no real placeholder.
+    private let isDataless: @Sendable (String) -> Bool
     private var resyncRequested = false
     // periphery:ignore - test hook: reports the latched-resync state
     /// True while a resync request is latched awaiting the drain that re-arms it.
@@ -104,8 +106,10 @@ actor FileEventIntake {
         unstableRetryDelay: Duration = FileEventIntake.defaultUnstableRetryDelay,
         minimumQuietPeriod: TimeInterval = FileEventIntake.defaultMinimumQuietPeriod,
         maxPendingPaths: Int = FileEventIntake.maxPendingPathsDefault,
-        maxUnstablePaths: Int? = nil
+        maxUnstablePaths: Int? = nil,
+        isDataless: @escaping @Sendable (String) -> Bool = FileMaterialization.isDatalessAtPath
     ) {
+        self.isDataless = isDataless
         self.syncRepo = syncRepo
         self.resync = resync
         self.settleDelay = settleDelay
@@ -301,8 +305,8 @@ actor FileEventIntake {
                 continue
             }
 
-            // Final check against current rules
-            if event.exclusions.shouldExclude(path: event.path) {
+            // Final check against current rules; a cloud placeholder waits until it is downloaded.
+            if event.exclusions.shouldExclude(path: event.path) || isUndownloadedPlaceholder(event.path) {
                 markResolved(event.path)
                 continue
             }
@@ -327,6 +331,13 @@ actor FileEventIntake {
                 Logger.error("Failed to track file after event: \(error.localizedDescription)", log: .fileMonitor)
             }
         }
+    }
+
+    /// True for a cloud placeholder; a later event or scan queues the file once it is downloaded.
+    private func isUndownloadedPlaceholder(_ path: String) -> Bool {
+        guard isDataless(path) else { return false }
+        Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(path))", log: .fileMonitor)
+        return true
     }
 
     /// Forgets a path whose event is fully handled, unless a newer event for it is waiting to replay.
