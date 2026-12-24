@@ -6,6 +6,7 @@
 
 import Foundation
 import OSLog
+import PaperlessSyncShared
 
 extension PaperlessTransport {
     /// Decides whether an upload response is proof that the server accepted the document, and

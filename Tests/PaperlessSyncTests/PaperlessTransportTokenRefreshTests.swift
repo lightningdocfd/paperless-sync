@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import Testing
 
 /// Covers token acquisition and refresh behind an SSO reverse proxy: custom headers must reach

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import OSLog
+import PaperlessSyncShared
 
 /// Resolved connection context (active URL, credentials, custom headers) for talking to Paperless-ngx.
 ///

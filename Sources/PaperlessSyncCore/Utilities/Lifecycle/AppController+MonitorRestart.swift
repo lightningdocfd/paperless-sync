@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 
 /// The settings captured into the FSEvents stream when the monitor starts.
 struct WatchConfig: Equatable {

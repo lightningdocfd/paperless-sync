@@ -2,6 +2,7 @@
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// The reachability probe reports a server that never answers as unreachable.
 final class ServerOutageProbeTests: XCTestCase {

@@ -8,6 +8,7 @@ import SQLite3
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 final class RestoreMtimeAffinityTests: XCTestCase {
     private var dir = URL(fileURLWithPath: "/")

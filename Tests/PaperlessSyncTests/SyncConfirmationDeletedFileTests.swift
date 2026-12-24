@@ -4,6 +4,7 @@ import SQLite3
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// Scripted server for the sync confirmation tests: every answer is configurable and uploads are counted.
 actor R3Client: PaperlessUploading {

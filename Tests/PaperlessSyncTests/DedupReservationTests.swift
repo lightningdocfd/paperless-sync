@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 /// Regression coverage for `SyncEngine.inFlightUploadHashesByItemID` (the in-batch dedup

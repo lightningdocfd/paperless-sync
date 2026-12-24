@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// Regression coverage for log rotation.
 ///

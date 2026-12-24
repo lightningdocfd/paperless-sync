@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 
 /// Pause/resume coordination, split out of AppController.swift to keep that file's class body
 /// within the project's type-body-length lint limit. The state these methods touch

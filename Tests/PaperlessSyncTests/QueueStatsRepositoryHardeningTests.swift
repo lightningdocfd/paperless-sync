@@ -6,6 +6,7 @@ import Synchronization
 import Testing
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// A throwaway on-disk database with the queue, stats and cache repositories over it.
 private struct RepoEnv {

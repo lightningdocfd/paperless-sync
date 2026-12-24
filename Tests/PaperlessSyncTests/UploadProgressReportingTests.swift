@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 /// "Show upload progress" used to do nothing: the transport accepted a progress handler and never

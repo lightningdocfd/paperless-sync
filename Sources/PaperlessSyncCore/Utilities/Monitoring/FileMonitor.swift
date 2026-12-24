@@ -2,6 +2,7 @@
 import Foundation
 import Observation
 import OSLog
+import PaperlessSyncShared
 
 /// Recursive file system monitor using FSEvents (kernel-level, low power).
 /// Replaces DispatchSource which only monitors shallow changes.

@@ -5,6 +5,7 @@ import CoreWLAN
 import Foundation
 import Network
 import Observation
+import PaperlessSyncShared
 
 enum NetworkPauseReason: Equatable {
     case offline

@@ -4,6 +4,7 @@ import Testing
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 struct ExclusionDoubleStarTests {
     private static func excluded(_ pattern: String, _ path: String) -> Bool {

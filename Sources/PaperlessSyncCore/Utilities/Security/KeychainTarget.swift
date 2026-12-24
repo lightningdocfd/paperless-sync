@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 import Security
 
 /// Which Keychain a `KeychainManager` operates on: `nil` means the user's default search list

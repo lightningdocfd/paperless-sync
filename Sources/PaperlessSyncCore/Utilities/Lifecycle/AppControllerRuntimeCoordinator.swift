@@ -2,6 +2,7 @@
 import AppKit
 import Combine
 import Foundation
+import PaperlessSyncShared
 
 /// Owns startup, shutdown, and lifecycle observation for the app controller.
 @MainActor

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 import Security
 
 /// Manages secure storage of credentials using the macOS Keychain.

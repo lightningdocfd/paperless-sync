@@ -5,6 +5,7 @@
 //  Extensions on the same actor as SyncEngine+Upload.swift, so isolation is unchanged.
 
 import Foundation
+import PaperlessSyncShared
 
 extension SyncEngine {
     /// A stored task id means a previous attempt's bytes already reached the server. Ask about

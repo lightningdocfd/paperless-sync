@@ -9,6 +9,7 @@
 
 import CryptoKit
 import Foundation
+import PaperlessSyncShared
 
 extension SyncEngine {
     // MARK: - Deferred confirmation

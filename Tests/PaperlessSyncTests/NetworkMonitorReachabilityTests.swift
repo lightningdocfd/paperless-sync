@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 /// Covers the authenticated reachability probe (a bare, unauthenticated `GET /api/` behind SSO or

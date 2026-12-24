@@ -8,7 +8,7 @@ import Foundation
 /// The isolation is decided here, once, from the ambient process rather than at each of the
 /// ~40 construction sites, so a call site that forgets to inject an isolated store still cannot
 /// reach the user's data.
-enum SettingsStore {
+package enum SettingsStore {
 
     /// Suite backing every setting when the process is a test runner.
     ///
@@ -27,7 +27,7 @@ enum SettingsStore {
     ///
     /// Checked several ways because no single signal survives every way the suite can be
     /// launched (`swift test`, `xcodebuild test`, running the bundle directly).
-    static let isRunningTests: Bool = detectTests(
+    package static let isRunningTests: Bool = detectTests(
         environment: ProcessInfo.processInfo.environment,
         arguments: ProcessInfo.processInfo.arguments,
         xctestLoaded: NSClassFromString("XCTestCase") != nil
@@ -43,7 +43,7 @@ enum SettingsStore {
     }
 
     /// The `UserDefaults` every settings object persists to unless a caller injects another.
-    nonisolated(unsafe) static let defaults: UserDefaults = {
+    package nonisolated(unsafe) static let defaults: UserDefaults = {
         guard isRunningTests, let suite = UserDefaults(suiteName: testDefaultsSuiteName) else {
             return .standard
         }
@@ -51,5 +51,5 @@ enum SettingsStore {
     }()
 
     /// The Keychain service `KeychainManager.standard` operates on.
-    static let keychainService: String = isRunningTests ? testKeychainService : productionKeychainService
+    package static let keychainService: String = isRunningTests ? testKeychainService : productionKeychainService
 }

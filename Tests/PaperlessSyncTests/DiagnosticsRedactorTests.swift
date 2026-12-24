@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 struct DiagnosticsRedactorTests {
     private let redactor = DiagnosticsRedactor()

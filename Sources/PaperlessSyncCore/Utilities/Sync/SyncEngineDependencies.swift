@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 
 /// The token and fallback login a client call may need to authenticate or refresh its token.
 struct PaperlessCredentials: Sendable {

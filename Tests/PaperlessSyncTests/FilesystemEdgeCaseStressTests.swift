@@ -21,6 +21,7 @@ import Foundation
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 // MARK: - Shared token store (file-private, mirrors PaperlessTransportTests.NoOpTokenStore)
 

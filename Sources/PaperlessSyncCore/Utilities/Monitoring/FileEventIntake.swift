@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import PaperlessSyncShared
 import Synchronization
 
 /// Dedicated actor for ingesting file events with backpressure and stabilization.

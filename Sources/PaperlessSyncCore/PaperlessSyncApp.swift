@@ -3,6 +3,7 @@ import AppKit
 import Combine
 import os
 import OSLog
+import PaperlessSyncShared
 import SwiftUI
 
 struct PaperlessSyncApp: App {

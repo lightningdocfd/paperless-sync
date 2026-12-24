@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 
 /// Detects a background sync loop that is technically alive (process running, menu bar item
 /// there) but has stopped doing anything, and says so.

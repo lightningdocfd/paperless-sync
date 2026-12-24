@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import OSLog
+import PaperlessSyncShared
 
 /// Binary downloads (a document's preview rendition) with the same auth, refresh and proxy
 /// guards as the JSON API path.

@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// Which errors count as a server outage.
 struct ServerOutageClassificationTests {

@@ -10,6 +10,7 @@
 import CryptoKit
 import Foundation
 import OSLog
+import PaperlessSyncShared
 import Security
 import UniformTypeIdentifiers
 

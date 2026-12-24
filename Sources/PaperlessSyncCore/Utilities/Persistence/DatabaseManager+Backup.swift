@@ -6,6 +6,7 @@
 //  Split out of DatabaseManager.swift to keep the class body readable.
 
 import Foundation
+import PaperlessSyncShared
 import SQLite3
 
 /// A restore failed and the previous database could not be moved back; it remains at `rollbackPath`.

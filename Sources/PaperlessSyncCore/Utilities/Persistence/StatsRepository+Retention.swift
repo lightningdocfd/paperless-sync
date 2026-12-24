@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import PaperlessSyncShared
 import SQLite3
 
 extension StatsRepository {

@@ -1,4 +1,5 @@
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 // SPDX-License-Identifier: GPL-3.0-only
 import SQLite3
 import XCTest

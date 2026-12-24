@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import Observation
+import PaperlessSyncShared
 
 /// Base class for settings objects that persist values to `UserDefaults`.
 ///

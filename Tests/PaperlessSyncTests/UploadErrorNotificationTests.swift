@@ -11,6 +11,7 @@ import Foundation
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 final class UploadErrorNotificationTests: XCTestCase {
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 import SQLite3
 
 /// A lightweight RAII wrapper around a prepared SQLite statement.

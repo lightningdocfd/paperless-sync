@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 
 /// The half of `PaperlessTransport` that establishes whether an accepted upload actually became a
 /// document.

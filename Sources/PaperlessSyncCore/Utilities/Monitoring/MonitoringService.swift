@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 
 /// Modes for clearing upload history.
 enum HistoryClearMode: Sendable {

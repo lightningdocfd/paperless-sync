@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import CoreLocation
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 // MARK: - NetworkMonitorTests

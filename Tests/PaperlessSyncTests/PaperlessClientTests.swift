@@ -2,6 +2,7 @@
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 final class PaperlessClientTests: XCTestCase {
   var client: PaperlessClient!

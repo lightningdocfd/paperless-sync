@@ -7,6 +7,7 @@
 //  Split out of SyncEngine.swift so `processBatch` reads as the sequence of those steps.
 
 import Foundation
+import PaperlessSyncShared
 
 extension SyncEngine {
     /// Whether power policy says this cycle should not run, keeping `pauseManager`'s

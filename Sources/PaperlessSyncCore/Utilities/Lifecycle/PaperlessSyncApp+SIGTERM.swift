@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 import os
+import PaperlessSyncShared
 import Synchronization
 
 /// SIGTERM handling and graceful-termination logic for `PaperlessSyncApp`, split out of

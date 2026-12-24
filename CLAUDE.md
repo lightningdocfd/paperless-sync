@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Paperless Sync is a macOS 15+ menu bar app (SwiftUI, Swift 6 language mode, SwiftPM, no third-party dependencies) that watches folders with FSEvents and uploads new files to a Paperless-ngx server through a durable SQLite queue. One library target (`PaperlessSyncCore`, all logic), a thin executable target (`PaperlessSyncApp`, product and binary `PaperlessSync`, only calls `runPaperlessSyncApp()`) and one test target (`PaperlessSyncTests`, `@testable import PaperlessSyncCore`). License is GPL-3.0-only; new Swift files start with `// SPDX-License-Identifier: GPL-3.0-only`.
+Paperless Sync is a macOS 15+ menu bar app (SwiftUI, Swift 6 language mode, SwiftPM, no third-party dependencies) that watches folders with FSEvents and uploads new files to a Paperless-ngx server through a durable SQLite queue. A small leaf library target (`PaperlessSyncShared`), the main library target (`PaperlessSyncCore`, all other logic), a thin executable target (`PaperlessSyncApp`, product and binary `PaperlessSync`, only calls `runPaperlessSyncApp()`) and one test target (`PaperlessSyncTests`, `@testable import PaperlessSyncCore`). License is GPL-3.0-only; new Swift files start with `// SPDX-License-Identifier: GPL-3.0-only`.
 
 ## Commands
 
@@ -25,7 +25,7 @@ swift run PaperlessSync                   # quick debug run; menu bar and notifi
 
 ## Architecture
 
-All logic lives under `Sources/PaperlessSyncCore/Utilities/`; `Views/` is SwiftUI only. The app is mostly Swift actors plus a `@MainActor` lifecycle layer, wired through `*Dependencies.swift` structs of closures so tests can inject fakes.
+`Sources/PaperlessSyncShared/` is the leaf module (`Logger`, breadcrumbs, redaction, shared errors, `SettingsStore`, `observeChanges`): it imports nothing else from the package, and what other modules use is marked `package`. Files that use it need `import PaperlessSyncShared` (tests: `@testable import`). All other logic lives under `Sources/PaperlessSyncCore/Utilities/`; `Views/` is SwiftUI only. The app is mostly Swift actors plus a `@MainActor` lifecycle layer, wired through `*Dependencies.swift` structs of closures so tests can inject fakes.
 
 **Pipeline:** `FileMonitor` (FSEvents, recursive, in `Monitoring/`) → event classification/filtering and `FileScanner` startup scans → rows in the SQLite queue (`QueueRepository`) → `SyncEngine` actor claims rows, uploads via `PaperlessTransport`, then settles them.
 
@@ -35,7 +35,7 @@ All logic lives under `Sources/PaperlessSyncCore/Utilities/`; `Views/` is SwiftU
 - **Networking** (`Networking/`): `PaperlessClient`/`PaperlessTransport` (upload, MIME, preview, response parsing), `ConnectionSettings` (token or user/password, secondary server address, certificate pinning, Keychain-backed credentials), `InsecureHTTPPolicy` (refuses to send the token over non-local `http://` unless allowed), `NetworkMonitor`, and `PaperlessMetadataService` for tags, correspondents and document types.
 - **Lifecycle** (`Lifecycle/`): `AppController` plus its `+DatabaseRestore/+DocumentLink/+MonitorRestart/+Pause` extensions, `LifecycleCoordinator`, `PaperlessSyncRuntime`, SIGTERM handling, and `LivenessWatchdog`, which detects a sync loop that is alive but has stopped starting cycles. `AppPauseStateEvaluator` and `PauseManager` fold Low Power Mode, network loss, FSEvents failure and permission errors into pause reasons.
 - **Settings** (`Settings/`): `SyncSettings` and its rules (tag-from-folder, correspondent/document-type patterns, exclusions). `ExclusionTester` and `UploadPreview` (`UI/`) reuse the same routing logic (`Sync/SyncRouting.swift`) as real uploads so the previews match what would happen.
-- **Diagnostics**: `DiagnosticsExporter` and `DiagnosticsRedactor` (`Shared/`) must redact file names, folder names and server addresses; keep that true when adding new log fields.
+- **Diagnostics**: `DiagnosticsExporter` (`Monitoring/`) and `DiagnosticsRedactor` (`PaperlessSyncShared`) must redact file names, folder names and server addresses; keep that true when adding new log fields.
 
 ## Conventions specific to this repo
 

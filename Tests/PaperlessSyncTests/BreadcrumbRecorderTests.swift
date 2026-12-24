@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 /// Coverage for the always-on breadcrumb recorder that backs `DiagnosticsExporter`'s "Export

@@ -5,6 +5,7 @@
 //  Extensions on the same actor as SyncEngine+Upload.swift, so isolation is unchanged.
 
 import Foundation
+import PaperlessSyncShared
 
 extension SyncEngine {
     /// The stored manifest's source marker, or nil after dropping a manifest whose source is missing or a raw URL.

@@ -4,6 +4,7 @@ import SQLite3
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// The in-app restore path (quiesce, swap, reopen), the database-unavailable banner text, and the
 /// diagnostics export's off-main reads, snapshot wiring and exclusion-rule summary.

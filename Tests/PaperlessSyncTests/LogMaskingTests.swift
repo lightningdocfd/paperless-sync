@@ -4,6 +4,7 @@ import Testing
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 @Suite struct LogMaskingTests {
     @Test func maskPathsInTextHidesSpacedFolderAndFileNames() {

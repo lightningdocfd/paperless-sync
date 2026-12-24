@@ -3,6 +3,7 @@ import Combine
 import Foundation
 import IOKit.ps
 import Observation
+import PaperlessSyncShared
 
 /// Tracks low-power and battery state for pause decisions.
 @MainActor

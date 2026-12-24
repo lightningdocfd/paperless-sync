@@ -5,16 +5,16 @@ import OSLog
 extension OSLog {
     private static let subsystem = "com.paperlesssync.macos"
     
-    static let general =         OSLog(subsystem: subsystem, category: "General")
-    static let fileMonitor =     OSLog(subsystem: subsystem, category: "FileMonitor")
-    static let database =        OSLog(subsystem: subsystem, category: "Database")
-    static let network =         OSLog(subsystem: subsystem, category: "Network")
-    static let sync =            OSLog(subsystem: subsystem, category: "Sync")
-    static let secureStorage =   OSLog(subsystem: subsystem, category: "SecureStorage")
-    static let upload =          OSLog(subsystem: subsystem, category: "Upload")
+    package static let general =         OSLog(subsystem: subsystem, category: "General")
+    package static let fileMonitor =     OSLog(subsystem: subsystem, category: "FileMonitor")
+    package static let database =        OSLog(subsystem: subsystem, category: "Database")
+    package static let network =         OSLog(subsystem: subsystem, category: "Network")
+    package static let sync =            OSLog(subsystem: subsystem, category: "Sync")
+    package static let secureStorage =   OSLog(subsystem: subsystem, category: "SecureStorage")
+    package static let upload =          OSLog(subsystem: subsystem, category: "Upload")
 }
 
-enum Logger {
+package enum Logger {
     private static let fileLogger = FileLogger()
     private static let breadcrumbRecorder = BreadcrumbRecorder()
     // Credentials following an auth-scheme keyword. The "Authorization:" prefix is optional because
@@ -58,7 +58,7 @@ enum Logger {
     ///
     /// Internal rather than private so the diagnostics bundle can reuse the same rules for the
     /// free-text it embeds — a bundle advertised as redacted must not use a weaker filter than the log.
-    static func redact(_ message: String) -> String {
+    package static func redact(_ message: String) -> String {
         var redacted = message
         let range = NSRange(redacted.startIndex..., in: redacted)
         if let regex = authHeaderRegex {
@@ -104,7 +104,7 @@ enum Logger {
         return redacted
     }
 
-    static func safeURLString(_ rawURL: String) -> String {
+    package static func safeURLString(_ rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed) else {
             return redact(trimmed)
@@ -144,12 +144,12 @@ enum Logger {
         return redact(safe.isEmpty ? trimmed : safe)
     }
 
-    static func safeURLString(_ url: URL) -> String {
+    package static func safeURLString(_ url: URL) -> String {
         safeURLString(url.absoluteString)
     }
 
     /// Mask file paths in logs by showing only the filename and masking the directory structure.
-    static func maskPath(_ path: String) -> String {
+    package static func maskPath(_ path: String) -> String {
         guard !path.isEmpty else { return "" }
         let url = URL(fileURLWithPath: path)
         let filename = url.lastPathComponent
@@ -172,7 +172,7 @@ enum Logger {
     /// Masks the directory portion of any local file path embedded in free text. Everything up to
     /// the last "/" before the path's end is replaced, so spaces and punctuation in folder names
     /// cannot leak; the text after that slash (the filename) is kept.
-    static func maskPathsInText(_ text: String) -> String {
+    package static func maskPathsInText(_ text: String) -> String {
         guard let anchors = localPathAnchorRegex, let boundaries = localPathBoundaryRegex else { return text }
         let source = text as NSString
         var output = ""
@@ -219,13 +219,13 @@ enum Logger {
         #endif
     }
 
-    static func debug(_ message: String, log: OSLog = .general) {
+    package static func debug(_ message: String, log: OSLog = .general) {
         let safeMessage = redact(message)
         emit(.debug, log, safeMessage)
         fileLogger.log("DEBUG", message: safeMessage)
     }
 
-    static func info(_ message: String, log: OSLog = .general) {
+    package static func info(_ message: String, log: OSLog = .general) {
         let safeMessage = redact(message)
         emit(.info, log, safeMessage)
         fileLogger.log("INFO", message: safeMessage)
@@ -237,21 +237,21 @@ enum Logger {
         }
     }
 
-    static func warning(_ message: String, log: OSLog = .general) {
+    package static func warning(_ message: String, log: OSLog = .general) {
         let safeMessage = redact(message)
         emit(.default, log, safeMessage)
         fileLogger.log("WARNING", message: safeMessage)
         breadcrumbRecorder.record(level: "WARNING", category: categoryName(for: log), message: safeMessage)
     }
 
-    static func error(_ message: String, log: OSLog = .general) {
+    package static func error(_ message: String, log: OSLog = .general) {
         let safeMessage = redact(message)
         emit(.error, log, safeMessage)
         fileLogger.log("ERROR", message: safeMessage)
         breadcrumbRecorder.record(level: "ERROR", category: categoryName(for: log), message: safeMessage)
     }
 
-    static func fault(_ message: String, log: OSLog = .general) {
+    package static func fault(_ message: String, log: OSLog = .general) {
         let safeMessage = redact(message)
         emit(.fault, log, safeMessage, alwaysPublic: true)
         fileLogger.log("FAULT", message: safeMessage)
@@ -273,29 +273,29 @@ enum Logger {
     }
 
     /// Traces crashes to the crash log for debugging.
-    static func trace(_ message: String, file: String = #file, line: Int = #line) {
+    package static func trace(_ message: String, file: String = #file, line: Int = #line) {
         let filename = (file as NSString).lastPathComponent
         let logMessage = "[\(filename):\(line)] \(redact(message))"
         fileLogger.log("TRACE", message: logMessage)
     }
 
-    static func logSyncEvent(_ event: SyncEvent) {
+    package static func logSyncEvent(_ event: SyncEvent) {
         info(event.message, log: .sync)
     }
 
     /// A short salted hash (the diagnostics redactor's random, unstored salt) that labels a file in log lines without its name.
-    static func fileLabel(_ filename: String) -> String {
+    package static func fileLabel(_ filename: String) -> String {
         "file-" + fileLabelRedactor.shortHash(filename)
     }
 
     private static let fileLabelRedactor = DiagnosticsRedactor()
 
-    static func flush() {
+    package static func flush() {
         fileLogger.flush()
         breadcrumbRecorder.flush()
     }
 
-    static func readRecentLogs(limit: Int = 1000) -> [String] {
+    package static func readRecentLogs(limit: Int = 1000) -> [String] {
         return fileLogger.readRecentLogs(limit: limit)
     }
 
@@ -307,7 +307,7 @@ enum Logger {
     /// The always-on breadcrumb trail location: `Application Support/PaperlessSync/paperlesssync_crash_trace.log`.
     /// Single source of truth for both the recorder (this file) and `DiagnosticsExporter`, which
     /// reads the file back for Export Diagnostics.
-    static func breadcrumbLogURL() -> URL {
+    package static func breadcrumbLogURL() -> URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         return appSupport
@@ -325,7 +325,7 @@ enum Logger {
     /// `configureBreadcrumbRecorderForTesting`. `DiagnosticsExporter.recentBreadcrumbs` reads
     /// from here (rather than the fixed `breadcrumbLogURL()`) so a test-redirected recorder and
     /// the export it feeds always agree on where the file lives.
-    static func currentBreadcrumbLogURL() -> URL {
+    package static func currentBreadcrumbLogURL() -> URL {
         breadcrumbRecorder.currentURL
     }
 
@@ -345,7 +345,7 @@ enum Logger {
 }
 
 // Simplified SyncEvent enum for Logger
-enum SyncEvent {
+package enum SyncEvent {
     case cycleStart(id: UUID)
     case cycleEnd(id: UUID, successCount: Int, failedCount: Int, skippedCount: Int, duration: TimeInterval)
     case itemStarted(id: Int64, path: String)
@@ -356,7 +356,7 @@ enum SyncEvent {
     case circuitBreakerReset
     case snapshotRefresh(itemCount: Int)
 
-    var message: String {
+    package var message: String {
         switch self {
         case .cycleStart(let id):
             return "SYNC_CYCLE_START [ID: \(id.uuidString.prefix(8))]"

@@ -310,7 +310,21 @@ The rebuild ranges overlap and include runs under heavy load, so they show no cl
 **Opinion.** Saving 42 MB of build output does not justify it. Reconsider if you add a second executable,
 such as a command-line tool.
 
-### 5.2 Split into several modules — **SKIP**
+### 5.2 Split into several modules — **PARTLY DONE (one leaf module)**
+
+`PaperlessSyncShared` (logging, redaction, shared errors, settings store) was extracted. Median of three
+interleaved builds with tests, before and after:
+
+| Case | Before | After |
+| :--- | :--- | :--- |
+| Clean debug build | 26.1 s | 26.0 s |
+| Edit inside a function in `Logger.swift` | 6.6 s | 4.4 s |
+| Edit inside a function in `DiagnosticsRedactor.swift` | 6.5 s | 4.3 s |
+| Edit inside a function in `SyncEngine+Upload.swift` | 6.7 s | 6.8 s |
+| Add a declaration to `Logger.swift` | 16.2 s | 14.4 s |
+
+Adding a declaration still costs about 15 s in any layer. The remaining layers reference each other in
+both directions, so splitting further needs those cycles removed first. The original estimate follows.
 
 Separate modules for networking, persistence and sync could shorten rebuilds after deep changes, perhaps
 from about 30 s to 15 s (estimated). It would mean adding access modifiers across 23,773 lines and
@@ -344,7 +358,7 @@ against 23–31 s with `--build-tests`.
 | 10 | 3.3, 4 Rename and move files | Navigation | – | Gradual | Low | **Maybe** |
 | 11 | 2.4 Parallel tests | About half the test time | Estimated | 1–3 days | Medium–high | **Maybe, later** |
 | 12 | 5.1 Library/app split | 42 MB of build output | Measured | 2–3 h | Low–medium | **Skip for now** |
-| 13 | 5.2 Several modules | About 15 s on deep rebuilds | Estimated | Days | Medium–high | **Skip** |
+| 13 | 5.2 Several modules | About 2 s on edits in the shared layer | Measured | Days for the rest | Medium–high | **One module done; skip the rest** |
 | 14 | 1.3 `-Osize` | 0.4 MB | Measured | 5 min | Low | **Skip** |
 
 ## Overall recommendation
@@ -356,4 +370,4 @@ come to about half a day. I would make three commits or pull requests:
 2. **CI and lint (2.1, 2.2, 2.3, 3.1, 3.2)**, comparing CI times before and after.
 3. **Packaging and cleanup (1.2 and section 4)**, launching the stripped app before release.
 
-Leave the module structure alone. The build is already quick, and the trial split showed no clear gain.
+Leave the rest of the module structure alone. The build is already quick, and the trial split showed no clear gain.

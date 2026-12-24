@@ -4,7 +4,7 @@ import Observation
 
 /// Keeps an `observeChanges` subscription alive; dropping or cancelling it ends the subscription.
 @MainActor
-final class ObservationToken {
+package final class ObservationToken {
     private(set) var isCancelled = false
     private let rearm: @MainActor (ObservationToken) -> Void
 
@@ -13,7 +13,7 @@ final class ObservationToken {
     }
 
     // periphery:ignore - stops observation early; called by tests
-    func cancel() { isCancelled = true }
+    package func cancel() { isCancelled = true }
 
     fileprivate func fire() {
         guard !isCancelled else { return }
@@ -25,7 +25,7 @@ final class ObservationToken {
 /// Delivery is one main-actor hop after the mutation, and a burst of synchronous changes collapses into one call.
 /// `emitInitial` also delivers the current value, one hop after subscribing.
 @MainActor
-func observeChanges<Value>(
+package func observeChanges<Value>(
     emitInitial: Bool = false,
     _ read: @escaping @MainActor () -> Value,
     onChange: @escaping @MainActor (Value) -> Void

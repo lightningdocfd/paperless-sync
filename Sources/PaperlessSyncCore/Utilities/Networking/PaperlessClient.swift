@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import OSLog
+import PaperlessSyncShared
 
 /// Client for Paperless-ngx API. 
 /// High-level facade delegating to PaperlessMetadataService and PaperlessTransport.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import Observation
+import PaperlessSyncShared
 
 /// Manages security-scoped bookmarks to persist folder access permissions across app launches.
 /// Essential for App Sandbox support.

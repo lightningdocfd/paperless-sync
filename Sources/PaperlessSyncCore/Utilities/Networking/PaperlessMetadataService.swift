@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import OSLog
+import PaperlessSyncShared
 
 /// Handles tag, document type, and correspondent lookup and creation.
 actor PaperlessMetadataService {

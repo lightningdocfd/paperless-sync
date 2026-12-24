@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import CryptoKit
 import Foundation
+import PaperlessSyncShared
 
 /// What a user-facing outcome needs: the name to show and whether/how to show it.
 ///

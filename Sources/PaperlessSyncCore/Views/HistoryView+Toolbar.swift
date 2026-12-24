@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import PaperlessSyncShared
 import SwiftUI
 
 /// Toolbar, table, and supporting actions for `HistoryView`, split out to keep the file/type

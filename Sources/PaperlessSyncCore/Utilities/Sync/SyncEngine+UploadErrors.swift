@@ -5,6 +5,7 @@
 //  Split out of SyncEngine+Confirmation.swift to keep that file under the length limit.
 
 import Foundation
+import PaperlessSyncShared
 
 extension SyncEngine {
     func applyPostUploadAction(uploadCfg: UploadConfig, sourcePath: String, watchPaths: [String]) -> String? {

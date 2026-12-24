@@ -5,7 +5,7 @@ import Foundation
 /// Turns paths, filenames, folder names and server hosts into short salted hashes for the diagnostics bundle.
 ///
 /// Tokens are stable within one redactor and differ between redactors: the salt is random per instance and never stored.
-struct DiagnosticsRedactor: Sendable {
+package struct DiagnosticsRedactor: Sendable {
     private let knownHosts: [String]
     private let knownHostPatterns: [NSRegularExpression]
     private let knownNamePattern: NSRegularExpression?
@@ -13,7 +13,7 @@ struct DiagnosticsRedactor: Sendable {
 
     /// `knownHosts` are the configured server hosts and `knownNames` the file and folder names of this export;
     /// any mention of one in free text is hashed. A nil `salt` draws a fresh random one.
-    init(knownHosts: [String] = [], knownNames: [String] = [], salt: Data? = nil) {
+    package init(knownHosts: [String] = [], knownNames: [String] = [], salt: Data? = nil) {
         self.knownHosts = knownHosts
         self.salt = salt ?? Data((0..<32).map { _ in UInt8.random(in: .min ... .max) })
         knownNamePattern = Self.namePattern(for: knownNames)
@@ -28,7 +28,7 @@ struct DiagnosticsRedactor: Sendable {
     }
 
     /// The same redactor (same salt, so tokens still agree) that also masks `names` wherever they appear.
-    func addingKnownNames(_ names: [String]) -> DiagnosticsRedactor {
+    package func addingKnownNames(_ names: [String]) -> DiagnosticsRedactor {
         DiagnosticsRedactor(knownHosts: knownHosts, knownNames: names, salt: salt)
     }
 
@@ -52,19 +52,19 @@ struct DiagnosticsRedactor: Sendable {
     }
 
     /// `file-<hash>` plus the extension, so the file type survives and the name does not.
-    func filePath(_ path: String) -> String {
+    package func filePath(_ path: String) -> String {
         guard !path.isEmpty else { return "" }
         let ext = (path as NSString).pathExtension
         let keep = Self.isPlainExtension(ext) ? ".\(ext)" : ""
         return "file-\(shortHash(path))\(keep)"
     }
 
-    func folderPath(_ path: String) -> String {
+    package func folderPath(_ path: String) -> String {
         path.isEmpty ? "" : "folder-\(shortHash(path))"
     }
 
     /// Scheme, a short host hash and whether the port is non-default; nothing else of the URL.
-    func serverURL(_ rawURL: String) -> String {
+    package func serverURL(_ rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
         guard let parts = URLComponents(string: trimmed), let scheme = parts.scheme, let host = parts.host,
@@ -113,7 +113,7 @@ struct DiagnosticsRedactor: Sendable {
         options: [.caseInsensitive])
 
     /// The single redactor for free text: credentials, URLs, bare hosts, then every path and filename.
-    func text(_ input: String) -> String {
+    package func text(_ input: String) -> String {
         var out = Logger.redact(input)
         out = replaceURLs(in: out)
         out = replaceHostPorts(in: out)

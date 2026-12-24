@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// Client double whose upload can throw or run a hook, and whose task poll can throw.
 actor ScriptedClient: PaperlessUploading {

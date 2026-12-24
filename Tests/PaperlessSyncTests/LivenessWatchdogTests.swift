@@ -4,6 +4,7 @@ import os
 import Testing
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// Unit tests for `LivenessWatchdog`, the general answer to "silent stalls": a sync
 /// loop that is technically alive but has stopped starting cycles, with nothing surfacing that

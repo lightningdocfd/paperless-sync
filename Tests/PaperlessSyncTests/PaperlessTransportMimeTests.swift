@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 /// Local token store for this file; the sibling test file declares its own.

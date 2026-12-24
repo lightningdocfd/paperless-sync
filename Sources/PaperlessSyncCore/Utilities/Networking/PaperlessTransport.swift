@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import OSLog
+import PaperlessSyncShared
 import Security
 import UniformTypeIdentifiers
 /// Handles low-level transport for Paperless-ngx, including authentication and file uploads.

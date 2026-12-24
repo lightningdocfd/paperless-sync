@@ -2,7 +2,7 @@
 import Foundation
 
 /// Standardized Network Errors
-enum NetworkError: Error, LocalizedError {
+package enum NetworkError: Error, LocalizedError {
     case invalidURL
     case invalidURLScheme(String)
     case authenticationFailed
@@ -20,7 +20,7 @@ enum NetworkError: Error, LocalizedError {
     case clientError(Int, String)
     case unknown
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .invalidURL: return "Invalid URL configuration"
         case .invalidURLScheme(let scheme): return "Invalid URL scheme '\(scheme)': only http:// and https:// are supported"
@@ -38,7 +38,7 @@ enum NetworkError: Error, LocalizedError {
     }
 
     /// A description for logs: the case and status only, never a server-supplied message that may echo a filename.
-    var logSafeDescription: String {
+    package var logSafeDescription: String {
         if case .clientError(let code, _) = self { return "clientError(HTTP \(code))" }
         return "\(self)"
     }
@@ -47,7 +47,7 @@ enum NetworkError: Error, LocalizedError {
 /// Validates that a URL uses only http or https schemes.
 /// - Parameter url: The URL to validate
 /// - Throws: `NetworkError.invalidURLScheme` if the scheme is not http or https
-func validateURLScheme(_ url: URL) throws {
+package func validateURLScheme(_ url: URL) throws {
     guard let scheme = url.scheme else {
         throw NetworkError.invalidURL
     }
@@ -58,7 +58,7 @@ func validateURLScheme(_ url: URL) throws {
 }
 
 /// Standardized Database Errors
-enum DatabaseError: Error, LocalizedError {
+package enum DatabaseError: Error, LocalizedError {
     case openFailed
     case createTableFailed
     case prepareFailed
@@ -72,7 +72,7 @@ enum DatabaseError: Error, LocalizedError {
     case restoreSourceInvalid(String)
     case queueFull(refused: Int)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .openFailed: return "Failed to open database"
         case .createTableFailed: return "Failed to create tables"

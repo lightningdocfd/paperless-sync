@@ -4,6 +4,7 @@
 //  Refuses to send the API token or credentials over plain http:// to a non-local host.
 
 import Foundation
+import PaperlessSyncShared
 import Synchronization
 
 enum InsecureHTTPPolicy {

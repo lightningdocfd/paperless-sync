@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// A 4xx carrying HTML did not come from Paperless — it is a bot challenge, an SSO login page, or a
 /// proxy error page. Seen live when DNS resolved the server hostname to Cloudflare instead of the

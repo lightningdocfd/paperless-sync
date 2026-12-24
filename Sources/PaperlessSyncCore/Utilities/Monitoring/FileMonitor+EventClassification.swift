@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import CoreServices
 import Foundation
+import PaperlessSyncShared
 
 extension FileMonitor {
     /// True for a directory event that may have brought files into a watch root.

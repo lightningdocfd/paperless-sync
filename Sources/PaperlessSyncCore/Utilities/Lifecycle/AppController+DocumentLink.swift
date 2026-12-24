@@ -2,6 +2,7 @@
 import AppKit
 import Foundation
 import OSLog
+import PaperlessSyncShared
 
 /// History's links to an uploaded document on the Paperless-ngx server.
 extension AppController {

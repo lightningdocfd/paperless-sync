@@ -5,6 +5,7 @@
 //
 
 import Foundation
+import PaperlessSyncShared
 import Synchronization
 
 /// `maxRetries = N` allows N retries after the first attempt (N + 1 attempts; 0 means one attempt).

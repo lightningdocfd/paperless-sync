@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 /// Fixtures shared by `LifecycleChurnStressTests`: a controllable `PaperlessUploading` double, two

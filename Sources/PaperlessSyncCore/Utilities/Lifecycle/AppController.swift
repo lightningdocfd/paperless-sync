@@ -4,6 +4,7 @@ import Combine
 import Foundation
 import Observation
 import os
+import PaperlessSyncShared
 import SwiftUI
 import Synchronization
 

@@ -6,6 +6,7 @@
 
 import Foundation
 import OSLog
+import PaperlessSyncShared
 import SQLite3
 
 extension DatabaseManager {

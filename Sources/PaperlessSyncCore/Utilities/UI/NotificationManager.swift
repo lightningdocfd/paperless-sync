@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 @preconcurrency import UserNotifications
 
 /// Notification mode: when to show macOS notifications.

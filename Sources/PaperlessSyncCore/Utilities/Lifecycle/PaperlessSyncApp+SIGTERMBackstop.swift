@@ -2,6 +2,7 @@
 import AppKit
 import Dispatch
 import os
+import PaperlessSyncShared
 import Synchronization
 
 /// The independent SIGTERM graceful-termination deadline backstop — split out of

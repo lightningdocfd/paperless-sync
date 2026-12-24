@@ -7,6 +7,7 @@
 //
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 @MainActor

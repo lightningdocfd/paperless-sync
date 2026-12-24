@@ -7,6 +7,7 @@
 //  Split out of SyncSettings.swift, which is dominated by its stored-property declarations.
 
 import Foundation
+import PaperlessSyncShared
 
 extension SyncSettings {
     /// Pulls every numeric setting back inside its supported range.

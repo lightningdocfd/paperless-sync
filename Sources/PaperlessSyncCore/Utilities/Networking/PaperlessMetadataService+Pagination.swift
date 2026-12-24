@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import OSLog
+import PaperlessSyncShared
 
 extension PaperlessMetadataService {
     /// Rebuilds a server-provided pagination URL against the configured origin and subpath.

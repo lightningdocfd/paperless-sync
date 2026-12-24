@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import PaperlessSyncShared
 
 /// Decides whether a path is excluded by the user's `ExclusionRules`.
 ///

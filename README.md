@@ -144,6 +144,7 @@ Paperless Sync is a SwiftUI and Swift Package Manager app (Swift 6 language mode
 file watching, SQLite for the durable upload queue and URLSession for networking.
 
 - `Sources/PaperlessSyncApp/main.swift`: thin executable that calls `runPaperlessSyncApp()`
+- `Sources/PaperlessSyncShared/`: logging, redaction, shared errors and the settings store, with no dependency on the other modules
 - `Sources/PaperlessSyncCore/PaperlessSyncApp.swift`: SwiftUI app definition
 - `Sources/PaperlessSyncCore/Utilities/`: sync engine, networking, persistence, monitoring, settings
 - `Sources/PaperlessSyncCore/Views/`: SwiftUI views

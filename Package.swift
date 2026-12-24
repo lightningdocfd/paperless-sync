@@ -20,8 +20,15 @@ let package = Package(
             ]
         ),
         .target(
+            name: "PaperlessSyncShared",
+            path: "Sources/PaperlessSyncShared",
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ]
+        ),
+        .target(
             name: "PaperlessSyncCore",
-            dependencies: [],
+            dependencies: ["PaperlessSyncShared"],
             path: "Sources/PaperlessSyncCore",
             exclude: ["Resources"],
             swiftSettings: [
@@ -32,7 +39,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaperlessSyncTests",
-            dependencies: ["PaperlessSyncCore"],
+            dependencies: ["PaperlessSyncCore", "PaperlessSyncShared"],
             path: "Tests/PaperlessSyncTests",
             swiftSettings: [
                 .swiftLanguageMode(.v6)

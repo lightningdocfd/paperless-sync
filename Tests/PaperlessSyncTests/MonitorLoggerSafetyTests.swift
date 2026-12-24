@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 final class MonitorLoggerSafetyTests: XCTestCase {
     /// A symlink planted at the log path is never written through.

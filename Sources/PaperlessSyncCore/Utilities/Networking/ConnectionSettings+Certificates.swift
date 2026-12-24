@@ -6,6 +6,7 @@
 //  Split out of ConnectionSettings.swift to keep the settings class itself readable.
 
 import Foundation
+import PaperlessSyncShared
 import Security
 
 @MainActor

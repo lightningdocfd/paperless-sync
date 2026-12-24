@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Charts
+import PaperlessSyncShared
 import SwiftUI
 
 /// Upload statistics dashboard with charts showing daily uploads, status breakdown, and summary cards.

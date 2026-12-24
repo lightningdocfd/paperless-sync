@@ -6,6 +6,7 @@
 //  Split out of QueueRepository.swift to keep the class body within the file-length budget.
 
 import Foundation
+import PaperlessSyncShared
 import SQLite3
 
 extension QueueRepository {

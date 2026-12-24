@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Observation
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 final class ChaosTests: XCTestCase {

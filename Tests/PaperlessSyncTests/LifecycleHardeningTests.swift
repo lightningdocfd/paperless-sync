@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 private final class Counter: @unchecked Sendable {
     private let lock = NSLock()

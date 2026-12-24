@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 import XCTest
 
 /// Upload failure logs carry a status code, a classified reason and a salted file label; never a response body or a filename.

@@ -4,6 +4,7 @@ import Testing
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// Single-instance tie-break and terminated-peer handling.
 struct SingleInstanceTieBreakTests {
