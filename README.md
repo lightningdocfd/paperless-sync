@@ -84,6 +84,8 @@ cd paperless-sync
 open "build/Paperless Sync.app"
 ```
 
+Set `OPTIMIZE_FOR_SIZE=1` before `./scripts/build-app.sh` to build with `-Osize` for a smaller binary (off by default).
+
 To install it into `/Applications` (it asks for your password so the app can be owned by root):
 
 ```bash

@@ -60,9 +60,14 @@ fi
 
 echo "▸ Building ${APP_NAME} (release)..."
 cd "${PROJECT_DIR}"
-swift build -c release 2>&1
+# OPTIMIZE_FOR_SIZE=1 builds with -Osize (smaller binary); default is the standard -O.
+EXTRA_SWIFT_FLAGS=()
+if [[ "${OPTIMIZE_FOR_SIZE:-0}" == "1" ]]; then
+    EXTRA_SWIFT_FLAGS=(-Xswiftc -Osize)
+fi
+swift build -c release ${EXTRA_SWIFT_FLAGS[@]+"${EXTRA_SWIFT_FLAGS[@]}"} 2>&1
 
-BINARY="$(swift build -c release --show-bin-path)/${EXECUTABLE_NAME}"
+BINARY="$(swift build -c release ${EXTRA_SWIFT_FLAGS[@]+"${EXTRA_SWIFT_FLAGS[@]}"} --show-bin-path)/${EXECUTABLE_NAME}"
 if [[ ! -f "${BINARY}" ]]; then
     echo "✗ Binary not found at ${BINARY}" >&2
     exit 1
