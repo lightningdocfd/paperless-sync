@@ -363,7 +363,7 @@ class FileMonitor {
             }
 
             // Allow Created, Renamed, OR Modified.
-            if isFile && (isCreated || isRenamed || isModified) {
+            if isFile && (isCreated || isRenamed || isModified || FileMonitor.isPlaceholderMetadataChange(flags: flags, path: path)) {
                 // Read the configuration from the context, which is Sendable.
                 FileMonitor.handleFileEventStatic(
                     path: path, exclusions: context.exclusions, watchRoots: context.watchRoots, intake: context.intake

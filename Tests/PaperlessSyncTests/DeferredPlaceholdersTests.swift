@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import CoreServices
 import Foundation
 @testable import PaperlessSyncCore
 import XCTest
@@ -59,5 +60,25 @@ final class DeferredPlaceholdersTests: XCTestCase {
         store.add(dir.appendingPathComponent("two.pdf").path)
         XCTAssertTrue(store.contains(one.path))
         XCTAssertFalse(store.contains(dir.appendingPathComponent("two.pdf").path))
+    }
+
+    func testUnmountedVolumeEntriesSurvivePruning() throws {
+        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
+        let offline = "/Volumes/NoSuchDisk-\(UUID().uuidString)/scan.pdf"
+        store.add(offline)
+        let live = dir.appendingPathComponent("live.pdf")
+        try Data("x".utf8).write(to: live)
+        store.add(live.path)
+        XCTAssertTrue(store.contains(offline), "An entry on an unreachable volume must not be pruned")
+    }
+
+    func testMetadataEventOnlyCountsForRememberedPlaceholders() {
+        let store = DeferredPlaceholders(fileURL: nil)
+        store.add("/a/one.pdf")
+        let meta = FSEventStreamEventFlags(kFSEventStreamEventFlagItemInodeMetaMod)
+        XCTAssertTrue(FileMonitor.isPlaceholderMetadataChange(flags: meta, path: "/a/one.pdf", deferred: store))
+        XCTAssertFalse(FileMonitor.isPlaceholderMetadataChange(flags: meta, path: "/a/other.pdf", deferred: store))
+        let data = FSEventStreamEventFlags(kFSEventStreamEventFlagItemModified)
+        XCTAssertFalse(FileMonitor.isPlaceholderMetadataChange(flags: data, path: "/a/one.pdf", deferred: store))
     }
 }

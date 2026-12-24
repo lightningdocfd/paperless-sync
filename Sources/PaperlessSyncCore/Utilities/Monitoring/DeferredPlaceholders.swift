@@ -11,6 +11,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
     private let saveLock = NSLock()
     private var paths: Set<String>
     private var dirty = false
+    private var lastPrune = Date.distantPast
     private let fileURL: URL?
 
     /// Bounds the remembered set; entries for deleted files are dropped when it fills.
@@ -38,7 +39,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
 
     func add(_ path: String) {
         let full = lock.withLock { paths.count >= capacity && !paths.contains(path) }
-        if full { pruneMissing() }
+        if full { pruneMissing(minimumInterval: 60) }
         lock.withLock {
             guard !paths.contains(path) else { return }
             guard paths.count < capacity else {
@@ -60,13 +61,23 @@ final class DeferredPlaceholders: @unchecked Sendable {
         }
     }
 
-    // periphery:ignore - test hook: reports whether a path is remembered
+    /// True when `path` is remembered as an undownloaded placeholder.
     func contains(_ path: String) -> Bool { lock.withLock { paths.contains(path) } }
 
-    /// Drops entries whose file no longer exists, so deleted files cannot fill the set.
-    private func pruneMissing() {
-        let snapshot = lock.withLock { paths }
-        let missing = snapshot.filter { !FileManager.default.fileExists(atPath: $0) }
+    /// Drops entries whose file is gone while its folder is still reachable, so deleted files cannot fill
+    /// the set but an unmounted volume's entries survive. Runs at most once per `minimumInterval`.
+    private func pruneMissing(minimumInterval: TimeInterval) {
+        let snapshot: Set<String>? = lock.withLock {
+            guard Date().timeIntervalSince(lastPrune) >= minimumInterval else { return nil }
+            lastPrune = Date()
+            return paths
+        }
+        guard let snapshot else { return }
+        let fileManager = FileManager.default
+        let missing = snapshot.filter { path in
+            let folder = (path as NSString).deletingLastPathComponent
+            return fileManager.fileExists(atPath: folder) && !fileManager.fileExists(atPath: path)
+        }
         guard !missing.isEmpty else { return }
         lock.withLock {
             paths.subtract(missing)

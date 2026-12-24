@@ -10,6 +10,15 @@ extension FileMonitor {
         return isDirectory && (flags & relevant) != 0
     }
 
+    /// True for a metadata-only change (inode or extended attributes) on a path remembered as an undownloaded
+    /// cloud placeholder, which a provider may have just downloaded in place.
+    nonisolated static func isPlaceholderMetadataChange(
+        flags: FSEventStreamEventFlags, path: String, deferred: DeferredPlaceholders = .shared
+    ) -> Bool {
+        let metadata = UInt32(kFSEventStreamEventFlagItemInodeMetaMod) | UInt32(kFSEventStreamEventFlagItemXattrMod)
+        return (flags & metadata) != 0 && deferred.contains(path)
+    }
+
     /// True for a file event that only reports a rename and whose path no longer exists.
     nonisolated static func renamedAwayFile(isFile: Bool, flags: FSEventStreamEventFlags, exists: Bool) -> Bool {
         let renamed = (flags & UInt32(kFSEventStreamEventFlagItemRenamed)) != 0
