@@ -52,9 +52,14 @@ extension FileScannerProtocol {
 /// Responsible for crawling the file system and identifying files for synchronization.
 struct FileScanner: FileScannerProtocol {
     private let placeholders: CloudPlaceholderGate
+    private let enrolledAt: @Sendable (String) -> Date
 
-    init(placeholders: CloudPlaceholderGate = CloudPlaceholderGate()) {
+    init(
+        placeholders: CloudPlaceholderGate = CloudPlaceholderGate(),
+        enrolledAt: @escaping @Sendable (String) -> Date = { WatchRootEnrollment.date(for: $0) }
+    ) {
         self.placeholders = placeholders
+        self.enrolledAt = enrolledAt
     }
 
     /// Everything about a scan that does not change from one file to the next.
@@ -82,7 +87,7 @@ struct FileScanner: FileScannerProtocol {
         let seen = Mutex<[String: CloudPlaceholderGate.Observation]>([:])
     }
 
-    private func decideFile(url: URL, context: ScanContext) -> ScannedFile? {
+    private func decideFile(url: URL, folderArrival: Date, context: ScanContext) -> ScannedFile? {
         guard let res = try? url.resourceValues(forKeys: [
                 .isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey, .creationDateKey,
                 .contentModificationDateKey, .addedToDirectoryDateKey
@@ -105,9 +110,9 @@ struct FileScanner: FileScannerProtocol {
         guard !context.exclusions.shouldExclude(path: pathStr) else { return nil }
         guard FileManager.default.isReadableFile(atPath: pathStr) else { return nil }
         // Finder/`mv` preserve mtime, so a file dropped into the watch folder while the app was
-        // closed can carry a modification date that predates the last run. Use whichever date is
-        // most recent among the three the filesystem exposes, so the drop itself is never missed.
-        let candidateDates = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate].compactMap { $0 }
+        // closed can carry a modification date that predates the last run. Use whichever date is most
+        // recent among the file's three and its folders' arrival, so the drop itself is never missed.
+        let candidateDates = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate, folderArrival].compactMap { $0 }
         // The cutoff applies first, so a placeholder the user chose to skip is never remembered.
         let isDeferred = placeholders.deferred.contains(pathStr)
         guard Self.passesCutoff(candidateDates.max() ?? .distantPast, isDeferred, context.threshold) else { return nil }
@@ -223,20 +228,27 @@ struct FileScanner: FileScannerProtocol {
         }
 
         var fileBatch: [ScannedFile] = []
+        // Only a scan with a cutoff needs folder arrivals, and those are always over a watch root.
+        var folders = FolderArrivals(since: threshold == nil ? .distantPast : enrolledAt(path.path))
         let batchSize = 100
 
         while let fileURL = enumerator.nextObject() as? URL {
             // Check cancellation periodically
             if Task.isCancelled { return false }
 
-            let isDirectory = (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            if isDirectory, context.exclusions.shouldPruneDirectory(path: fileURL.path) {
-                enumerator.skipDescendants()
-                continue
+            folders.visit(level: enumerator.level)
+            let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .addedToDirectoryDateKey])
+            if values?.isDirectory == true {
+                if context.exclusions.shouldPruneDirectory(path: fileURL.path) {
+                    enumerator.skipDescendants()
+                    continue
+                }
+                folders.enter(level: enumerator.level, added: values?.addedToDirectoryDate)
             }
 
+            let folderArrival = folders.arrival(above: enumerator.level)
             autoreleasepool {
-                if let entry = decideFile(url: fileURL, context: context) {
+                if let entry = decideFile(url: fileURL, folderArrival: folderArrival, context: context) {
                     fileBatch.append(entry)
                 }
             }

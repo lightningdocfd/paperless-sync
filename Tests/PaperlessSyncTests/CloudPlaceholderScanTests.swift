@@ -83,6 +83,73 @@ final class CloudPlaceholderScanTests: XCTestCase {
         XCTAssertFalse(try isQueued("old.pdf"))
     }
 
+    /// A folder moved in while the app is closed keeps its files' dates; only the folder's arrival is new.
+    func testFilesInAFolderMovedInAfterTheCutoffAreScanned() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        let outside = tempDir.appendingPathComponent("outside/batch/inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("h".utf8).write(to: outside.appendingPathComponent("local.pdf"))
+        try Data("i".utf8).write(to: outside.appendingPathComponent("evicted.pdf"))
+        try Data("j".utf8).write(to: root.appendingPathComponent("already-there.pdf"))
+        try await Task.sleep(for: .milliseconds(1200))
+        let cutoff = Date()
+        try await Task.sleep(for: .milliseconds(1200))
+        try FileManager.default.moveItem(
+            at: tempDir.appendingPathComponent("outside/batch"), to: root.appendingPathComponent("batch"))
+        let store = DeferredPlaceholders(fileURL: nil)
+        let gate = CloudPlaceholderGate(isDataless: { $0.hasSuffix("/evicted.pdf") }, deferred: store)
+
+        await FileScanner(placeholders: gate, enrolledAt: { _ in .distantPast }).scanDirectory(
+            path: root, exclusions: .none, initialStatus: .pending, threshold: cutoff,
+            repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
+        )
+
+        XCTAssertTrue(try isQueued("batch/inner/local.pdf"))
+        XCTAssertTrue(store.contains(Self.realPath(root.appendingPathComponent("batch/inner/evicted.pdf").path)))
+        XCTAssertFalse(try isQueued("already-there.pdf"), "A sibling outside the moved folder stays skipped")
+        let skipped = ExistingFilesPolicy.countSkippedFiles(in: root.path, exclusions: .none, olderThan: cutoff)
+        XCTAssertEqual(skipped.count, 1, "The prompt counts only what the scan would skip")
+    }
+
+    /// A subfolder that was already there when watching began must not make its old files new.
+    func testFolderPresentBeforeEnrollmentStaysSkipped() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        let outside = tempDir.appendingPathComponent("outside/batch", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("k".utf8).write(to: outside.appendingPathComponent("old.pdf"))
+        try await Task.sleep(for: .milliseconds(1200))
+        let cutoff = Date()
+        try await Task.sleep(for: .milliseconds(1200))
+        try FileManager.default.moveItem(at: outside, to: root.appendingPathComponent("batch"))
+        try await Task.sleep(for: .milliseconds(1200))
+        let enrolled = Date()
+
+        await FileScanner(
+            placeholders: CloudPlaceholderGate(isDataless: { _ in false }, deferred: DeferredPlaceholders(fileURL: nil)),
+            enrolledAt: { _ in enrolled }
+        ).scanDirectory(
+            path: root, exclusions: .none, initialStatus: .pending, threshold: cutoff,
+            repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
+        )
+
+        XCTAssertFalse(try isQueued("batch/old.pdf"))
+        let skipped = ExistingFilesPolicy.countSkippedFiles(
+            in: root.path, exclusions: .none, olderThan: cutoff, foldersSince: enrolled)
+        XCTAssertEqual(skipped.count, 1, "The prompt still offers it")
+    }
+
+    func testEnrollmentIsRecordedOnceAndForgotten() async throws {
+        let root = tempDir.appendingPathComponent("enrolled").path
+        let first = WatchRootEnrollment.date(for: root)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(WatchRootEnrollment.date(for: root), first)
+        WatchRootEnrollment.forget(root)
+        XCTAssertGreaterThan(WatchRootEnrollment.date(for: root), first)
+        WatchRootEnrollment.forget(root)
+    }
+
     func testOrdinaryFileStillRespectsTheDateCutoff() async throws {
         let root = tempDir.appendingPathComponent("watch", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

@@ -34,6 +34,7 @@ extension SyncSettings {
     }
 
     func removeWatchPath(_ path: String) {
+        WatchRootEnrollment.forget(path)
         permissionManager.removeBookmark(for: path)
     }
 

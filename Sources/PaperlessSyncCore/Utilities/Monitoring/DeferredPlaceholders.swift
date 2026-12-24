@@ -6,17 +6,21 @@ import PaperlessSyncShared
 /// Paths skipped as undownloaded cloud placeholders, remembered across launches so a file that
 /// downloads while the app is closed is still picked up despite dates older than the last run.
 final class DeferredPlaceholders: @unchecked Sendable {
-    // SAFETY: `paths` and `dirty` are only read or written while holding `lock`.
+    // SAFETY: the mutable properties are only read or written while holding `lock`.
     private let lock = NSLock()
     /// Held across snapshot and write so an older snapshot cannot replace a newer file.
     private let saveLock = NSLock()
     /// Each remembered path with the generation of its latest deferral.
     private var paths: [String: UInt64]
     private var nextGeneration: UInt64 = 1
-    private var dirty = false
+    /// Changes not yet in the journal.
+    private var unsaved: [PlaceholderJournal.Change] = []
+    /// Set when the journal cannot be appended to and must be written whole.
+    private var needsRewrite = false
+    private var journalLines = 0
     private var lastPrune = Date.distantPast
     private let isGone: @Sendable (String) -> Bool
-    private let fileURL: URL?
+    private let journal: PlaceholderJournal?
 
     /// Above this many entries, adding one first drops the entries of deleted files. No placeholder is refused.
     private let pruneThreshold: Int
@@ -27,14 +31,18 @@ final class DeferredPlaceholders: @unchecked Sendable {
         isGone: @escaping @Sendable (String) -> Bool = DeferredPlaceholders.isConfirmedDeleted
     ) {
         self.isGone = isGone
-        self.fileURL = fileURL
         self.pruneThreshold = pruneThreshold
-        if let fileURL, let data = try? Data(contentsOf: fileURL),
-           let stored = try? JSONDecoder().decode([String].self, from: data) {
-            paths = Dictionary(uniqueKeysWithValues: Set(stored).map { ($0, 0) })
-        } else {
-            paths = [:]
-        }
+        journal = fileURL.map(PlaceholderJournal.init)
+        let stored = journal?.load() ?? PlaceholderJournal.Contents()
+        paths = Dictionary(uniqueKeysWithValues: stored.paths.map { ($0, 0) })
+        journalLines = stored.lines
+        needsRewrite = stored.damaged
+    }
+
+    /// Queues a change for the next save; callers hold `lock`.
+    private func note(_ path: String, added: Bool) {
+        guard journal != nil else { return }
+        unsaved.append(.init(path: path, added: added))
     }
 
     /// Persists next to the queue database in Application Support.
@@ -50,7 +58,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
         let crowded = lock.withLock { paths.count >= pruneThreshold && paths[path] == nil }
         if crowded { pruneMissing(minimumInterval: 60) }
         lock.withLock {
-            if paths[path] == nil { dirty = true }
+            if paths[path] == nil { note(path, added: true) }
             paths[path] = nextGeneration
             nextGeneration += 1
         }
@@ -62,7 +70,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
         lock.withLock {
             guard let current = paths[path], generation == nil || generation == current else { return false }
             paths[path] = nil
-            dirty = true
+            note(path, added: false)
             return true
         }
     }
@@ -88,7 +96,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
             // A path deferred again since the snapshot has a newer generation and stays.
             for (path, generation) in missing where paths[path] == generation {
                 paths[path] = nil
-                dirty = true
+                note(path, added: false)
             }
         }
     }
@@ -103,22 +111,31 @@ final class DeferredPlaceholders: @unchecked Sendable {
         return true
     }
 
-    /// Writes the set when it changed since the last save; a failed write leaves it pending for the next save
-    /// and returns false.
+    /// Appends the changes since the last save, or rewrites the journal when it is missing, damaged or
+    /// mostly stale. A failed write returns false and leaves the whole list pending for the next save.
     @discardableResult
     func save() -> Bool {
-        saveLock.withLock {
-            let snapshot: [String]? = lock.withLock {
-                guard dirty, fileURL != nil else { return nil }
-                dirty = false
-                return paths.keys.sorted()
+        guard let journal else { return true }
+        return saveLock.withLock {
+            let missing = !journal.exists
+            let (changes, whole): ([PlaceholderJournal.Change], [String]?) = lock.withLock {
+                guard needsRewrite || !unsaved.isEmpty else { return ([], nil) }
+                let changes = PlaceholderJournal.coalesced(unsaved)
+                unsaved = []
+                let stale = journalLines + changes.count > 2 * paths.count + 1_000
+                guard needsRewrite || missing || stale else {
+                    journalLines += changes.count
+                    return (changes, nil)
+                }
+                needsRewrite = false
+                journalLines = paths.count
+                return (changes, Array(paths.keys))
             }
-            guard let snapshot, let fileURL else { return true }
             do {
-                try JSONEncoder().encode(snapshot).write(to: fileURL, options: .atomic)
+                if let whole { try journal.rewrite(whole) } else if !changes.isEmpty { try journal.append(changes) }
                 return true
             } catch {
-                lock.withLock { dirty = true }
+                lock.withLock { needsRewrite = true }
                 Logger.error("Failed to save deferred placeholders: \(error.localizedDescription)", log: .fileMonitor)
                 return false
             }

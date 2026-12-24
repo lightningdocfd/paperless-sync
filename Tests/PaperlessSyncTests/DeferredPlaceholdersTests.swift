@@ -72,6 +72,115 @@ final class DeferredPlaceholdersTests: XCTestCase {
         XCTAssertFalse(store.contains(old))
     }
 
+    func testSavingAppendsInsteadOfRewriting() throws {
+        let url = dir.appendingPathComponent("journal.jsonl")
+        let store = DeferredPlaceholders(fileURL: url)
+        store.add("/a/one.pdf")
+        XCTAssertTrue(store.save())
+        let first = try Data(contentsOf: url)
+        store.add("/a/two.pdf")
+        store.remove("/a/one.pdf")
+        XCTAssertTrue(store.save())
+        let second = try Data(contentsOf: url)
+        XCTAssertTrue(second.starts(with: first), "Earlier bytes are left in place")
+        XCTAssertGreaterThan(second.count, first.count)
+        let reloaded = DeferredPlaceholders(fileURL: url)
+        XCTAssertTrue(reloaded.contains("/a/two.pdf"))
+        XCTAssertFalse(reloaded.contains("/a/one.pdf"))
+    }
+
+    func testAMostlyStaleJournalIsCompacted() throws {
+        let url = dir.appendingPathComponent("journal.jsonl")
+        let store = DeferredPlaceholders(fileURL: url)
+        store.add("/a/kept.pdf")
+        for _ in 0..<600 {
+            store.add("/a/one.pdf")
+            store.save()
+            store.remove("/a/one.pdf")
+            store.save()
+        }
+        // Without compaction the 1,200 saved changes would all still be in the file.
+        XCTAssertLessThan(try String(contentsOf: url, encoding: .utf8).split(separator: "\n").count, 1_010)
+        let reloaded = DeferredPlaceholders(fileURL: url)
+        XCTAssertTrue(reloaded.contains("/a/kept.pdf"))
+        XCTAssertFalse(reloaded.contains("/a/one.pdf"))
+    }
+
+    /// A write cut off mid-line must not corrupt what is appended after it.
+    func testACutOffLineIsRepairedByTheNextSave() throws {
+        let url = dir.appendingPathComponent("journal.jsonl")
+        let store = DeferredPlaceholders(fileURL: url)
+        store.add("/a/one.pdf")
+        store.save()
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{\"path\":\"/a/tor".utf8))
+        try handle.close()
+
+        let reopened = DeferredPlaceholders(fileURL: url)
+        reopened.add("/a/two.pdf")
+        XCTAssertTrue(reopened.save())
+        let final = DeferredPlaceholders(fileURL: url)
+        XCTAssertTrue(final.contains("/a/one.pdf"))
+        XCTAssertTrue(final.contains("/a/two.pdf"))
+    }
+
+    func testAListSavedAsAJSONArrayIsReadAndRewritten() throws {
+        let url = dir.appendingPathComponent("list.json")
+        try JSONEncoder().encode(["/a/one.pdf"]).write(to: url)
+        let store = DeferredPlaceholders(fileURL: url)
+        XCTAssertTrue(store.contains("/a/one.pdf"))
+        store.add("/a/two.pdf")
+        XCTAssertTrue(store.save())
+        let reloaded = DeferredPlaceholders(fileURL: url)
+        XCTAssertTrue(reloaded.contains("/a/one.pdf"))
+        XCTAssertTrue(reloaded.contains("/a/two.pdf"))
+    }
+
+    /// A folder that could not be examined is visited but never entered.
+    func testAnUnexaminedFolderDoesNotInheritItsSiblingsArrival() {
+        let recent = Date()
+        var folders = FolderArrivals()
+        folders.visit(level: 1)
+        folders.enter(level: 1, added: recent)
+        XCTAssertEqual(folders.arrival(above: 2), recent)
+        folders.visit(level: 1)
+        XCTAssertEqual(folders.arrival(above: 2), .distantPast)
+    }
+
+    func testAGapLeftByAnUnexaminedFolderKeepsLevelsAligned() {
+        var folders = FolderArrivals()
+        folders.visit(level: 1)
+        folders.visit(level: 2)
+        folders.enter(level: 2, added: Date())
+        folders.visit(level: 2)
+        XCTAssertEqual(folders.arrival(above: 3), .distantPast, "A sibling must not inherit the arrival")
+    }
+
+    func testChangesToOnePathAreAppendedAsItsFinalState() throws {
+        let url = dir.appendingPathComponent("journal.jsonl")
+        let store = DeferredPlaceholders(fileURL: url)
+        store.add("/a/one.pdf")
+        store.save()
+        store.remove("/a/one.pdf")
+        store.add("/a/one.pdf")
+        store.save()
+        let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertFalse(lines.contains { $0.contains("false") }, "No removal is left to outlive a cut-off addition")
+    }
+
+    func testAnUnreadableListIsRewrittenRatherThanAppendedTo() throws {
+        let url = dir.appendingPathComponent("list.json")
+        try JSONEncoder().encode(["/a/one.pdf"]).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: url.path)
+        let store = DeferredPlaceholders(fileURL: url)
+        store.add("/a/two.pdf")
+        XCTAssertTrue(store.save())
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertTrue(DeferredPlaceholders(fileURL: url).contains("/a/two.pdf"))
+    }
+
     func testFailedSaveIsReported() {
         let store = DeferredPlaceholders(fileURL: dir.appendingPathComponent("nope/state.json"))
         store.add("/a/one.pdf")

@@ -41,7 +41,7 @@ enum ExistingFilesPolicy {
     /// Counts the regular, non-empty, non-excluded files the startup scan would skip as older than `threshold`.
     static func countSkippedFiles(
         in root: String, exclusions: ExclusionEvaluator, olderThan threshold: Date,
-        cap: Int = displayCap, isCancelled: () -> Bool = { Task.isCancelled }
+        foldersSince: Date = .distantPast, cap: Int = displayCap, isCancelled: () -> Bool = { Task.isCancelled }
     ) -> ExistingFileCount {
         let keys: [URLResourceKey] = [
             .isRegularFileKey, .isDirectoryKey, .fileSizeKey, .isSymbolicLinkKey,
@@ -52,17 +52,26 @@ enum ExistingFilesPolicy {
             options: [.skipsHiddenFiles, .skipsPackageDescendants])
         else { return ExistingFileCount(count: 0, isCapped: false) }
         var count = 0
+        var folders = FolderArrivals(since: foldersSince)
         while let url = enumerator.nextObject() as? URL {
             if isCancelled() { break }
+            folders.visit(level: enumerator.level)
             guard let res = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if res.isDirectory == true {
-                if exclusions.shouldPruneDirectory(path: url.path) { enumerator.skipDescendants() }
+                if exclusions.shouldPruneDirectory(path: url.path) {
+                    enumerator.skipDescendants()
+                } else {
+                    folders.enter(level: enumerator.level, added: res.addedToDirectoryDate)
+                }
                 continue
             }
             guard res.isRegularFile == true, res.isSymbolicLink != true, (res.fileSize ?? 0) > 0,
                 !exclusions.shouldExclude(path: url.path)
             else { continue }
-            let newest = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate]
+            let newest = [
+                res.contentModificationDate, res.creationDate, res.addedToDirectoryDate,
+                folders.arrival(above: enumerator.level)
+            ]
                 .compactMap { $0 }.max() ?? .distantPast
             guard newest < threshold else { continue }
             count += 1

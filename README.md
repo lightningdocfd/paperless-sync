@@ -113,6 +113,7 @@ System Settings → Privacy & Security.
 - Behind a single sign-on proxy such as Authentik? See [docs/paperless-behind-sso.md](docs/paperless-behind-sso.md).
 - When you add a folder that already contains files, Paperless Sync asks once whether to upload the
   existing files or only new ones from now on.
+  A subfolder moved in later counts as new, including while the app is closed.
 - It is a single-user app for one Mac. It does not browse or edit your library; the Paperless-ngx web
   interface does that.
 
