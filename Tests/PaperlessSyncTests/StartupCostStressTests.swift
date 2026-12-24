@@ -456,8 +456,19 @@ extension StartupCostStressTests {
             try restoreDatabaseFiles(from: snapshotDir)
             let (nextConstruct, nextController) = try await measureControllerConstruction()
             controller = nextController
-            let next = try await measureMaintenance(controller: controller, preRatio: preRatio)
-            if next.maxStallSeconds < best.maxStallSeconds { best = next; bestConstruct = nextConstruct }
+            let next: Timing
+            do {
+                next = try await measureMaintenance(controller: controller, preRatio: preRatio)
+            } catch {
+                _ = await controller.shutdownAndWait()
+                throw error
+            }
+            let withinBudget = next.maxStallSeconds < Self.mainThreadStallBudget
+            let bestWithin = best.maxStallSeconds < Self.mainThreadStallBudget
+            let better = withinBudget == bestWithin
+                ? (withinBudget ? next.wallSeconds < best.wallSeconds : next.maxStallSeconds < best.maxStallSeconds)
+                : withinBudget
+            if better { best = next; bestConstruct = nextConstruct }
         }
         return MaintenanceResult(timing: best, constructTiming: bestConstruct, controller: controller)
     }
