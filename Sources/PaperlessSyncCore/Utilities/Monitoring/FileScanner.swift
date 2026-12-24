@@ -237,7 +237,7 @@ struct FileScanner: FileScannerProtocol {
         if !fileBatch.isEmpty {
             succeeded = Self.record(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
         }
-        placeholders.deferred.save()
+        succeeded = placeholders.deferred.save() && succeeded
         return succeeded && !Task.isCancelled
     }
 

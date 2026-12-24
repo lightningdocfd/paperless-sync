@@ -62,6 +62,21 @@ final class DeferredPlaceholdersTests: XCTestCase {
         XCTAssertFalse(store.contains(dir.appendingPathComponent("two.pdf").path))
     }
 
+    func testEntriesUnderADeletedFolderArePruned() throws {
+        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
+        store.add(dir.appendingPathComponent("removed-folder/old.pdf").path)
+        let live = dir.appendingPathComponent("live.pdf")
+        try Data("x".utf8).write(to: live)
+        store.add(live.path)
+        XCTAssertTrue(store.contains(live.path), "A deleted folder's entries must not fill the set")
+    }
+
+    func testFailedSaveIsReported() {
+        let store = DeferredPlaceholders(fileURL: dir.appendingPathComponent("nope/state.json"))
+        store.add("/a/one.pdf")
+        XCTAssertFalse(store.save())
+    }
+
     func testUnmountedVolumeEntriesSurvivePruning() throws {
         let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
         let offline = "/Volumes/NoSuchDisk-\(UUID().uuidString)/scan.pdf"

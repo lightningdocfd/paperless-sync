@@ -74,10 +74,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
         }
         guard let snapshot else { return }
         let fileManager = FileManager.default
-        let missing = snapshot.filter { path in
-            let folder = (path as NSString).deletingLastPathComponent
-            return fileManager.fileExists(atPath: folder) && !fileManager.fileExists(atPath: path)
-        }
+        let missing = snapshot.filter { Self.isGone($0, fileManager) }
         guard !missing.isEmpty else { return }
         lock.withLock {
             paths.subtract(missing)
@@ -85,20 +82,32 @@ final class DeferredPlaceholders: @unchecked Sendable {
         }
     }
 
-    /// Writes the set when it changed since the last save; a failed write leaves it pending for the next save.
-    func save() {
+    /// True when `path` is deleted; a path on a `/Volumes` disk that is not mounted is not gone, just unreachable.
+    private static func isGone(_ path: String, _ fileManager: FileManager) -> Bool {
+        guard !fileManager.fileExists(atPath: path) else { return false }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+        if parts.count >= 2, parts[0] == "Volumes" { return fileManager.fileExists(atPath: "/Volumes/" + parts[1]) }
+        return true
+    }
+
+    /// Writes the set when it changed since the last save; a failed write leaves it pending for the next save
+    /// and returns false.
+    @discardableResult
+    func save() -> Bool {
         saveLock.withLock {
             let snapshot: [String]? = lock.withLock {
                 guard dirty, fileURL != nil else { return nil }
                 dirty = false
                 return paths.sorted()
             }
-            guard let snapshot, let fileURL else { return }
+            guard let snapshot, let fileURL else { return true }
             do {
                 try JSONEncoder().encode(snapshot).write(to: fileURL, options: .atomic)
+                return true
             } catch {
                 lock.withLock { dirty = true }
                 Logger.error("Failed to save deferred placeholders: \(error.localizedDescription)", log: .fileMonitor)
+                return false
             }
         }
     }

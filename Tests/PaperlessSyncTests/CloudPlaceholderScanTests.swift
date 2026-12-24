@@ -18,7 +18,7 @@ final class CloudPlaceholderScanTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        database.close()
+        database?.close()
         try? FileManager.default.removeItem(at: tempDir)
     }
 
