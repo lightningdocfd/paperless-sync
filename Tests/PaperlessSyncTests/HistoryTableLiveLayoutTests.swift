@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Live proof for the bug `HistoryColumnWidthTests.testAllColumnsIdealWidthsFitAtMinimumWindowWidth`
 /// guards against: source-level parsing of `.width(min:ideal:max:)` declarations can only check

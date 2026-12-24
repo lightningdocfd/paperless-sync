@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Item 9: `notifyDuplicate` used to call `send(...)` directly — one immediate pop-up per
 /// duplicate file — while Notification Settings promised "Duplicate file detections are silent

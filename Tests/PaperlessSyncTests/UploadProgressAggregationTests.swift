@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 private actor LastProgressReporter: SyncProgressReporting {
     private(set) var last: UploadProgress?

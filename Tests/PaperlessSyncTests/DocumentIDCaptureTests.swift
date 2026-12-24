@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// The engine records the Paperless document id on every confirmation route, and the production
 /// `PaperlessClient` returns it when reached through `any PaperlessUploading`.

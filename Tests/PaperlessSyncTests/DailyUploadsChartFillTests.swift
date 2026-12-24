@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the fix for the Daily Uploads chart drawing one bar spanning the whole plot when only a
 /// single day in the range had uploads. `StatsRepository.getDailyUploads` only returns rows for

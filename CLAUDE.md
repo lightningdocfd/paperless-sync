@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Paperless Sync is a macOS 15+ menu bar app (SwiftUI, Swift 6 language mode, SwiftPM, no third-party dependencies) that watches folders with FSEvents and uploads new files to a Paperless-ngx server through a durable SQLite queue. One executable target (`PaperlessSync`) and one test target (`PaperlessSyncTests`). License is GPL-3.0-only; new Swift files start with `// SPDX-License-Identifier: GPL-3.0-only`.
+Paperless Sync is a macOS 15+ menu bar app (SwiftUI, Swift 6 language mode, SwiftPM, no third-party dependencies) that watches folders with FSEvents and uploads new files to a Paperless-ngx server through a durable SQLite queue. One library target (`PaperlessSyncCore`, all logic), a thin executable target (`PaperlessSyncApp`, product and binary `PaperlessSync`, only calls `runPaperlessSyncApp()`) and one test target (`PaperlessSyncTests`, `@testable import PaperlessSyncCore`). License is GPL-3.0-only; new Swift files start with `// SPDX-License-Identifier: GPL-3.0-only`.
 
 ## Commands
 
@@ -25,7 +25,7 @@ swift run PaperlessSync                   # quick debug run; menu bar and notifi
 
 ## Architecture
 
-All logic lives under `Sources/PaperlessSync/Utilities/`; `Views/` is SwiftUI only. The app is mostly Swift actors plus a `@MainActor` lifecycle layer, wired through `*Dependencies.swift` structs of closures so tests can inject fakes.
+All logic lives under `Sources/PaperlessSyncCore/Utilities/`; `Views/` is SwiftUI only. The app is mostly Swift actors plus a `@MainActor` lifecycle layer, wired through `*Dependencies.swift` structs of closures so tests can inject fakes.
 
 **Pipeline:** `FileMonitor` (FSEvents, recursive, in `Monitoring/`) → event classification/filtering and `FileScanner` startup scans → rows in the SQLite queue (`QueueRepository`) → `SyncEngine` actor claims rows, uploads via `PaperlessTransport`, then settles them.
 

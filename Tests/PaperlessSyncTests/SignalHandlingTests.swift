@@ -3,7 +3,7 @@ import AppKit
 import os
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the fix for a clean `SIGTERM` (from `pkill`, `launchctl stop`, or a logout-triggered kill)
 /// being misreported as a crash on the next launch. `SIGTERM`'s default disposition terminates the

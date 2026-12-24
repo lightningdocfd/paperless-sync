@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// A vault blob that exists but fails to JSON-decode used to fall through to legacy-Keychain

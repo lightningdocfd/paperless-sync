@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Opt-in end-to-end run against a real Paperless-ngx server, through the same code the app uses:
 /// `PaperlessClient` → `SyncEngine` → queue → consume-task confirmation → post-upload action.

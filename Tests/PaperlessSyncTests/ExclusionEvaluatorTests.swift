@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 struct ExclusionEvaluatorTests {
     private static let root = "/Users/Test_User/Scans"

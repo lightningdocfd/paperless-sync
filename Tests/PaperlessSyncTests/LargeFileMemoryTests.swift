@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 private struct NoOpTokenStoreForMemoryTests: APITokenPersisting {
     func persistAPIToken(_ token: String) async {}

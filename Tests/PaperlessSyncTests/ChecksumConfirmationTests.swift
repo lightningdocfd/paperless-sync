@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Coverage for confirming an upload by checksum when the server's 2xx carried no consume-task id
 /// at all (very old servers, or a proxy that rewrites the response body).

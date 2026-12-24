@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 extension ExclusionEvaluator {
     /// An evaluator with no rules and no watch roots (only always-skipped junk is excluded).

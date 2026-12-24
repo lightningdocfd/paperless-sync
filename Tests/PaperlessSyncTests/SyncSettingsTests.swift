@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// `SyncSettings.watchPaths` is derived from `permissionManager.accessibleFolders`, so it holds no
 /// subscription that could keep a `SyncSettings` alive after its last owner releases it.

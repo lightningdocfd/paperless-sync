@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 struct ExclusionDoubleStarTests {
     private static func excluded(_ pattern: String, _ path: String) -> Bool {

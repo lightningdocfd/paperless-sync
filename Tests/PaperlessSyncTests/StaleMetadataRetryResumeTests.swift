@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Stale-metadata retry inside `PaperlessClient.upload`, and checksum resume for a file whose
 /// subfolder was deleted.

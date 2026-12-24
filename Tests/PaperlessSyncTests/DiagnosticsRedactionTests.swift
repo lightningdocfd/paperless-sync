@@ -2,7 +2,7 @@
 import Observation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Proves the "redacted support bundle" advertised in the README actually is one.
 ///

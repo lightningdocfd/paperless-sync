@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Stress, second half: primary/secondary failover and the scope of auth-pause/circuit

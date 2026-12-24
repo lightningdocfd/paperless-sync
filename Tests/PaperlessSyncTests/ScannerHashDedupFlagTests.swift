@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// The scanner's local-hash skip must follow the dedup settings and record why it skipped.
 final class ScannerHashDedupFlagTests: XCTestCase {

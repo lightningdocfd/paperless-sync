@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// A username/password token exchange must never overwrite an API token the user pasted while it was in flight.

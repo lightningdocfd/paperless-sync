@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// `queue.document_id` (schema v11): migration, when it is cleared, and that Clear History keeps it.
 final class DocumentIDPersistenceTests: XCTestCase {

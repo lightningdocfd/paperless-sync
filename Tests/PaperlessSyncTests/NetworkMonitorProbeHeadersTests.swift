@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 struct NetworkMonitorProbeHeadersTests {
     private let headers = ["X-Api-Token": "secret"]

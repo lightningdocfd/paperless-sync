@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 private struct NoOpTokenStore: APITokenPersisting {
     func persistAPIToken(_ token: String) async {}

@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 final class MonitorIntakeResyncTests: XCTestCase {
     private var tempDir: URL!

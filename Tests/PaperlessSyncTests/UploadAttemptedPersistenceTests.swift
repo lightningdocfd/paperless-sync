@@ -2,7 +2,7 @@ import Foundation
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// `queue.upload_attempted` (schema v12): migration, when it is set, and when it is cleared.
 final class UploadAttemptedPersistenceTests: XCTestCase {

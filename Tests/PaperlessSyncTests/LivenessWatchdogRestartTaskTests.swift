@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import os
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Adversarial verification pass over commits 285572b / 6ffaeae / a2503a0 (the liveness

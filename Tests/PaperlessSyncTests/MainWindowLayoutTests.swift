@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the fix in commit 2ce5a1c: `SettingsView`, `HistoryView`, and `StatsView` used to pin their
 /// root view to a fixed `.frame(width:height:)` (680x520, 550x450, 600x650 respectively), so

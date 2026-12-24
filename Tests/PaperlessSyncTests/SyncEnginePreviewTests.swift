@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 // Split out of SyncEngineTests.swift: upload preview, routing, post-upload actions, SHA256

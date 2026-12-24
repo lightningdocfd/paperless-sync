@@ -2,7 +2,7 @@
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Failure notifications and database-error logging on the confirmation and auth-failure paths.
 final class ConfirmationFailureHandlingTests: XCTestCase {

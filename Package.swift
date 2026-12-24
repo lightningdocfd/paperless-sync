@@ -8,13 +8,21 @@ let package = Package(
         .macOS(.v15)
     ],
     products: [
-        .executable(name: "PaperlessSync", targets: ["PaperlessSync"])
+        .executable(name: "PaperlessSync", targets: ["PaperlessSyncApp"])
     ],
     targets: [
         .executableTarget(
-            name: "PaperlessSync",
+            name: "PaperlessSyncApp",
+            dependencies: ["PaperlessSyncCore"],
+            path: "Sources/PaperlessSyncApp",
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ]
+        ),
+        .target(
+            name: "PaperlessSyncCore",
             dependencies: [],
-            path: "Sources/PaperlessSync",
+            path: "Sources/PaperlessSyncCore",
             exclude: ["Resources"],
             swiftSettings: [
                 // Swift 6 language mode: data-race safety is enforced as errors in
@@ -24,7 +32,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaperlessSyncTests",
-            dependencies: ["PaperlessSync"],
+            dependencies: ["PaperlessSyncCore"],
             path: "Tests/PaperlessSyncTests",
             swiftSettings: [
                 .swiftLanguageMode(.v6)

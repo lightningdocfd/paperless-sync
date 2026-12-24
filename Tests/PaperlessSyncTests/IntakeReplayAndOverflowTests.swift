@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Events for an in-flight path are replayed, and an overflow with no drain does not latch the resync.
 final class IntakeReplayAndOverflowTests: XCTestCase {

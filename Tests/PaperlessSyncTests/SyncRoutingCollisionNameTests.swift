@@ -1,4 +1,4 @@
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 // SPDX-License-Identifier: GPL-3.0-only
 import Testing
 

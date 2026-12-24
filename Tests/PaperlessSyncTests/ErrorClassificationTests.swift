@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import Testing
 
 /// Every non-2xx response used to collapse into `NetworkError.serverError`, which the sync engine

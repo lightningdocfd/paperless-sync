@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import Testing
 
 /// Tests for `SyncRouting`'s path-derived metadata extraction: folder/tag names and

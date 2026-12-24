@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Builds live runtimes for the stress and menu tests without touching the user's own database.
 ///

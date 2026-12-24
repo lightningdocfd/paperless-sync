@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 @Suite struct ExclusionTesterTests {
     private let root = "/Users/Test_User/Watch"

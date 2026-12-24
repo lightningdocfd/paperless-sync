@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import CryptoKit
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// SHA-256 of in-memory bytes, for asserting on what `RecordingUploadClient` captured.

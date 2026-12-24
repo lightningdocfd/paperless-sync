@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Covers the login-item behavior in `GeneralSettings.updateLoginItem()`: enabling must only write the plist (never
 /// bootstrap the running app, which would launch a second instance) and clears any prior

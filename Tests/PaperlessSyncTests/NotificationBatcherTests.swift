@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Exercises `NotificationBatcher` directly rather than through `NotificationManager`: `center`
 /// resolves to nil under XCTest (see the `NSClassFromString("XCTest")` guard in

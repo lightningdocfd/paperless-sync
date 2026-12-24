@@ -3,7 +3,7 @@ import Foundation
 import os
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Covers the watchdog's own-stall feedback loop and the grace window after an explained pause.
 struct LivenessWatchdogGraceTests {

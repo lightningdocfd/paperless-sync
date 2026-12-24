@@ -2,7 +2,7 @@
 import AppKit
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// `applicationShouldTerminate` could spawn a second `Task` and
 /// call `NSApp.reply(toApplicationShouldTerminate:)` twice if termination were requested again

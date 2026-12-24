@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import Testing
 
 /// Covers the redaction gaps that `LoggerSecurityTests` did not reach: credentials without an

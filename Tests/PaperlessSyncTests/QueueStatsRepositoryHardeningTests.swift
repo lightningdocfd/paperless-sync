@@ -5,7 +5,7 @@ import SQLite3
 import Synchronization
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// A throwaway on-disk database with the queue, stats and cache repositories over it.
 private struct RepoEnv {

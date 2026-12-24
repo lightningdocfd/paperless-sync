@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 final class PaperlessClientTests: XCTestCase {
   var client: PaperlessClient!

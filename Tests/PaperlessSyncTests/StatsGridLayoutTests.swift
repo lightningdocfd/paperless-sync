@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the fix for Stats cards staying small and left-aligned in a wide window.
 /// `LazyVGrid(.adaptive(minimum:))` computes its column count purely from the available width,

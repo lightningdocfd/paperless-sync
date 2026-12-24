@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Split out of PaperlessClientTests.swift to stay under SwiftLint's type-body-length limit:

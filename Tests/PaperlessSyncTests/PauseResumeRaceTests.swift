@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 private final class Gate: @unchecked Sendable {
     private let lock = NSLock()

@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 private final class TriggerCount: @unchecked Sendable {
     private let lock = NSLock()

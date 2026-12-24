@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Coverage for the gate between "the server accepted the bytes" and "the app may destroy the
 /// user's original".

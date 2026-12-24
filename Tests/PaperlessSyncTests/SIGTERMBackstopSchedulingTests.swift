@@ -2,7 +2,7 @@
 import AppKit
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins `armGracefulTerminationDeadlineBackstop`'s scheduling: the 10s clock must not start at
 /// SIGTERM arrival and stay fixed, since it could fire mid-flush during a shutdown still within

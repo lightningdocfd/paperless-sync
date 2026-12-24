@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Combine
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// "Silent stalls": anything that leaves the app looking alive (menu bar item present,

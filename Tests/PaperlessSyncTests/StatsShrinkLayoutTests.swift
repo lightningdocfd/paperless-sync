@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the grow-then-shrink bug on the Stats tab. Each card grid measured its *own* width to pick
 /// a column count, while every column also declared a `.flexible(minimum:)` floor. Widening the

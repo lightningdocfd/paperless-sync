@@ -5,9 +5,9 @@ import os
 import OSLog
 import SwiftUI
 
-@main
 struct PaperlessSyncApp: App {
     // Use AppDelegate to manage the native StatusItem
+    // periphery:ignore - read by SwiftUI's @NSApplicationDelegateAdaptor, not by our code.
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     private var terminationCancellable: AnyCancellable?
@@ -265,4 +265,10 @@ struct PaperlessSyncApp: App {
                 Self.clearCrashRunningFlagForShutdown()
             }
     }
+}
+
+// periphery:ignore - entry point called from the thin PaperlessSync executable target.
+@MainActor
+public func runPaperlessSyncApp() {
+    PaperlessSyncApp.main()
 }

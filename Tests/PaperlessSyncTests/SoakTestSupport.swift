@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import CryptoKit
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 // Support types for `SoakTests.swift`: a seeded PRNG, a fake Paperless server that plays the same
 // dedup/task-confirmation game the real server does, and the small bookkeeping the driver needs to

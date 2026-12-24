@@ -12,7 +12,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 // MARK: - ac5fb01: empty-file skip ordering and dedup interaction
 

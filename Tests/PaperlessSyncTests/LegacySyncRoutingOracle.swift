@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// A verbatim copy of `SyncRouting` as it existed immediately before `ad0fd7c` (the
 /// "cut redundant symlink resolution and chatty debug logging" refactor), reconstructed from
-/// `git show ad0fd7c^:Sources/PaperlessSync/Utilities/Sync/SyncRouting.swift`.
+/// `git show ad0fd7c^:Sources/PaperlessSyncCore/Utilities/Sync/SyncRouting.swift`.
 ///
 /// This exists purely as a test oracle: `MetadataRoutingVerificationTests` runs a generated
 /// corpus of rule sets and paths through both this type's `decide()` and the current

@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins a regression from 225b42b (replacing the grouped `Form` on the Settings detail pages
 /// with `SettingsPage`/`SettingsCard`, a `ScrollView` + `VStack`).

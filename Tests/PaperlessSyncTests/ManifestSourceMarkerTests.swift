@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// The cached manifest records a hash of its server, never the configured URL (which can carry credentials).
 final class ManifestSourceMarkerTests: XCTestCase {

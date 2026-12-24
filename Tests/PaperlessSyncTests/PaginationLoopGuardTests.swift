@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 struct PaginationLoopGuardTests {
   private func config(for server: LoopbackTestServer) -> UploadConfig {

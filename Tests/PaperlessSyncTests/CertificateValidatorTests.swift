@@ -4,7 +4,7 @@ import Foundation
 import Security
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Coverage for `CertificateValidator`, which backs certificate pinning by extracting the leaf
 /// certificate from a `SecTrust` chain.

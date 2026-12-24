@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 final class DuplicateFilenameVerdictTests: XCTestCase {
     private func state(name: String, result: String, withFileName: Bool = true) -> PaperlessTaskState {

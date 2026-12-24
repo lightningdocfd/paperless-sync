@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Opening a pre-v10 file marks every failed row except auth failures `terminal`.
 final class SchemaV10MigrationTests: XCTestCase {

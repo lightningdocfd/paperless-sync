@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 @Suite struct ExclusionRuleInputTests {
     @Test(arguments: [(".bak", "bak"), ("*.tar.gz", "tar.gz"), ("  ..zip ", "zip")])

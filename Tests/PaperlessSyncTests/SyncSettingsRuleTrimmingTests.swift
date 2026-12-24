@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Tests for the routing-rule setters in `SyncSettings+Rules.swift`. Before this fix, none of the

@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Migrated and decoded rules must keep excluding what the old flat pattern list excluded.
 struct ExclusionMigrationFidelityTests {

@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// SyncSettings.init normalizes and persists the stored archive folder path.
 @MainActor

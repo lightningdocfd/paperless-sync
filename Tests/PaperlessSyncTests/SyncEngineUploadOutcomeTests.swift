@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Audit wave 1: exclusion re-check before upload, edited-file requeue on a failure verdict,
 /// breaker reset on accepted uploads, and the identity re-check before a destructive action.

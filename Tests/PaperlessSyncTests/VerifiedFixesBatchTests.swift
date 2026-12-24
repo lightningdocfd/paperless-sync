@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Backup overwrite, zero-mtime upsert guard, and the off-main failure reset in ConnectionSettings.
 final class BackupOverwriteTests: XCTestCase {

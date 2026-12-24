@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Exercises `HistoryFilterSort.apply` — the pure filter/sort logic behind the History tab's
 /// `Table` — against a fixture of 20 synthetic rows, independent of any live `AppController` or

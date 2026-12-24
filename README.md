@@ -143,9 +143,10 @@ Note that contributions are accepted under the project license below.
 Paperless Sync is a SwiftUI and Swift Package Manager app (Swift 6 language mode), using FSEvents for
 file watching, SQLite for the durable upload queue and URLSession for networking.
 
-- `Sources/PaperlessSync/PaperlessSyncApp.swift`: app entry point
-- `Sources/PaperlessSync/Utilities/`: sync engine, networking, persistence, monitoring, settings
-- `Sources/PaperlessSync/Views/`: SwiftUI views
+- `Sources/PaperlessSyncApp/main.swift`: thin executable that calls `runPaperlessSyncApp()`
+- `Sources/PaperlessSyncCore/PaperlessSyncApp.swift`: SwiftUI app definition
+- `Sources/PaperlessSyncCore/Utilities/`: sync engine, networking, persistence, monitoring, settings
+- `Sources/PaperlessSyncCore/Views/`: SwiftUI views
 - `Tests/PaperlessSyncTests/`: unit, integration and stress tests
 - `docs/`: setup guides
 
@@ -158,4 +159,4 @@ one.
 Paperless Sync is licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`); see [LICENSE](LICENSE). Copyright (C) Paperless Sync contributors.
 
-The app icon (`Sources/PaperlessSync/Resources/icon.png`) is AI-generated artwork.
+The app icon (`Sources/PaperlessSyncCore/Resources/icon.png`) is AI-generated artwork.

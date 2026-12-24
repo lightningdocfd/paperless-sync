@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 struct ExistingFilesPromptQueueTests {
     private let some = ExistingFileCount(count: 3, isCapped: false)

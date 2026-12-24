@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import Testing
 
 /// FSEvents coalesces a burst it cannot deliver into a directory-level event and expects the

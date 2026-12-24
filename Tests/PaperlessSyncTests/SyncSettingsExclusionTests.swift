@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 @MainActor
 final class SyncSettingsExclusionTests: XCTestCase {

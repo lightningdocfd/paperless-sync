@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Paperless-ngx's current `/api/tasks/` row shape nests everything under `result_data` and adds
 /// `related_document_ids`; the legacy `result`/`related_document` fields are absent entirely. This

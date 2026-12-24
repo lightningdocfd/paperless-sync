@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 struct ErrorRedactionAndFilePermissionTests {
     @Test func malformedURLWithCredentialsIsNotEchoed() {

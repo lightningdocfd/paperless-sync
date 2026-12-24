@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// The retry ceiling must be exact: a row that fails its last allowed attempt ends `failed` and
 /// notifies once, never stranded as `pending` with `retries == maxRetries` (which the claim guard

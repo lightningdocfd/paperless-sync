@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// `queue.terminal` is the single persisted verdict that a failed row is final: no later change
 /// to `maxRetries` may revive it, and every writer that moves a row out of `failed` must clear it.

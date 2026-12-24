@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the fix for Settings text fields losing their VoiceOver label after the duplicate-label
 /// fixes in `c878aff` ("stop Settings text fields from drawing a duplicate blue label") and
@@ -32,12 +32,12 @@ final class SettingsAccessibilityLabelTests: XCTestCase {
 
     /// Every Settings view file touched by the duplicate-label fixes.
     private static let affectedFiles = [
-        "Sources/PaperlessSync/Views/AdvancedSettingsView.swift",
-        "Sources/PaperlessSync/Views/ConnectionSettingsView.swift",
-        "Sources/PaperlessSync/Views/CorrespondentSettingsView.swift",
-        "Sources/PaperlessSync/Views/SyncRulesView.swift",
-        "Sources/PaperlessSync/Views/Components/PostUploadActionSection.swift",
-        "Sources/PaperlessSync/Views/Components/Exclusions/ExclusionRuleForm.swift"
+        "Sources/PaperlessSyncCore/Views/AdvancedSettingsView.swift",
+        "Sources/PaperlessSyncCore/Views/ConnectionSettingsView.swift",
+        "Sources/PaperlessSyncCore/Views/CorrespondentSettingsView.swift",
+        "Sources/PaperlessSyncCore/Views/SyncRulesView.swift",
+        "Sources/PaperlessSyncCore/Views/Components/PostUploadActionSection.swift",
+        "Sources/PaperlessSyncCore/Views/Components/Exclusions/ExclusionRuleForm.swift"
     ]
 
     /// Walks up from this test file's `#filePath` to the package root, mirroring

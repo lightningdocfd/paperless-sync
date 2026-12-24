@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the pure decision helper behind the single-instance guard in `PaperlessSyncApp.init()` — a
 /// login item plus a manual `open -n` (or `swift run` alongside the installed app) would

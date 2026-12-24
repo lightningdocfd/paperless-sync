@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// A transient failure of the startup integrity check must never be mistaken for corruption.
 struct DatabaseOpenSafetyTests {

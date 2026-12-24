@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import os
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 // The doubles SyncEngine tests inject. Shared by SyncEngineTests and SyncEnginePreviewTests, and
 // kept out of the test class so its body reads as tests rather than fixtures.

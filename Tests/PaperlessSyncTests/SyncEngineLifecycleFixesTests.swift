@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import os
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Cache stand-in that records manifest writes and answers dedup from its current contents.

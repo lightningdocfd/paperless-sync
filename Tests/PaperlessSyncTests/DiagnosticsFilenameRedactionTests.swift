@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Filenames, quoted names, dotted folders and per-export salting across every file of an exported bundle.
 @MainActor

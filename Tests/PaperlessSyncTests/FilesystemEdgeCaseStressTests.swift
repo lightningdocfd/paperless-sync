@@ -20,7 +20,7 @@ import Darwin
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 // MARK: - Shared token store (file-private, mirrors PaperlessTransportTests.NoOpTokenStore)
 

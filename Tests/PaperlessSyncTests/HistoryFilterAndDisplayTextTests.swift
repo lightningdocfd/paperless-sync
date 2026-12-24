@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Combine
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Pins behavior from the History-table / grouped-Form / status-menu-summary UI rewrite

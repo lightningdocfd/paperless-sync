@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// A client whose task verdicts and mid-flight file edits are scripted by the test.
 private actor OutcomeScriptClient: PaperlessUploading {

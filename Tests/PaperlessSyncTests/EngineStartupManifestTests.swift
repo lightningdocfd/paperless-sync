@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 struct EngineStartupManifestTests {
     private func makeEngine(db: DatabaseManager, provider: any SyncRuntimeConfigProviding) -> (SyncEngine, CacheRepository) {

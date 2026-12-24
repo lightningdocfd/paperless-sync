@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Paperless-ngx 3.x list rows carry checksums only under `versions[]`; hash confirmation and the
 /// manifest must read them and must never confirm on an unmatched row.

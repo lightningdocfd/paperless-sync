@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import Testing
 
 /// The dropped-event, refused-queue and failed-stream paths must not leave state that skips files at the next launch.

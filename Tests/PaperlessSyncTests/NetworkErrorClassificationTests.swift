@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Networking: plain 401s, auth breaker expiry, header names, token-refresh coalescing, pagination.
 struct NetworkErrorClassificationTests {

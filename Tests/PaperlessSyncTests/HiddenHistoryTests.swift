@@ -2,7 +2,7 @@
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// A raw snapshot of one `queue` row's tracking columns, read directly via SQLite so tests can
 /// assert on fields `QueueItem` doesn't expose (`hidden`) without tripping SwiftLint's

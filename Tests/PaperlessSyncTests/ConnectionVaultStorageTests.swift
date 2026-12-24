@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Coverage for where connection settings are stored, and for the vault's forward compatibility.
 ///

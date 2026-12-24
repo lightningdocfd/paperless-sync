@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Rapid monitor start/stop over a registered watch folder must still queue every file exactly once, including files created mid-restart.

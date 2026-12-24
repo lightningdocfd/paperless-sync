@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// A lookup still in flight against the primary must neither answer a secondary lookup nor
 /// seed the cache once the service has moved to the secondary.

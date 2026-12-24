@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Regenerates Sources/PaperlessSync/Resources/AppIcon.icns from the committed 1024x1024 PNG
-# (Sources/PaperlessSync/Resources/icon.png) using sips and iconutil.
+# Regenerates Sources/PaperlessSyncCore/Resources/AppIcon.icns from the committed 1024x1024 PNG
+# (Sources/PaperlessSyncCore/Resources/icon.png) using sips and iconutil.
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SOURCE_ICON="${PROJECT_DIR}/Sources/PaperlessSync/Resources/icon.png"
-OUTPUT_ICNS="${PROJECT_DIR}/Sources/PaperlessSync/Resources/AppIcon.icns"
+SOURCE_ICON="${PROJECT_DIR}/Sources/PaperlessSyncCore/Resources/icon.png"
+OUTPUT_ICNS="${PROJECT_DIR}/Sources/PaperlessSyncCore/Resources/AppIcon.icns"
 ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
 
 if [[ ! -f "${SOURCE_ICON}" ]]; then

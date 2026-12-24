@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 @Suite struct ExclusionRuleHardeningTests {
     private func evaluator(_ kind: CustomExclusionKind, _ value: String) -> ExclusionEvaluator {

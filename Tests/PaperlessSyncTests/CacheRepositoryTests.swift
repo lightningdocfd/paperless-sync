@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Lock-guarded accumulator for values produced by concurrently-executing closures.
 private final class ConcurrentResults<Element>: @unchecked Sendable {

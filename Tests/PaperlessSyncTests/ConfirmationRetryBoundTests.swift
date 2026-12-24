@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the bounds on confirmation re-parking, checksum-poll hardening, the persisted manifest
 /// source URL and the circuit breaker's success rule.

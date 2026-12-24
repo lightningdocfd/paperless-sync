@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// The reachability probe reports a server that never answers as unreachable.
 final class ServerOutageProbeTests: XCTestCase {

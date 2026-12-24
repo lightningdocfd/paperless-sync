@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Covers the quiet-period stabilization logic in `FileEventIntake.stabilize`: a file must not
 /// only hold a stable size across the confirm window, its mtime must also already be old enough

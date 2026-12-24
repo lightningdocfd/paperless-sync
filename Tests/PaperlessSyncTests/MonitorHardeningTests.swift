@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import CoreServices
 import Foundation
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 /// Thread-safe recording repository: tracks `addFile` and removal paths; removals can be slowed.

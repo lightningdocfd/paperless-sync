@@ -3,7 +3,7 @@ import Foundation
 import os
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Credentials reach every client lookup, and `SyncEngine.stop()` waits for the batch body.
 struct SyncCredentialAndStopTests {

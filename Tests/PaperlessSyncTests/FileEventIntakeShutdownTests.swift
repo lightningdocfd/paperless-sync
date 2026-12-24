@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// After `shutdown()`, events still buffered in the stream must never reach the repository.
 struct FileEventIntakeShutdownTests {

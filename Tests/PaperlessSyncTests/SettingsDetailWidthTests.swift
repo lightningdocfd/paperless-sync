@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins the fix for the Settings detail pane staying pinned to a narrow, content-driven column
 /// no matter how wide the main window grew.
@@ -16,7 +16,7 @@ import XCTest
 /// 900pt, 1200pt, and 2000pt outer caps all produced the identical 704pt row width. A `ScrollView`
 /// + `VStack` with the same `.frame(maxWidth: 900)` cap does not have this problem: measured with
 /// the same harness, a `TextField` inside it reached the full 900pt. That is the fix implemented
-/// here — `SettingsPage`/`SettingsCard` (`Sources/PaperlessSync/Views/Components/SettingsCard.swift`)
+/// here — `SettingsPage`/`SettingsCard` (`Sources/PaperlessSyncCore/Views/Components/SettingsCard.swift`)
 /// replace the grouped `Form` on every Settings detail page with a `ScrollView` + `VStack` of
 /// hand-styled cards (header `Label`, rounded background, `Divider` between rows, footer
 /// caption) that reproduces the grouped look without the width cap.
@@ -133,7 +133,7 @@ final class SettingsDetailWidthTests: XCTestCase {
     }
 
     func testSettingsViewUsesProminentDetailSplitStyle() throws {
-        let source = try sourceText("Sources/PaperlessSync/Views/SettingsView.swift")
+        let source = try sourceText("Sources/PaperlessSyncCore/Views/SettingsView.swift")
         XCTAssertTrue(
             source.contains(".navigationSplitViewStyle(.prominentDetail)"),
             "SettingsView must give the detail column priority for extra space — .balanced sizes "
@@ -146,12 +146,12 @@ final class SettingsDetailWidthTests: XCTestCase {
     /// documented above and proven by the pixel measurements in this file.
     func testEveryDetailPageUsesGrowableSettingsPage() throws {
         let pages = [
-            "Sources/PaperlessSync/Views/ConnectionSettingsView.swift",
-            "Sources/PaperlessSync/Views/SyncRulesView.swift",
-            "Sources/PaperlessSync/Views/NotificationSettingsView.swift",
-            "Sources/PaperlessSync/Views/CorrespondentSettingsView.swift",
-            "Sources/PaperlessSync/Views/PowerSettingsView.swift",
-            "Sources/PaperlessSync/Views/AdvancedSettingsView.swift"
+            "Sources/PaperlessSyncCore/Views/ConnectionSettingsView.swift",
+            "Sources/PaperlessSyncCore/Views/SyncRulesView.swift",
+            "Sources/PaperlessSyncCore/Views/NotificationSettingsView.swift",
+            "Sources/PaperlessSyncCore/Views/CorrespondentSettingsView.swift",
+            "Sources/PaperlessSyncCore/Views/PowerSettingsView.swift",
+            "Sources/PaperlessSyncCore/Views/AdvancedSettingsView.swift"
         ]
         for page in pages {
             let source = try sourceText(page)

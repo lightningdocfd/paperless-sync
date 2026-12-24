@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Token and credential calls refuse plain http:// to a non-local host unless the vault allows it.
 final class InsecureHTTPPolicyTests: XCTestCase {

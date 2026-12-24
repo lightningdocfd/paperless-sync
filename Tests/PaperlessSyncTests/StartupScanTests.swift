@@ -6,7 +6,7 @@
 //  Created for verification of startup upload fix.
 //
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 import XCTest
 
 @MainActor

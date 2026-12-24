@@ -3,7 +3,7 @@ import Combine
 import SQLite3
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Covers the queue-retention policy (only finished history is prunable) and the visibility of
 /// `awaiting_confirmation` rows in `UploadStats`.

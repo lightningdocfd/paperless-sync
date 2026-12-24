@@ -2,7 +2,7 @@
 import Security
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 final class KeychainManagerTests: XCTestCase {
 

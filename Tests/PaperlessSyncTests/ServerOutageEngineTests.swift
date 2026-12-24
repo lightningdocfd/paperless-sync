@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// An outage re-queues the row with backoff and no retry spent; genuine failures still spend retries.
 final class ServerOutageEngineTests: XCTestCase {

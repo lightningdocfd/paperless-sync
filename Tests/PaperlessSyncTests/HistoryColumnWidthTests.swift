@@ -23,7 +23,7 @@ final class HistoryColumnWidthTests: XCTestCase {
             .deletingLastPathComponent() // PaperlessSyncTests
             .deletingLastPathComponent() // Tests
             .deletingLastPathComponent() // repo root
-            .appendingPathComponent("Sources/PaperlessSync/Views/HistoryView+Toolbar.swift")
+            .appendingPathComponent("Sources/PaperlessSyncCore/Views/HistoryView+Toolbar.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
 
         // Matches ".width(min: 140, ideal: 220)" and ".width(min: 90, ideal: 110, max: 160)",

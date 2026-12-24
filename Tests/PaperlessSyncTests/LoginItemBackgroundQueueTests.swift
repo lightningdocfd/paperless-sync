@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Records the thread each launchctl runner call ran on; the lock guards every access.
 private final class RunnerProbe: @unchecked Sendable {

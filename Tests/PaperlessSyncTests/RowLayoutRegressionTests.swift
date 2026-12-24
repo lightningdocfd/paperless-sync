@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Pins a second regression from 225b42b (replacing the grouped `Form` on the Settings detail
 /// pages with `SettingsPage`/`SettingsCard`, a `ScrollView` + `VStack`), found by visual
@@ -17,7 +17,7 @@ import XCTest
 /// `ScrollView`/`VStack` (see the measurements below) and every one of them collapsed back to
 /// SwiftUI's bare default: control packed immediately next to its own label at the row's leading
 /// edge, and for `TextField`/`SecureField` the title silently became in-field placeholder text
-/// with no separate visible label at all. `SettingsRow` (`Sources/PaperlessSync/Views/Components/
+/// with no separate visible label at all. `SettingsRow` (`Sources/PaperlessSyncCore/Views/Components/
 /// SettingsCard.swift`) restores the Form spread by hand, and every affected call site on
 /// ConnectionSettingsView, NotificationSettingsView, PowerSettingsView, and
 /// AdvancedSettingsView now goes through it.

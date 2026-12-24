@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import UserNotifications
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Wording, masking and presentation rules for the notification, menu, preview, log and History UI.
 struct UIPolishTests {

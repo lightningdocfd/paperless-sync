@@ -10,7 +10,7 @@
 import Foundation
 import XCTest
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 final class ConfirmationPollBackoffTests: XCTestCase {
 

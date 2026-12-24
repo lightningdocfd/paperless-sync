@@ -87,7 +87,7 @@ rm -rf "${PROJECT_DIR}/build/${EXECUTABLE_NAME}.dSYM"
 dsymutil "${BINARY}" -o "${PROJECT_DIR}/build/${EXECUTABLE_NAME}.dSYM" || { echo "✗ dsymutil failed" >&2; exit 1; }
 strip -x "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}"
 cp "${PROJECT_DIR}/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
-cp "${PROJECT_DIR}/Sources/PaperlessSync/Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+cp "${PROJECT_DIR}/Sources/PaperlessSyncCore/Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 echo -n "APPL????" > "${APP_BUNDLE}/Contents/PkgInfo"
 
 echo "▸ Stripping quarantine attributes..."

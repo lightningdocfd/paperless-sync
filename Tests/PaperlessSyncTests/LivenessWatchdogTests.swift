@@ -3,7 +3,7 @@ import Foundation
 import os
 import Testing
 
-@testable import PaperlessSync
+@testable import PaperlessSyncCore
 
 /// Unit tests for `LivenessWatchdog`, the general answer to "silent stalls": a sync
 /// loop that is technically alive but has stopped starting cycles, with nothing surfacing that
