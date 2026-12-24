@@ -92,7 +92,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
     /// cannot be examined (permissions, I/O), is unreachable, not gone.
     private static func isGone(_ path: String, _ fileManager: FileManager) -> Bool {
         var info = stat()
-        guard lstat(path, &info) != 0, errno == ENOENT else { return false }
+        guard lstat(path, &info) != 0, errno == ENOENT || errno == ENOTDIR else { return false }
         let parts = path.split(separator: "/", omittingEmptySubsequences: true)
         if parts.count >= 2, parts[0] == "Volumes" { return fileManager.fileExists(atPath: "/Volumes/" + parts[1]) }
         return true

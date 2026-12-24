@@ -121,4 +121,17 @@ final class DeferredPlaceholdersTests: XCTestCase {
         store.add(other.path)
         XCTAssertTrue(store.contains(inside.path), "A path that cannot be examined is not a deleted path")
     }
+
+    func testEntriesUnderAParentThatBecameAFileArePruned() throws {
+        let parent = dir.appendingPathComponent("was-a-folder")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let store = DeferredPlaceholders(fileURL: nil, capacity: 1)
+        store.add(parent.appendingPathComponent("held.pdf").path)
+        try FileManager.default.removeItem(at: parent)
+        try Data("x".utf8).write(to: parent)
+        let other = dir.appendingPathComponent("other.pdf")
+        try Data("x".utf8).write(to: other)
+        store.add(other.path)
+        XCTAssertTrue(store.contains(other.path), "An entry whose parent is now a file cannot exist and must free its slot")
+    }
 }
