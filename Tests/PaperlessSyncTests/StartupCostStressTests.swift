@@ -350,16 +350,15 @@ final class StartupCostStressTests: XCTestCase {
         // must be awaited to completion on every exit path, including a `try` that throws below.
         do {
             let maintenance = try await measureMaintenanceBestOf(
-                controller: controller, constructTiming: constructTiming,
+                controller: controller,
                 preRatio: preRatio, snapshotDir: snapshotDir
             )
             controller = maintenance.controller
             let maintenanceTiming = maintenance.timing
-            let keptConstruct = maintenance.constructTiming
             let scanTiming = try await measureStartupScan(controller: controller, fileCount: fileCount)
             let refreshTiming = try await measureFirstRefresh(controller: controller)
 
-            let timings = [openTiming, keptConstruct, maintenanceTiming, scanTiming, refreshTiming]
+            let timings = [openTiming, constructTiming, maintenanceTiming, scanTiming, refreshTiming]
             report(timings: timings, rowCount: rowCount, fileCount: fileCount)
             assertBudgets(timings: timings)
         } catch {
@@ -412,7 +411,6 @@ private struct RetryAbort: Error {}
 extension StartupCostStressTests {
     fileprivate struct MaintenanceResult {
         let timing: Timing
-        let constructTiming: Timing
         let controller: AppController
     }
 
@@ -434,43 +432,40 @@ extension StartupCostStressTests {
         }
     }
 
-    /// Measures (c) up to `maxAttempts` times on a fresh copy of the seeded install and keeps the
-    /// attempt with the smallest main-actor stall: a stall that grows with row count shows up in
-    /// every attempt, while a one-off scheduler hiccup does not. Retries only when over budget, and
-    /// returns the construction timing of the same launch as the kept attempt.
+    /// Measures (c) up to `maxAttempts` times on a fresh copy of the seeded install. The first
+    /// launch's wall time stays in the cold-start total; retries only decide whether the main-actor
+    /// stall reproduces, since a stall that grows with row count shows up in every attempt while a
+    /// one-off scheduler hiccup does not. Retries only when over budget.
     @MainActor
     private func measureMaintenanceBestOf(
-        controller first: AppController, constructTiming firstConstruct: Timing,
+        controller first: AppController,
         preRatio: FreePageRatio, snapshotDir: URL, maxAttempts: Int = 3
     ) async throws -> MaintenanceResult {
         var controller = first
-        var bestConstruct = firstConstruct
-        var best = try await measureMaintenance(controller: controller, preRatio: preRatio)
+        let firstAttempt = try await measureMaintenance(controller: controller, preRatio: preRatio)
+        var minStall = firstAttempt.maxStallSeconds
         var attempt = 1
-        while best.maxStallSeconds >= Self.mainThreadStallBudget, attempt < maxAttempts {
+        while minStall >= Self.mainThreadStallBudget, attempt < maxAttempts {
             attempt += 1
-            print("  (c) attempt \(attempt - 1) stalled \(Int(best.maxStallSeconds * 1000))ms; retrying on a fresh seed copy")
+            print("  (c) attempt \(attempt - 1) stalled \(Int(minStall * 1000))ms; retrying on a fresh seed copy")
             let closed = await controller.shutdownAndWait()
             XCTAssertTrue(closed && !controller.db.isOpen, "previous controller must close before the seed is restored")
             guard closed, !controller.db.isOpen else { throw RetryAbort() }
             try restoreDatabaseFiles(from: snapshotDir)
-            let (nextConstruct, nextController) = try await measureControllerConstruction()
-            controller = nextController
-            let next: Timing
+            controller = try await measureControllerConstruction().1
             do {
-                next = try await measureMaintenance(controller: controller, preRatio: preRatio)
+                let next = try await measureMaintenance(controller: controller, preRatio: preRatio)
+                minStall = min(minStall, next.maxStallSeconds)
             } catch {
                 _ = await controller.shutdownAndWait()
                 throw error
             }
-            let withinBudget = next.maxStallSeconds < Self.mainThreadStallBudget
-            let bestWithin = best.maxStallSeconds < Self.mainThreadStallBudget
-            let better = withinBudget == bestWithin
-                ? (withinBudget ? next.wallSeconds < best.wallSeconds : next.maxStallSeconds < best.maxStallSeconds)
-                : withinBudget
-            if better { best = next; bestConstruct = nextConstruct }
         }
-        return MaintenanceResult(timing: best, constructTiming: bestConstruct, controller: controller)
+        let timing = Timing(
+            name: firstAttempt.name, wallSeconds: firstAttempt.wallSeconds, maxStallSeconds: minStall,
+            excludedFromColdStartTotal: firstAttempt.excludedFromColdStartTotal
+        )
+        return MaintenanceResult(timing: timing, controller: controller)
     }
 }
 
