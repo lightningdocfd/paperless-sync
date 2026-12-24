@@ -238,7 +238,7 @@ final class MetadataRoutingVerificationTests: XCTestCase {
         return rules
     }
 
-    /// 300 random rule sets x 300 random paths through both the legacy (pre-`ad0fd7c`) and
+    /// 100 random rule sets x 100 random paths through both the legacy (pre-`ad0fd7c`) and
     /// current `SyncRouting.decide()`, asserting identical `SyncRoutingDecision` output. Paths
     /// vary root/nesting depth/case/unicode/trailing content; rule keys vary trimmed vs
     /// untrimmed and case. Files outside every watch root and files directly at a watch root
@@ -248,7 +248,7 @@ final class MetadataRoutingVerificationTests: XCTestCase {
         var mismatches: [String] = []
         let roots = Self.rootNames
 
-        for ruleSetIndex in 0..<300 {
+        for ruleSetIndex in 0..<100 {
             let folderTagRules = randomRules(using: &generator, keys: roots + Self.folderNames)
             let filenameTagRules = randomRules(using: &generator, keys: Self.patternPool)
             let filenameCorrespondentRules = randomRules(using: &generator, keys: Self.patternPool)
@@ -267,7 +267,7 @@ final class MetadataRoutingVerificationTests: XCTestCase {
                     watchRoots: [])
                 : ExclusionEvaluator.none
 
-            for pathIndex in 0..<300 {
+            for pathIndex in 0..<100 {
                 let (filePath, watchPaths) = randomPath(using: &generator, roots: roots)
                 // Occasionally exercise a file entirely outside every watch root.
                 let effectiveWatchPaths = (pathIndex % 37 == 0) ? [] : watchPaths

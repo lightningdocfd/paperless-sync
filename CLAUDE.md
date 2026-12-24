@@ -13,14 +13,13 @@ swift build --build-tests                 # CI builds with tests; zero warnings 
 swift test --no-parallel                  # full suite; must be serial (see below)
 swift test --no-parallel --filter 'SomeTests/testName'   # single suite or test
 swiftlint lint --strict                   # any warning fails CI
-find Sources Tests -name "*.swift" -print0 | xargs -0 swift-format lint --configuration .swift-format
 ./scripts/build-app.sh                    # real .app bundle in build/ (ad-hoc signed unless SIGNING_IDENTITY is set)
 swift run PaperlessSync                   # quick debug run; menu bar and notifications need the .app bundle instead
 ```
 
 - Tests must run serially: suites share one Keychain item and the real `NSStatusBar` status item. CI sets `PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER=10` to loosen timing budgets on slow runners.
 - CI also runs Periphery (unused code, config in `.periphery.yml`) after `swift build --build-tests`: `periphery scan --skip-build --index-store-path .build/out --strict --no-superfluous-ignore-comments` (older toolchains use `.build/debug/index/store`).
-- `stress.yml` is manual-only and runs `NuclearStressTests|ChaosTests|LifecycleChurnStressTests`; they are part of a plain local `swift test` too, so expect it to be slow.
+- `stress.yml` runs weekly and on demand: `NuclearStressTests|ChaosTests|LifecycleChurnStressTests|DatabaseScaleAbuseStressTests`. `ci.yml` skips the last two; `release.yml` and a plain local `swift test` run everything, so expect those to be slow.
 - `.swiftlint.yml` thresholds sit at the current worst offender (file ≤ 600 lines, function body ≤ 60, type body ≤ 300, complexity ≤ 10, 5 parameters). They may be tightened but should not be raised, which is why large types are split into `Type+Topic.swift` extensions.
 - Releases: pushing a `v*` tag runs `release.yml`, which requires the tag to equal `CFBundleShortVersionString` in `Info.plist`. Bump `Info.plist` in the release commit (`chore: release X.Y.Z`).
 

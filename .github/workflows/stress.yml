@@ -1,7 +1,10 @@
 name: Stress tests
 
-# Manual only: the long concurrency, chaos and churn suites, which are too slow for every push.
+# Weekly and manual: the long concurrency, chaos, churn and database-scale suites. ci.yml skips the churn
+# and database-scale ones; release.yml runs the full suite.
 on:
+  schedule:
+    - cron: '43 5 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -15,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stress suites
         shell: bash
-        run: swift test --no-parallel --filter 'NuclearStressTests|ChaosTests|LifecycleChurnStressTests' 2>&1 | tee test.log
+        run: swift test --no-parallel --filter 'NuclearStressTests|ChaosTests|LifecycleChurnStressTests|DatabaseScaleAbuseStressTests' 2>&1 | tee test.log
         env:
           PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
       - name: Upload test log

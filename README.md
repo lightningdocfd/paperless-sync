@@ -71,7 +71,8 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 
 Each [release](https://github.com/lightningdocfd/paperless-sync/releases) has a zipped app with a SHA-256
 checksum. It is ad-hoc signed and not notarized, so macOS Gatekeeper will block the first launch:
-right-click the app and choose Open, or build it yourself from source as below.
+right-click the app and choose Open, or build it yourself from source as below. The executable is
+stripped of local symbols; each release also ships a `.dSYM.zip` for reading crash reports.
 
 **You need:** a Mac running macOS 15 or later, Xcode 16 or later (or its command-line tools), and a
 Paperless-ngx server with an API token (create one under your profile in Paperless-ngx).
@@ -128,7 +129,7 @@ Before you open a pull request, please make sure these pass:
 
 ```bash
 swift build          # builds with zero warnings
-swift test           # the full suite, run serially
+swift test --no-parallel   # the full suite; suites share one Keychain item, so run serially
 swiftlint lint --strict
 ```
 

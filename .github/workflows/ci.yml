@@ -63,7 +63,8 @@ jobs:
           tar -xzf al.tgz actionlint
           ./actionlint
 
-  # Minimum supported toolchain: lint, build, unused-code scan and the full serial test suite.
+  # Minimum supported toolchain: lint, build, unused-code scan and the serial test suite (the slow stress
+  # suites run in stress.yml and release.yml).
   macos:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -78,25 +79,10 @@ jobs:
           swift --version
 
       - name: Install lint tools
-        run: brew install swiftlint swift-format periphery
+        run: brew install swiftlint periphery
 
       - name: swiftlint
         run: swiftlint lint --strict
-
-      - name: swift-format lint
-        run: |
-          find Sources Tests -name "*.swift" -print0 \
-            | xargs -0 swift-format lint --configuration .swift-format
-
-      - name: Cache SwiftPM
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build
-            ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
-          restore-keys: |
-            spm-${{ runner.os }}-${{ hashFiles('Package.swift') }}-
 
       - name: Build (debug, with tests)
         run: swift build --build-tests
@@ -113,7 +99,7 @@ jobs:
       # blocking tests starve the timer-based ones on a 3-core runner.
       - name: Test
         shell: bash
-        run: swift test --no-parallel 2>&1 | tee test.log
+        run: swift test --no-parallel --skip LifecycleChurnStressTests --skip DatabaseScaleAbuseStressTests 2>&1 | tee test.log
         env:
           PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
 

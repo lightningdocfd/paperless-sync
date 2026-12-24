@@ -1,11 +1,7 @@
 # Periphery (unused code) configuration. CI runs, after `swift build --build-tests`:
-#   periphery scan --skip-build --index-store-path "$store" \
-#     --strict --baseline .periphery-baseline.json
-# so only findings not already in the baseline fail the job. $store is .build/out with Swift 6.4's
-# default swiftbuild engine, and .build/debug/index/store with older toolchains.
-# Regenerate the baseline after deliberately accepting findings:
-#   periphery scan --skip-build --index-store-path .build/out \
-#     --write-baseline .periphery-baseline.json
+#   periphery scan --skip-build --index-store-path "$store" --strict --no-superfluous-ignore-comments
+# $store is .build/out with Swift 6.4's default swiftbuild engine, and .build/debug/index/store with
+# older toolchains. There is no baseline file: any finding fails the job.
 exclude_tests: true
 # Codable properties are read and written by the synthesized coders, which the index does not see.
 retain_codable_properties: true

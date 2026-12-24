@@ -18,9 +18,7 @@ let package = Package(
             exclude: ["icon.png", "AppIcon.icns"],
             swiftSettings: [
                 // Swift 6 language mode: data-race safety is enforced as errors in
-                // every configuration. This replaces the previous debug-only
-                // `-strict-concurrency=complete` unsafeFlags, which only produced
-                // warnings and also barred the package from being used as a dependency.
+                // every configuration.
                 .swiftLanguageMode(.v6)
             ]
         ),

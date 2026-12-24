@@ -1,11 +1,16 @@
 name: CodeQL
 
-# Static security analysis. Results upload only works on public repositories (or with GitHub
+# Static security analysis on pushes to main, weekly and on demand (not per pull request: the build is slow).
+# Docs-only pushes are skipped, as in ci.yml. Results upload only works on public repositories (or with GitHub
 # Advanced Security), so the job skips itself while the repository is private.
 on:
   push:
     branches: [main]
-  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'LICENSE'
+      - '.github/dependabot.yml'
   schedule:
     - cron: '17 4 * * 1'
   workflow_dispatch:
