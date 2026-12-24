@@ -74,6 +74,13 @@ mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
 cp "${BINARY}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}"
+
+# Symbols go to build/PaperlessSync.dSYM (from the unstripped binary) so crash reports stay
+# readable; the shipped executable is stripped of local symbols.
+echo "▸ Generating dSYM and stripping the executable..."
+rm -rf "${PROJECT_DIR}/build/${EXECUTABLE_NAME}.dSYM"
+dsymutil "${BINARY}" -o "${PROJECT_DIR}/build/${EXECUTABLE_NAME}.dSYM" || { echo "✗ dsymutil failed" >&2; exit 1; }
+strip -x "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}"
 cp "${PROJECT_DIR}/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
 cp "${PROJECT_DIR}/Sources/PaperlessSync/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 echo -n "APPL????" > "${APP_BUNDLE}/Contents/PkgInfo"

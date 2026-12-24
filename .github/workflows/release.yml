@@ -50,6 +50,7 @@ jobs:
           cd build
           ditto -c -k --sequesterRsrc --keepParent "Paperless Sync.app" "PaperlessSync-${TAG}.zip"
           shasum -a 256 "PaperlessSync-${TAG}.zip" > "PaperlessSync-${TAG}.zip.sha256"
+          ditto -c -k --keepParent PaperlessSync.dSYM "PaperlessSync-${TAG}.dSYM.zip"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -57,4 +58,5 @@ jobs:
           files: |
             build/PaperlessSync-${{ github.ref_name }}.zip
             build/PaperlessSync-${{ github.ref_name }}.zip.sha256
+            build/PaperlessSync-${{ github.ref_name }}.dSYM.zip
           generate_release_notes: true
