@@ -32,6 +32,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     private let monitor = NWPathMonitor()
     private let monitorQueue = DispatchQueue(label: "com.paperlesssync.networkmonitor")
     private let locationManager = CLLocationManager()
+    private let locationAuthorizationOverride: (@MainActor () -> CLAuthorizationStatus)?
     private let connectionSettings: ConnectionSettings
     private let syncSettings: SyncSettings
     
@@ -66,6 +67,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             }
         self.connectionSettings = dependencies.connectionSettings
         self.syncSettings = dependencies.syncSettings
+        self.locationAuthorizationOverride = dependencies.locationAuthorization
         super.init()
         
         monitor.pathUpdateHandler = { [weak self] path in
@@ -321,7 +323,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         // Without location permission, `CWInterface.ssid()` always returns nil on macOS 14+, so
         // "no SSID" here is not necessarily "wrong network" — surface it distinctly so the UI can
         // tell the user to grant permission instead of implying they are on the wrong Wi-Fi.
-        if locationManager.authorizationStatus == .notDetermined {
+        if (locationAuthorizationOverride?() ?? locationManager.authorizationStatus) == .notDetermined {
             applyPauseReason(.locationPermissionNotDetermined)
             Logger.info("Auto-paused: location permission not yet determined; SSID unavailable", log: .network)
             return

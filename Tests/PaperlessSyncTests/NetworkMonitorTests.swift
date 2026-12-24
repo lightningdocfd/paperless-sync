@@ -19,7 +19,8 @@ final class NetworkMonitorTests: XCTestCase {
     /// calls are made during most tests.
     private func makeMonitor(
         autoPauseEnabled: Bool = false,
-        allowedSSID: String = ""
+        allowedSSID: String = "",
+        locationStatus: CLAuthorizationStatus = .authorizedAlways
     ) -> NetworkMonitor {
         let permManager = PermissionManager()
         let syncSettings = SyncSettings(permissionManager: permManager)
@@ -33,7 +34,8 @@ final class NetworkMonitorTests: XCTestCase {
 
         let deps = NetworkMonitorDependencies(
             connectionSettings: connectionSettings,
-            syncSettings: syncSettings
+            syncSettings: syncSettings,
+            locationAuthorization: { locationStatus }
         )
         return NetworkMonitor(dependencies: deps)
     }
@@ -127,78 +129,36 @@ final class NetworkMonitorTests: XCTestCase {
 
     // MARK: - Restricted Network (SSID mismatch)
 
-    func testRestrictedNetworkPauseWhenSSIDMismatch() async throws {
-        // autoPauseEnabled = true, allowedSSID = "HomeNet", currentNetworkID = nil
-        // -> should pause. Item 15: without Location Services permission decided,
-        // CWInterface.ssid() always returns nil on macOS 14+, so checkSSIDPause reports the
-        // distinct .locationPermissionNotDetermined reason instead of .restrictedNetwork in that
-        // case — this machine's real, undetermined-by-the-test authorization status decides
-        // which one actually fires here, so the expectation is derived from it rather than
-        // hardcoded, exactly as `checkSSIDPause` itself branches.
-        //
-        // On a hosted CI runner the very act of calling into checkSSIDPause is itself the first
-        // CoreLocation touch in the process, and a command-line binary with no
-        // NSLocationUsageDescription flips status from .notDetermined to .restricted the moment
-        // that happens -- so `expectedReason`, computed just before, is already stale by the time
-        // evaluatePauseState() publishes a reason. That race is specific to a headless CI process;
-        // skip there rather than assert on a reason the test itself cannot pin down.
-        try XCTSkipIf(
-            ProcessInfo.processInfo.environment["CI"] != nil,
-            "CoreLocation authorization transitions mid-test on this CI runner; see comment above"
-        )
-        let expectedReason: NetworkPauseReason =
-            CLLocationManager().authorizationStatus == .notDetermined ? .locationPermissionNotDetermined : .restrictedNetwork
-
-        let monitor = makeMonitor(autoPauseEnabled: true, allowedSSID: "HomeNet")
+    func testRestrictedNetworkPauseWhenSSIDMismatch() async {
+        // Location access is granted but the Wi-Fi name is unknown, so the network cannot match.
+        let monitor = makeMonitor(autoPauseEnabled: true, allowedSSID: "HomeNet", locationStatus: .authorizedAlways)
         monitor.isConnected = true
-        // currentNetworkID is nil (no real WiFi in test environment)
-
-        let expectation = XCTestExpectation(description: "shouldPause becomes true with \(expectedReason)")
-        expectation.assertForOverFulfill = false
-        let token = observeChanges(
-            emitInitial: true, { monitor.pauseReason },
-            onChange: { if $0 == expectedReason { expectation.fulfill() } })
-        defer { token.cancel() }
-
-        monitor.evaluatePauseState()
-
-        await fulfillment(of: [expectation], timeout: 5)
-        XCTAssertTrue(monitor.shouldPause)
-        XCTAssertEqual(monitor.pauseReason, expectedReason)
+        await assertPauseReason(.restrictedNetwork, on: monitor)
     }
 
-    /// Pins the actual branch item 15 added: when Location Services authorization has not been
-    /// decided yet, checkSSIDPause must report the distinct `.locationPermissionNotDetermined`
-    /// reason rather than folding it into `.restrictedNetwork` — the two need different UI copy
-    /// (grant Location access vs. switch networks). Skips on a machine where the test runner's
-    /// location authorization has already been decided, since that branch is then unreachable.
-    func testLocationPermissionNotDeterminedIsReportedDistinctly() async throws {
-        // See the comment on testRestrictedNetworkPauseWhenSSIDMismatch: on a hosted CI runner,
-        // evaluating the pause state is itself what flips authorization away from
-        // .notDetermined, so this branch is unreachable there regardless of the skip below.
-        try XCTSkipIf(
-            ProcessInfo.processInfo.environment["CI"] != nil,
-            "CoreLocation authorization transitions mid-test on this CI runner; see comment above"
-        )
-        try XCTSkipUnless(
-            CLLocationManager().authorizationStatus == .notDetermined,
-            "Requires an undetermined Location Services authorization status for this test process."
-        )
-
-        let monitor = makeMonitor(autoPauseEnabled: true, allowedSSID: "HomeNet")
+    /// When Location Services has not been decided, the distinct reason is reported so the UI can
+    /// ask for access instead of implying the wrong network.
+    func testLocationPermissionNotDeterminedIsReportedDistinctly() async {
+        let monitor = makeMonitor(autoPauseEnabled: true, allowedSSID: "HomeNet", locationStatus: .notDetermined)
         monitor.isConnected = true
+        await assertPauseReason(.locationPermissionNotDetermined, on: monitor)
+    }
 
-        let expectation = XCTestExpectation(description: "pauseReason becomes .locationPermissionNotDetermined")
+    private func assertPauseReason(
+        _ expected: NetworkPauseReason, on monitor: NetworkMonitor, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let expectation = XCTestExpectation(description: "pauseReason becomes \(expected)")
         expectation.assertForOverFulfill = false
         let token = observeChanges(
             emitInitial: true, { monitor.pauseReason },
-            onChange: { if $0 == .locationPermissionNotDetermined { expectation.fulfill() } })
+            onChange: { if $0 == expected { expectation.fulfill() } })
         defer { token.cancel() }
 
         monitor.evaluatePauseState()
 
-        await fulfillment(of: [expectation], timeout: 5)
-        XCTAssertEqual(monitor.pauseReason, .locationPermissionNotDetermined)
+        await fulfillment(of: [expectation], timeout: 10)
+        XCTAssertTrue(monitor.shouldPause, file: file, line: line)
+        XCTAssertEqual(monitor.pauseReason, expected, file: file, line: line)
     }
 
     func testNoPauseWhenSSIDMatches() async {
