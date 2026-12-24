@@ -45,12 +45,13 @@ struct CloudPlaceholderGate: Sendable {
     /// Records a placeholder as deferred. A path that was deferred reports `formerPlaceholder` until
     /// `accountedFor` is called, so the deferral outlives a failed queue write.
     func observe(_ path: String) -> Observation {
+        // The generation is read first, so a deferral recorded while the file is examined is never paired with a stale result.
+        let generation = deferred.generation(of: path)
         if isDataless(path) {
             deferred.add(path)
             return Observation(state: .placeholder, generation: nil)
         }
-        guard let generation = deferred.generation(of: path) else { return Observation(state: .local, generation: nil) }
-        return Observation(state: .formerPlaceholder, generation: generation)
+        return Observation(state: generation == nil ? .local : .formerPlaceholder, generation: generation)
     }
 
     /// Forgets the deferral that `observation` saw once the queue has accepted the file; a newer

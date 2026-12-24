@@ -100,24 +100,23 @@ extension QueueRepository {
         }
     }
 
-    /// The paths in `files` that are not in `kept`.
-    static func paths(of files: [ScannedFile], notIn kept: [ScannedFile]) -> [String] {
-        let keptPaths = Set(kept.map(\.path))
-        return files.map(\.path).filter { !keptPaths.contains($0) }
-    }
-
     /// A full queue still updates paths it already holds; only new paths consume `remainingSpace`.
-    func filesToAdd(db: OpaquePointer?, files: [ScannedFile], remainingSpace: Int) throws -> [ScannedFile] {
+    func filesToAdd(
+        db: OpaquePointer?, files: [ScannedFile], remainingSpace: Int
+    ) throws -> (selected: [ScannedFile], refusedPaths: [String]) {
         var space = remainingSpace
         var selected: [ScannedFile] = []
+        var refusedPaths: [String] = []
         for file in files {
             let exists = try pathExists(db: db, path: file.path)
             if exists || space > 0 {
                 if !exists { space -= 1 }
                 selected.append(file)
+            } else {
+                refusedPaths.append(file.path)
             }
         }
-        return selected
+        return (selected, refusedPaths)
     }
 
     /// Resets processing items whose lease is older than `leaseTimeout` seconds.

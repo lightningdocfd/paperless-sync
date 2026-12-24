@@ -77,7 +77,7 @@ final class QueueRepository: @unchecked Sendable {
     func addFilesWithStatus(_ files: [ScannedFile], bypassDebounce: Bool = false) throws -> Int {
         try dbManager.sync { db in
             let currentCount = try countInternal(db: db, status: nil)
-            let toAdd = try filesToAdd(db: db, files: files, remainingSpace: max(0, Self.maxQueueSize - currentCount))
+            let (toAdd, refusedPaths) = try filesToAdd(db: db, files: files, remainingSpace: max(0, Self.maxQueueSize - currentCount))
             let refused = files.count - toAdd.count
             if refused > 0 {
                 noteCapacityRefusal(count: refused)
@@ -86,7 +86,7 @@ final class QueueRepository: @unchecked Sendable {
             }
 
             if toAdd.isEmpty {
-                if refused > 0 { throw DatabaseError.queueFull(refused: refused, refusedPaths: Self.paths(of: files, notIn: toAdd)) }
+                if refused > 0 { throw DatabaseError.queueFull(refused: refused, refusedPaths: refusedPaths) }
                 return 0
             }
 
@@ -111,7 +111,7 @@ final class QueueRepository: @unchecked Sendable {
                 notifications.send()
             }
             // The paths that fit are stored above; the throw tells the scanner this batch was cut short.
-            if refused > 0 { throw DatabaseError.queueFull(refused: refused, refusedPaths: Self.paths(of: files, notIn: toAdd)) }
+            if refused > 0 { throw DatabaseError.queueFull(refused: refused, refusedPaths: refusedPaths) }
             return addedCount
         }
     }

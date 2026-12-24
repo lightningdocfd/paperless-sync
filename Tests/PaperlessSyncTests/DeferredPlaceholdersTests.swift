@@ -120,6 +120,16 @@ final class DeferredPlaceholdersTests: XCTestCase {
         XCTAssertFalse(store.contains("/a/one.pdf"), "A current observation clears it")
     }
 
+    /// A deferral recorded while a file is being examined must not be cleared by that examination.
+    func testADeferralRecordedDuringTheCheckSurvives() {
+        let store = DeferredPlaceholders(fileURL: nil)
+        store.add("/a/one.pdf")
+        let racing = CloudPlaceholderGate(isDataless: { path in store.add(path); return false }, deferred: store)
+        let observed = racing.observe("/a/one.pdf")
+        racing.accountedFor("/a/one.pdf", observed)
+        XCTAssertTrue(store.contains("/a/one.pdf"), "The deferral added mid-check is newer than the observation")
+    }
+
     func testEntriesInAnUnreadableFolderSurvivePruning() throws {
         let folder = dir.appendingPathComponent("locked", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
