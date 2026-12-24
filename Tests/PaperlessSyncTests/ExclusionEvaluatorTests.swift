@@ -36,10 +36,6 @@ struct ExclusionEvaluatorTests {
         .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/x.tmp", excluded: true),
         .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/~$report.docx", excluded: true),
         .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/.~lock.report.odt#", excluded: true),
-        .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/invoice.pdf.crdownload", excluded: true),
-        .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/invoice.pdf.part", excluded: true),
-        .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/invoice.pdf.opdownload", excluded: true),
-        .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/invoice.pdf.download", excluded: true),
         .init(category: .temporaryFiles, path: "/Users/Test_User/Scans/template.pdf", excluded: false),
         .init(category: .systemFiles, path: "/Users/Test_User/Scans/Thumbs.db", excluded: true),
         .init(category: .systemFiles, path: "/Users/Test_User/Scans/desktop.ini", excluded: true),
@@ -172,10 +168,18 @@ struct ExclusionEvaluatorTests {
 
     // MARK: - Junk
 
-    @Test(arguments: [".DS_Store", ".localized", "._photo.jpg", ".ds_store"])
+    @Test(arguments: [
+        ".DS_Store", ".localized", "._photo.jpg", ".ds_store",
+        "invoice.pdf.crdownload", "invoice.pdf.opdownload", "invoice.pdf.download", "INVOICE.PDF.CRDOWNLOAD"
+    ])
     func systemJunkIsAlwaysSkipped(_ name: String) {
         let evaluator = Self.evaluator()
         #expect(evaluator.reason(forPath: "/Users/Test_User/Scans/\(name)") == .systemJunk)
+    }
+
+    @Test(arguments: ["invoice.pdf", "download.pdf", "downloads.txt", "song.part"])
+    func ordinaryNamesAreNotJunk(_ name: String) {
+        #expect(!Self.evaluator().shouldExclude(path: "/Users/Test_User/Scans/\(name)"))
     }
 
     @Test func emptyRulesExcludeOrdinaryFiles() {

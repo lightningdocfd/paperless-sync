@@ -358,15 +358,18 @@ private struct TLSSection: View {
         VStack(alignment: .leading, spacing: 6) {
             TextField(
                 "", text: $settings.pinnedCertificateSHA256,
-                prompt: Text("SHA-256 fingerprint (e.g. from openssl x509 -fingerprint -sha256)")
+                prompt: Text("SHA-256 of the certificate or of its public key")
             )
             .labelsHidden()
             .accessibilityLabel(Text("Pinned Certificate SHA-256 Fingerprint"))
             .textFieldStyle(.roundedBorder)
             .font(.system(.caption, design: .monospaced))
             Text("""
-            Only this exact certificate will be accepted; colons and whitespace are stripped \
-            automatically. Rotating the server's certificate will require updating this value.
+            Only a certificate that matches is accepted, by its own fingerprint \
+            (openssl x509 -fingerprint -sha256) or by its public key's fingerprint \
+            (openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256). \
+            Colons and whitespace are stripped. A renewed certificate matches a public-key pin only \
+            if it keeps the same key; otherwise this value must be updated.
             """)
                 .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
         }

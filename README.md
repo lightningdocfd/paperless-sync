@@ -36,10 +36,13 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 
 **Folder watching**
 - Watch any number of folders, including their sub-folders
-- Waits until a file has finished being written before uploading it, so half-saved scans are never sent
+- Waits until a file has finished being written before uploading it, so half-saved scans are never sent;
+  unfinished browser downloads (`.crdownload`, `.opdownload`, `.download`) are always skipped
 - Built-in exclusions for archives, temporary files, system files, developer folders, images and
   audio/video, plus your own rules by extension, folder or filename, with a tester that shows what
   would be skipped
+- Files that iCloud Drive or another cloud provider has not downloaded yet are left alone, so
+  scanning never forces a download; they are picked up once they are on the Mac
 - Folders on drives that are not mounted are remembered and never lose their history
 
 **Organizing**
@@ -49,7 +52,7 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 
 **Reliable uploading**
 - Token or username and password sign-in, an optional second server address for when you are away
-  from home, custom headers, self-signed certificate support and certificate pinning
+  from home, custom headers, self-signed certificate support and certificate pinning (by certificate or public-key fingerprint)
 - Automatic retry with back-off, and a circuit breaker that stops hammering a server that is down
 - When the server is simply unreachable, uploads wait quietly instead of counting as failures
 - Optional post-upload action: keep the original, move it to an archive folder, or move it to the Trash

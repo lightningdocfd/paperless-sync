@@ -265,8 +265,12 @@ struct ExclusionEvaluator: Sendable {
 
     // MARK: - Helpers
 
+    /// Extensions browsers give a file until the download finishes (Chrome/Edge, Opera, Safari).
+    private static let unfinishedDownloadSuffixes = [".crdownload", ".opdownload", ".download"]
+
     private static func isSystemJunk(_ lowerName: String) -> Bool {
         lowerName == ".ds_store" || lowerName == ".localized" || lowerName.hasPrefix("._")
+            || unfinishedDownloadSuffixes.contains { lowerName.hasSuffix($0) }
     }
 
     private static func addIfAbsent(

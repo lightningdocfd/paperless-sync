@@ -254,7 +254,7 @@ func testPaperlessConnection(
 /// URLSessionDelegate that enforces certificate pinning and/or accepts self-signed certificates.
 ///
 /// Behaviour matrix:
-/// - `pinnedSHA256` non-empty  → compare leaf-cert SHA-256; cancel on mismatch.
+/// - `pinnedSHA256` non-empty  → compare leaf-cert and public-key SHA-256; cancel if neither matches.
 /// - `allowSelfSigned` true    → accept any certificate via `useCredential`.
 /// - neither set               → fall through to system validation.
 ///
@@ -274,6 +274,14 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
 
     enum TrustDecision: Equatable {
         case acceptAny, system, comparePin, reject
+    }
+
+    /// True when `pin` equals the SHA-256 of the whole certificate or of its public key.
+    static func pinMatches(pin: String, certificateDER: Data) -> Bool {
+        let wanted = pin.lowercased()
+        let whole = CryptoKit.SHA256.hash(data: certificateDER).map { String(format: "%02x", $0) }.joined()
+        if whole == wanted { return true }
+        return CertificateValidator.publicKeySHA256Hex(ofCertificateDER: certificateDER) == wanted
     }
 
     /// Maps the TLS policy to a decision; a non-empty pin that is not 64 hex chars can never match
@@ -356,7 +364,7 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
             let certData = SecCertificateCopyData(leafCert) as Data
             let digest = CryptoKit.SHA256.hash(data: certData)
             let hexFingerprint = digest.map { String(format: "%02x", $0) }.joined()
-            if hexFingerprint.lowercased() == pinnedSHA256.lowercased() {
+            if Self.pinMatches(pin: pinnedSHA256, certificateDER: certData) {
                 completionHandler(.useCredential, URLCredential(trust: serverTrust))
             } else {
                 Logger.warning(

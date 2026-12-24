@@ -38,7 +38,7 @@ enum ExclusionCategory: String, CaseIterable, Codable, Sendable, Identifiable {
     var extensions: [String] {
         switch self {
         case .archives: return ["zip", "tar", "gz", "rar", "7z", "bz2"]
-        case .temporaryFiles: return ["tmp", "temp", "crdownload", "part", "download", "opdownload", "partial"]
+        case .temporaryFiles: return ["tmp", "temp"]
         case .systemFiles, .developerFolders: return []
         case .images: return ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "svg", "webp", "heic"]
         case .audioVideo:
@@ -184,7 +184,7 @@ struct ExclusionRules: Codable, Equatable, Sendable {
 
 /// Why a path was excluded, for the tester and logs.
 enum ExclusionReason: Equatable, Sendable {
-    /// .DS_Store, .localized and AppleDouble "._" files, always skipped.
+    /// .DS_Store, .localized, AppleDouble "._" files and unfinished browser downloads, always skipped.
     case systemJunk
     case category(ExclusionCategory)
     case custom(CustomExclusionRule)

@@ -36,7 +36,7 @@ struct ExclusionMigrationFidelityTests {
         #expect(rule?.needsReview == false)
     }
 
-    @Test(arguments: ["scan.tif", "song.part", "pkg.tgz", "dl.crdownload"])
+    @Test(arguments: ["scan.tif", "song.part", "pkg.tgz"])
     func categoriesDoNotExcludeMoreThanTheOldPresets(_ name: String) {
         let rules = ExclusionRules(categories: Set(ExclusionCategory.allCases))
         #expect(!ExclusionEvaluator(rules: rules, watchRoots: [Self.root]).shouldExclude(path: "\(Self.root)/\(name)"))
