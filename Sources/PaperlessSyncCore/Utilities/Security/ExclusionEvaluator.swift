@@ -125,7 +125,8 @@ struct ExclusionEvaluator: Sendable {
         let (relative, components) = split(lower)
         guard let filename = components.last else { return nil }
 
-        if Self.isSystemJunk(filename) { return .systemJunk }
+        if Self.isSystemJunk(filename) || Self.isUnfinishedDownload(lowerName: filename, path: path)
+            || components.dropLast().contains(where: { $0.hasSuffix(".download") }) { return .systemJunk }
 
         for component in components.dropLast() {
             if let reason = folderNames[component] { return reason }
@@ -270,7 +271,15 @@ struct ExclusionEvaluator: Sendable {
 
     private static func isSystemJunk(_ lowerName: String) -> Bool {
         lowerName == ".ds_store" || lowerName == ".localized" || lowerName.hasPrefix("._")
-            || unfinishedDownloadSuffixes.contains { lowerName.hasSuffix($0) }
+    }
+
+    /// True for a browser's unfinished download: a file with one of the suffixes, or Safari's `.download`
+    /// bundle folder. An ordinary folder that merely ends in another suffix is still scanned.
+    private static func isUnfinishedDownload(lowerName: String, path: String) -> Bool {
+        guard let suffix = unfinishedDownloadSuffixes.first(where: { lowerName.hasSuffix($0) }) else { return false }
+        var isDirectory: ObjCBool = false
+        let isFolder = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        return !isFolder || suffix == ".download"
     }
 
     private static func addIfAbsent(

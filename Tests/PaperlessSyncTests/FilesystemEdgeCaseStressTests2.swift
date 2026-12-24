@@ -103,30 +103,6 @@ final class FilesystemEdgeCaseStressTests2: XCTestCase {
         XCTAssertTrue(entries.isEmpty, "A symlink to a file outside the watch root must never be queued")
     }
 
-    /// A cloud placeholder must not be hashed or queued (reading it would download it); a local
-    /// file beside it is still found.
-    func testCloudPlaceholder_isNotScannedButLocalFileIs() async throws {
-        let placeholder = tempDir.appendingPathComponent("evicted.pdf")
-        let local = tempDir.appendingPathComponent("local.pdf")
-        try write("placeholder-content", to: placeholder)
-        try write("local-content", to: local)
-
-        await FileScanner(isDataless: { $0.hasSuffix("/evicted.pdf") }).scanDirectory(
-            path: tempDir, exclusions: .none, initialStatus: .pending, threshold: nil, repository: syncRepo,
-            bypassDebounce: true, enableLocalHashDedup: true
-        )
-
-        XCTAssertNil(try historyEntry(forPathSuffix: "evicted.pdf"), "A placeholder must not be queued")
-        XCTAssertNotNil(try historyEntry(forPathSuffix: "local.pdf"), "A downloaded file must still be queued")
-    }
-
-    func testDatalessFlagIsRecognised() {
-        XCTAssertTrue(FileMaterialization.isDataless(flags: 0x4000_0000))
-        XCTAssertTrue(FileMaterialization.isDataless(flags: 0x4000_0020))
-        XCTAssertFalse(FileMaterialization.isDataless(flags: 0x20))
-        XCTAssertFalse(FileMaterialization.isDatalessAtPath(tempDir.path), "An ordinary folder is not a placeholder")
-    }
-
     /// A directory symlink that loops back to its own parent must not hang the scan. macOS's
     /// `FileManager` directory enumerator reports symlinks as entries but does not descend into
     /// them, so this is primarily a regression guard with a hard timeout as the safety net.

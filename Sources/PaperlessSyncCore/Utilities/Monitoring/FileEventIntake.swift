@@ -75,8 +75,7 @@ actor FileEventIntake {
     private var droppedEventCount = 0
     /// Asks the owner for a full rescan; invoked once per burst of dropped events.
     private let resync: @Sendable () -> Void
-    /// Reports whether a path is a cloud placeholder; injectable so tests need no real placeholder.
-    private let isDataless: @Sendable (String) -> Bool
+    private let placeholders: CloudPlaceholderGate
     private var resyncRequested = false
     // periphery:ignore - test hook: reports the latched-resync state
     /// True while a resync request is latched awaiting the drain that re-arms it.
@@ -107,9 +106,9 @@ actor FileEventIntake {
         minimumQuietPeriod: TimeInterval = FileEventIntake.defaultMinimumQuietPeriod,
         maxPendingPaths: Int = FileEventIntake.maxPendingPathsDefault,
         maxUnstablePaths: Int? = nil,
-        isDataless: @escaping @Sendable (String) -> Bool = FileMaterialization.isDatalessAtPath
+        placeholders: CloudPlaceholderGate = CloudPlaceholderGate()
     ) {
-        self.isDataless = isDataless
+        self.placeholders = placeholders
         self.syncRepo = syncRepo
         self.resync = resync
         self.settleDelay = settleDelay
@@ -335,7 +334,9 @@ actor FileEventIntake {
 
     /// True for a cloud placeholder; a later event or scan queues the file once it is downloaded.
     private func isUndownloadedPlaceholder(_ path: String) -> Bool {
-        guard isDataless(path) else { return false }
+        let state = placeholders.state(of: path)
+        if state != .local { placeholders.deferred.save() }
+        guard state == .placeholder else { return false }
         Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(path))", log: .fileMonitor)
         return true
     }

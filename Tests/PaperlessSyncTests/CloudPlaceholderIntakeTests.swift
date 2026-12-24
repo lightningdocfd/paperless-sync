@@ -24,7 +24,9 @@ final class CloudPlaceholderIntakeTests: XCTestCase {
         let intake = FileEventIntake(
             syncRepo: mockRepo, settleDelay: .milliseconds(20), confirmDelay: .milliseconds(20),
             unstableRetryDelay: .milliseconds(50), minimumQuietPeriod: 0,
-            isDataless: { _ in !local.withLock { $0 } }
+            placeholders: CloudPlaceholderGate(
+                isDataless: { _ in !local.withLock { $0 } }, deferred: DeferredPlaceholders(fileURL: nil)
+            )
         )
         let fileURL = tempDir.appendingPathComponent("evicted.pdf")
         try Data("content".utf8).write(to: fileURL)

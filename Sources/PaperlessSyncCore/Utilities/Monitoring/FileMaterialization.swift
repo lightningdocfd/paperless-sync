@@ -18,3 +18,30 @@ enum FileMaterialization {
         return isDataless(flags: info.st_flags)
     }
 }
+
+/// Classifies a path as an undownloaded placeholder, a downloaded placeholder, or an ordinary local file.
+struct CloudPlaceholderGate: Sendable {
+    enum State: Equatable, Sendable { case placeholder, formerPlaceholder, local }
+
+    /// Reports whether a path is a placeholder; injectable so tests need no real one.
+    let isDataless: @Sendable (String) -> Bool
+    /// Placeholders skipped earlier, remembered across launches.
+    let deferred: DeferredPlaceholders
+
+    init(
+        isDataless: @escaping @Sendable (String) -> Bool = FileMaterialization.isDatalessAtPath,
+        deferred: DeferredPlaceholders = .shared
+    ) {
+        self.isDataless = isDataless
+        self.deferred = deferred
+    }
+
+    /// Records a placeholder as deferred, and forgets a deferred path once it is local.
+    func state(of path: String) -> State {
+        if isDataless(path) {
+            deferred.add(path)
+            return .placeholder
+        }
+        return deferred.remove(path) ? .formerPlaceholder : .local
+    }
+}

@@ -50,11 +50,10 @@ extension FileScannerProtocol {
 
 /// Responsible for crawling the file system and identifying files for synchronization.
 struct FileScanner: FileScannerProtocol {
-    /// Reports whether a path is a cloud placeholder; injectable so tests need no real placeholder.
-    private let isDataless: @Sendable (String) -> Bool
+    private let placeholders: CloudPlaceholderGate
 
-    init(isDataless: @escaping @Sendable (String) -> Bool = FileMaterialization.isDatalessAtPath) {
-        self.isDataless = isDataless
+    init(placeholders: CloudPlaceholderGate = CloudPlaceholderGate()) {
+        self.placeholders = placeholders
     }
 
     /// Everything about a scan that does not change from one file to the next.
@@ -98,7 +97,8 @@ struct FileScanner: FileScannerProtocol {
         guard !context.exclusions.shouldExclude(path: pathStr) else { return nil }
         guard FileManager.default.isReadableFile(atPath: pathStr) else { return nil }
         // Hashing or uploading a placeholder would download it; a later scan or event picks it up once it is local.
-        guard !isDataless(pathStr) else {
+        let placeholderState = placeholders.state(of: pathStr)
+        guard placeholderState != .placeholder else {
             Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(pathStr))", log: .fileMonitor)
             return nil
         }
@@ -108,7 +108,7 @@ struct FileScanner: FileScannerProtocol {
         let candidateDates = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate].compactMap { $0 }
         let referenceDate = candidateDates.max() ?? .distantPast
         if let threshold = context.threshold {
-            guard referenceDate >= threshold else { return nil }
+            guard placeholderState == .formerPlaceholder || referenceDate >= threshold else { return nil }
         }
 
         // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a terminal
@@ -237,6 +237,7 @@ struct FileScanner: FileScannerProtocol {
         if !fileBatch.isEmpty {
             succeeded = Self.record(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
         }
+        placeholders.deferred.save()
         return succeeded && !Task.isCancelled
     }
 
