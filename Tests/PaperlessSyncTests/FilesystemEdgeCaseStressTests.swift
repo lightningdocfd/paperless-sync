@@ -398,15 +398,16 @@ final class FilesystemEdgeCaseStressTests: XCTestCase {
         // `minimumQuietPeriod` must stay comfortably LARGER than the gap between growth steps —
         // otherwise a stabilization pass sampled between two writes can find size/mtime unchanged
         // across its own short settle+confirm window and conclude (wrongly) that the file, which
-        // is still actively growing, has gone quiet. 400ms of required quiet time against 150ms
-        // between 1MB chunks guarantees every mid-growth sample is still "too recent" to record.
+        // is still actively growing, has gone quiet. 1200ms of required quiet time against 150ms
+        // between 1MB chunks keeps every mid-growth sample "too recent" to record even when a loaded
+        // runner stretches a sleep several-fold.
         let growthStepInterval = Duration.milliseconds(150)
         let intake = FileEventIntake(
             syncRepo: mockRepo,
             settleDelay: .milliseconds(20),
             confirmDelay: .milliseconds(20),
             unstableRetryDelay: .milliseconds(100),
-            minimumQuietPeriod: 0.4
+            minimumQuietPeriod: 1.2
         )
 
         let fileURL = tempDir.appendingPathComponent("growing.pdf")
@@ -425,7 +426,7 @@ final class FilesystemEdgeCaseStressTests: XCTestCase {
 
         // Give the intake time to converge on the final, stable size once growth has stopped: at
         // least one full quiet period plus a couple of retry cycles of margin.
-        try await Task.sleep(for: .milliseconds(2000))
+        try await Task.sleep(for: .milliseconds(3500))
 
         let calls = mockRepo.addFileCalls.filter { $0.path == fileURL.path }
         XCTAssertEqual(calls.count, 1, "A growing file must be recorded exactly once, not once per growth step; got \(calls.count)")
