@@ -349,14 +349,17 @@ final class StartupCostStressTests: XCTestCase {
         // — including the live .db/-wal/-shm files — right after this method returns, so teardown
         // must be awaited to completion on every exit path, including a `try` that throws below.
         do {
-            let maintenance = try await measureMaintenanceBestOf(
-                controller: controller,
-                preRatio: preRatio, snapshotDir: snapshotDir
-            )
-            controller = maintenance.controller
-            let maintenanceTiming = maintenance.timing
+            var maintenanceTiming = try await measureMaintenance(controller: controller, preRatio: preRatio)
             let scanTiming = try await measureStartupScan(controller: controller, fileCount: fileCount)
             let refreshTiming = try await measureFirstRefresh(controller: controller)
+            let stall = try await confirmMaintenanceStall(
+                first: maintenanceTiming.maxStallSeconds, controller: &controller,
+                preRatio: preRatio, snapshotDir: snapshotDir
+            )
+            maintenanceTiming = Timing(
+                name: maintenanceTiming.name, wallSeconds: maintenanceTiming.wallSeconds,
+                maxStallSeconds: stall, excludedFromColdStartTotal: maintenanceTiming.excludedFromColdStartTotal
+            )
 
             let timings = [openTiming, constructTiming, maintenanceTiming, scanTiming, refreshTiming]
             report(timings: timings, rowCount: rowCount, fileCount: fileCount)
@@ -409,11 +412,6 @@ final class StartupCostStressTests: XCTestCase {
 private struct RetryAbort: Error {}
 
 extension StartupCostStressTests {
-    fileprivate struct MaintenanceResult {
-        let timing: Timing
-        let controller: AppController
-    }
-
     /// Copies the closed seeded database files aside so a retry can restore a fresh, unvacuumed install.
     private func snapshotDatabaseFiles(to dir: URL) throws {
         let fileManager = FileManager.default
@@ -432,18 +430,16 @@ extension StartupCostStressTests {
         }
     }
 
-    /// Measures (c) up to `maxAttempts` times on a fresh copy of the seeded install. The first
-    /// launch's wall time stays in the cold-start total; retries only decide whether the main-actor
-    /// stall reproduces, since a stall that grows with row count shows up in every attempt while a
-    /// one-off scheduler hiccup does not. Retries only when over budget.
+    /// Re-measures (c) on fresh copies of the seeded install, only when the first attempt stalled
+    /// over budget, and returns the smallest stall: a stall that grows with row count shows up in
+    /// every attempt while a one-off scheduler hiccup does not. Every other timing stays from the
+    /// first launch. `controller` always names the controller still to be shut down, even on a throw.
     @MainActor
-    private func measureMaintenanceBestOf(
-        controller first: AppController,
+    private func confirmMaintenanceStall(
+        first: TimeInterval, controller: inout AppController,
         preRatio: FreePageRatio, snapshotDir: URL, maxAttempts: Int = 3
-    ) async throws -> MaintenanceResult {
-        var controller = first
-        let firstAttempt = try await measureMaintenance(controller: controller, preRatio: preRatio)
-        var minStall = firstAttempt.maxStallSeconds
+    ) async throws -> TimeInterval {
+        var minStall = first
         var attempt = 1
         while minStall >= Self.mainThreadStallBudget, attempt < maxAttempts {
             attempt += 1
@@ -453,19 +449,9 @@ extension StartupCostStressTests {
             guard closed, !controller.db.isOpen else { throw RetryAbort() }
             try restoreDatabaseFiles(from: snapshotDir)
             controller = try await measureControllerConstruction().1
-            do {
-                let next = try await measureMaintenance(controller: controller, preRatio: preRatio)
-                minStall = min(minStall, next.maxStallSeconds)
-            } catch {
-                _ = await controller.shutdownAndWait()
-                throw error
-            }
+            minStall = min(minStall, try await measureMaintenance(controller: controller, preRatio: preRatio).maxStallSeconds)
         }
-        let timing = Timing(
-            name: firstAttempt.name, wallSeconds: firstAttempt.wallSeconds, maxStallSeconds: minStall,
-            excludedFromColdStartTotal: firstAttempt.excludedFromColdStartTotal
-        )
-        return MaintenanceResult(timing: timing, controller: controller)
+        return minStall
     }
 }
 
