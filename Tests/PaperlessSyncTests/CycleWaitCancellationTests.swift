@@ -3,7 +3,7 @@ import Testing
 
 @testable import PaperlessSync
 
-struct ReviewR2MonitoringCycleTests {
+struct CycleWaitCancellationTests {
     @Test func cancellingWaiterEndsCycleWaitPromptly() async {
         let scheduler = CycleScheduler()
         let waiter = Task { await scheduler.waitForNextCycleSignal(timeout: .seconds(60)) }

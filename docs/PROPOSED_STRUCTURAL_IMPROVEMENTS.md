@@ -191,11 +191,12 @@ up to a week later. About an hour in total.
 **Opinion.** Do step 1 without hesitation. Step 2 is worthwhile only with the weekly schedule, because
 these suites guard the rule that originals are never removed before the server confirms them.
 
-### 2.4 Run tests in parallel — **MAYBE, LATER**
+### 2.4 Run tests in parallel — **NO-GO (assessed 2026-12-23)**
 
-This could roughly halve test time (estimated), but suites share one Keychain item and the real menu
-bar item, and some tests depend on timing. Each suite would first need its own Keychain service name.
-That is one to three days of work with a real risk of flaky tests. Do 2.3 first.
+A follow-up assessment found SwiftPM's `--parallel` starts one process per XCTest method (about 1,000
+launches, most tests under 0.1 s), which would cost roughly what it saves on a 3-core runner. The Keychain
+is not a cross-process blocker (each process gets a throwaway one); the fixed defaults suite shared by
+about 37 files, in-process globals and timing budgets are. Keep `--no-parallel`.
 
 ### 2.5 Drop the newest-toolchain job — **SKIP**
 
@@ -258,7 +259,7 @@ sharing the Keychain.
 ### 3.3 Rename tests by behavior — **MAYBE**
 
 About 23 test files are named after the review that produced them, such as `ReviewR3NetTests` and
-`Round10VerificationTests`. Naming them for what they cover makes gaps and duplicates easier to see.
+`Round10VerificationTests` (now renamed). Naming them for what they cover makes gaps and duplicates easier to see.
 There is no build-time gain. Rename files as you touch them rather than in one pass.
 
 ---

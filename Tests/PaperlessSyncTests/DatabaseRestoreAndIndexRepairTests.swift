@@ -3,7 +3,7 @@
 import SQLite3
 import XCTest
 
-final class DatabaseReviewFixesTests: XCTestCase {
+final class DatabaseRestoreAndIndexRepairTests: XCTestCase {
     private var dir: URL!
 
     override func setUpWithError() throws {

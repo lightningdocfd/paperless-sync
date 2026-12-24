@@ -5,7 +5,7 @@ import XCTest
 
 @testable import PaperlessSync
 
-final class ReviewR2SyncTests: XCTestCase {
+final class SyncLockoutAndFileDetectionTests: XCTestCase {
     func testAuthFailuresDuringLockoutDoNotRetripOrExtend() async {
         let cb = CircuitBreaker()
         for _ in 0..<4 { _ = await cb.recordAuthFailure() }
@@ -51,7 +51,7 @@ final class ReviewR2SyncTests: XCTestCase {
 
     func testScratchRootSymlinkIsReplacedNotFollowed() throws {
         let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ReviewR2Scratch-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("ScratchRoot-\(UUID().uuidString)", isDirectory: true)
         let target = base.appendingPathComponent("target", isDirectory: true)
         let root = base.appendingPathComponent("PaperlessSyncUploads", isDirectory: true)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)

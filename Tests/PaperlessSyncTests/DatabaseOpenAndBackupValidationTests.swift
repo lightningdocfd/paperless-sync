@@ -9,7 +9,7 @@ import Testing
 ///
 /// These tests specifically target the *consequences* the commits claim to have fixed, not just
 /// that the guarded operation throws.
-struct PersistenceFixVerificationTests {
+struct DatabaseOpenAndBackupValidationTests {
 
     private func makeEmptyValidDatabase(at path: String, userVersion: Int, withQueueTable: Bool = false) throws {
         var rawDB: OpaquePointer?

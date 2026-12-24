@@ -53,7 +53,7 @@ actor ScriptedClient: PaperlessUploading {
 }
 
 /// Regression coverage for the auth-breaker, confirmation-auth, mid-upload-edit and snapshot fixes.
-final class SyncEngineReviewFixesTests: XCTestCase {
+final class SyncEngineAuthBreakerTests: XCTestCase {
     private var dir: URL!
 
     override func setUpWithError() throws {

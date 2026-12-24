@@ -11,7 +11,7 @@ private final class Counter: @unchecked Sendable {
     var value: Int { lock.lock(); defer { lock.unlock() }; return n }
 }
 
-struct LifecycleReviewFixesTests {
+struct LifecycleHardeningTests {
     @Test func stoppedWatchdogNeverStartsLoopOrRestarts() async throws {
         let polls = Counter()
         let restarts = Counter()

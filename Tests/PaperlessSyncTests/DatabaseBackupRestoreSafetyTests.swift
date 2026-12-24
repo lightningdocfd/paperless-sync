@@ -5,7 +5,7 @@ import SQLite3
 import Testing
 
 /// Restore snapshots WAL contents, backup refuses aliases of the live database, and restore requires next_retry_at.
-struct DatabaseBackupAuditTests {
+struct DatabaseBackupRestoreSafetyTests {
     private func tempDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dba-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

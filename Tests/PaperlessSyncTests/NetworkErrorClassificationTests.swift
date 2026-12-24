@@ -5,7 +5,7 @@ import Testing
 @testable import PaperlessSync
 
 /// Networking: plain 401s, auth breaker expiry, header names, token-refresh coalescing, pagination.
-struct ReviewR3NetTests {
+struct NetworkErrorClassificationTests {
     private struct NoOpTokenStore: APITokenPersisting {
         func persistAPIToken(_ token: String) async {}
     }

@@ -4,7 +4,7 @@ import Testing
 
 @testable import PaperlessSync
 
-struct ReviewR2SyncFollowupTests {
+struct PaginationLoopGuardTests {
   private func config(for server: LoopbackTestServer) -> UploadConfig {
     UploadConfig(
       paperlessURL: server.baseURLString, apiToken: "t", username: "", password: "",

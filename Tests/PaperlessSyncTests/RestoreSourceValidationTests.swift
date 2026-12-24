@@ -5,7 +5,7 @@ import SQLite3
 import Testing
 
 /// Restore sources are rejected when they are the live database, lack the unique path index, or leave files beside the user's backup.
-struct RestoreSourceAuditTests {
+struct RestoreSourceValidationTests {
     private func makeDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("restore-audit-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

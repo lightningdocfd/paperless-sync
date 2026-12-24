@@ -5,7 +5,7 @@ import XCTest
 
 /// Audit wave 1: exclusion re-check before upload, edited-file requeue on a failure verdict,
 /// breaker reset on accepted uploads, and the identity re-check before a destructive action.
-final class SyncEngineAuditWave1Tests: XCTestCase {
+final class SyncEngineUploadOutcomeTests: XCTestCase {
     private var root: URL!
     private var watchDirectory: URL!
     private var archiveDirectory: URL!
@@ -287,7 +287,7 @@ final class SyncEngineAuditWave1Tests: XCTestCase {
     }
 }
 
-extension SyncEngineAuditWave1Tests {
+extension SyncEngineUploadOutcomeTests {
     // MARK: - Review follow-ups
 
     func testRowThatAlreadyUploadedIsNotSkippedForExclusion() async throws {
@@ -412,7 +412,7 @@ extension SyncEngineAuditWave1Tests {
     }
 }
 
-extension SyncEngineAuditWave1Tests {
+extension SyncEngineUploadOutcomeTests {
     // MARK: - Exclusion and size limit after the resume paths
 
     private func process(

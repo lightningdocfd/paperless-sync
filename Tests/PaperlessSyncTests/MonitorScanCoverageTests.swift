@@ -5,7 +5,7 @@ import Testing
 
 /// The dropped-event, refused-queue and failed-stream paths must not leave state that skips files at the next launch.
 @MainActor
-struct AuditRound3MonitorTests {
+struct MonitorScanCoverageTests {
     private func tempDir(_ tag: String) throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("\(tag)-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -4,7 +4,7 @@ import Testing
 
 @testable import PaperlessSync
 
-struct ReviewR2SecurityTests {
+struct ErrorRedactionAndFilePermissionTests {
     @Test func malformedURLWithCredentialsIsNotEchoed() {
         let out = DiagnosticsExporter.redactedURL("http://admin:s3cret pw@host/ path")
         #expect(!out.contains("s3cret"))

@@ -5,7 +5,7 @@ import XCTest
 
 @testable import PaperlessSync
 
-final class ReviewR3MonitorIntakeTests: XCTestCase {
+final class MonitorIntakeResyncTests: XCTestCase {
     private var tempDir: URL!
 
     override func setUp() {

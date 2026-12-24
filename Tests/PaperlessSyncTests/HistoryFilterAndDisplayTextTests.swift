@@ -14,7 +14,7 @@ import XCTest
 /// - `StatusMenuManager`'s new compact summary line is gated on `showMenuBarBadge` alone (it no
 ///   longer additionally requires a nonzero pending/failed count, unlike the badge line it
 ///   replaced) and never touches the database.
-final class UIRewriteVerificationTests: XCTestCase {
+final class HistoryFilterAndDisplayTextTests: XCTestCase {
 
     // MARK: - HistoryFilterSort
 

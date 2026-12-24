@@ -129,7 +129,7 @@ Before you open a pull request, please make sure these pass:
 
 ```bash
 swift build          # builds with zero warnings
-swift test --no-parallel   # the full suite; suites share one Keychain item, so run serially
+swift test --no-parallel   # the full suite; suites share global state, so run serially
 swiftlint lint --strict
 ```
 

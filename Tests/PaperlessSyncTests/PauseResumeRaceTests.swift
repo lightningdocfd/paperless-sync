@@ -23,7 +23,7 @@ private final class Gate: @unchecked Sendable {
     var stallClearCount: Int { lock.lock(); defer { lock.unlock() }; return stallClears }
 }
 
-struct ReviewR3LifecycleTests {
+struct PauseResumeRaceTests {
     @MainActor @Test func monitorRestartIsIgnoredAfterShutdown() {
         let controller = IsolatedRuntime.makeController()
         controller.shutdown()

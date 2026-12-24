@@ -9,7 +9,7 @@ final class MockWindowCoordinator: WindowCoordinating {
     func closeMainWindow() {}
 }
 
-final class AppControllerPhase1Tests: XCTestCase {
+final class AppControllerLifecycleTests: XCTestCase {
     func testPauseEvaluatorAppliesPriorityOrder() {
         let evaluator = AppPauseStateEvaluator()
 

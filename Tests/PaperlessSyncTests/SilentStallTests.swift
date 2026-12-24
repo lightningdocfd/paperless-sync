@@ -289,7 +289,7 @@ final class SilentStallTests: XCTestCase {
 
     // MARK: - Fixture
 
-    /// Minimal, self-contained equivalent of `AppControllerPhase1Tests.ControllerFixture` (which
+    /// Minimal, self-contained equivalent of `AppControllerLifecycleTests.ControllerFixture` (which
     /// is `private` to that file). Builds an in-memory database and the mocks a controller needs,
     /// without a live FSEvents monitor or network stack.
     @MainActor

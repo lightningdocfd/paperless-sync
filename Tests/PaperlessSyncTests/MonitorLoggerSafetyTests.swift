@@ -4,7 +4,7 @@ import XCTest
 
 @testable import PaperlessSync
 
-final class ReviewR3MonitorLoggerTests: XCTestCase {
+final class MonitorLoggerSafetyTests: XCTestCase {
     /// A symlink planted at the log path is never written through.
     func testSymlinkedLogFileIsNotFollowed() throws {
         let dir = FileManager.default.temporaryDirectory

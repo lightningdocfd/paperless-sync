@@ -2,7 +2,7 @@
 @testable import PaperlessSync
 import XCTest
 
-final class ReviewR2ViewsTests: XCTestCase {
+final class WatchPathInputAndPreviewTests: XCTestCase {
     func testWatchPathInputTrimsAndExpandsTilde() throws {
         let url = try XCTUnwrap(WatchPathInput.normalizedDirectoryURL("  ~\n"))
         XCTAssertEqual(url.path, NSHomeDirectory())

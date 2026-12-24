@@ -25,7 +25,7 @@ import XCTest
 /// Fixed in `AppController+Pause.swift` by spawning a detached `Task` for the restart, exactly
 /// like the coordinator's own path, so `attemptRestart()` returns immediately and the watchdog's
 /// own loop stays free to keep ticking.
-final class LivenessWatchdogVerificationTests: XCTestCase {
+final class LivenessWatchdogRestartTaskTests: XCTestCase {
 
     private func makeIdleEngine() -> SyncEngine {
         SyncEngine(

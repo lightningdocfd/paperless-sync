@@ -61,7 +61,7 @@ actor R3Client: PaperlessUploading {
 }
 
 // swiftlint:disable:next type_body_length
-final class ReviewR3SyncConfirmationTests: XCTestCase {
+final class SyncConfirmationDeletedFileTests: XCTestCase {
     private var dir: URL!
     private var db: DatabaseManager!
     private var repo: CompositeSyncRepository!

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-//  Round10VerificationTests.swift
+//  EmptyFileOrderingTests.swift
 //  PaperlessSyncTests
 //
 //  Follow-up coverage for four commits: ac5fb01 (zero-byte-file skip), ef5cbcf (one
@@ -16,7 +16,7 @@ import XCTest
 
 // MARK: - ac5fb01: empty-file skip ordering and dedup interaction
 
-final class Round10EmptyFileOrderingTests: XCTestCase {
+final class EmptyFileOrderingTests: XCTestCase {
     private var tempDir: URL!
 
     override func setUp() {
@@ -102,7 +102,7 @@ final class Round10EmptyFileOrderingTests: XCTestCase {
 /// truncated to zero bytes (entering the new "Empty file" skip) and then rewritten with its
 /// ORIGINAL content, using `QueueRepository` directly (both upsert paths: `addFile`, the
 /// live-FSEvents path, and `addFilesWithStatus`, the batch/startup-rescan path).
-final class Round10EmptyFileDedupInteractionTests: XCTestCase {
+final class EmptyFileDedupInteractionTests: XCTestCase {
     var db: DatabaseManager!
     var repo: CompositeSyncRepository!
 
