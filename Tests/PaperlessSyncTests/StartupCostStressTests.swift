@@ -201,7 +201,7 @@ final class StartupCostStressTests: XCTestCase {
 
     /// One measured phase's report row. A named struct rather than a tuple — swiftlint's
     /// large_tuple caps tuples at 2 members and this needs 3.
-    private struct Timing {
+    fileprivate struct Timing {
         let name: String
         let wallSeconds: TimeInterval
         let maxStallSeconds: TimeInterval
@@ -350,14 +350,16 @@ final class StartupCostStressTests: XCTestCase {
         // must be awaited to completion on every exit path, including a `try` that throws below.
         do {
             let maintenance = try await measureMaintenanceBestOf(
-                controller: controller, preRatio: preRatio, snapshotDir: snapshotDir
+                controller: controller, constructTiming: constructTiming,
+                preRatio: preRatio, snapshotDir: snapshotDir
             )
             controller = maintenance.controller
             let maintenanceTiming = maintenance.timing
+            let keptConstruct = maintenance.constructTiming
             let scanTiming = try await measureStartupScan(controller: controller, fileCount: fileCount)
             let refreshTiming = try await measureFirstRefresh(controller: controller)
 
-            let timings = [openTiming, constructTiming, maintenanceTiming, scanTiming, refreshTiming]
+            let timings = [openTiming, keptConstruct, maintenanceTiming, scanTiming, refreshTiming]
             report(timings: timings, rowCount: rowCount, fileCount: fileCount)
             assertBudgets(timings: timings)
         } catch {
@@ -405,7 +407,15 @@ final class StartupCostStressTests: XCTestCase {
     }
 }
 
+private struct RetryAbort: Error {}
+
 extension StartupCostStressTests {
+    fileprivate struct MaintenanceResult {
+        let timing: Timing
+        let constructTiming: Timing
+        let controller: AppController
+    }
+
     /// Copies the closed seeded database files aside so a retry can restore a fresh, unvacuumed install.
     private func snapshotDatabaseFiles(to dir: URL) throws {
         let fileManager = FileManager.default
@@ -426,24 +436,30 @@ extension StartupCostStressTests {
 
     /// Measures (c) up to `maxAttempts` times on a fresh copy of the seeded install and keeps the
     /// attempt with the smallest main-actor stall: a stall that grows with row count shows up in
-    /// every attempt, while a one-off scheduler hiccup does not. Retries only when over budget.
+    /// every attempt, while a one-off scheduler hiccup does not. Retries only when over budget, and
+    /// returns the construction timing of the same launch as the kept attempt.
     @MainActor
     private func measureMaintenanceBestOf(
-        controller first: AppController, preRatio: FreePageRatio, snapshotDir: URL, maxAttempts: Int = 3
-    ) async throws -> (timing: Timing, controller: AppController) {
+        controller first: AppController, constructTiming firstConstruct: Timing,
+        preRatio: FreePageRatio, snapshotDir: URL, maxAttempts: Int = 3
+    ) async throws -> MaintenanceResult {
         var controller = first
+        var bestConstruct = firstConstruct
         var best = try await measureMaintenance(controller: controller, preRatio: preRatio)
         var attempt = 1
         while best.maxStallSeconds >= Self.mainThreadStallBudget, attempt < maxAttempts {
             attempt += 1
             print("  (c) attempt \(attempt - 1) stalled \(Int(best.maxStallSeconds * 1000))ms; retrying on a fresh seed copy")
-            _ = await controller.shutdownAndWait()
+            let closed = await controller.shutdownAndWait()
+            XCTAssertTrue(closed && !controller.db.isOpen, "previous controller must close before the seed is restored")
+            guard closed, !controller.db.isOpen else { throw RetryAbort() }
             try restoreDatabaseFiles(from: snapshotDir)
-            controller = try await measureControllerConstruction().1
+            let (nextConstruct, nextController) = try await measureControllerConstruction()
+            controller = nextController
             let next = try await measureMaintenance(controller: controller, preRatio: preRatio)
-            if next.maxStallSeconds < best.maxStallSeconds { best = next }
+            if next.maxStallSeconds < best.maxStallSeconds { best = next; bestConstruct = nextConstruct }
         }
-        return (best, controller)
+        return MaintenanceResult(timing: best, constructTiming: bestConstruct, controller: controller)
     }
 }
 
