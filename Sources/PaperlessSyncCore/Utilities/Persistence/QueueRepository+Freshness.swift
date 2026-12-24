@@ -100,6 +100,12 @@ extension QueueRepository {
         }
     }
 
+    /// The paths in `files` that are not in `kept`.
+    static func paths(of files: [ScannedFile], notIn kept: [ScannedFile]) -> [String] {
+        let keptPaths = Set(kept.map(\.path))
+        return files.map(\.path).filter { !keptPaths.contains($0) }
+    }
+
     /// A full queue still updates paths it already holds; only new paths consume `remainingSpace`.
     func filesToAdd(db: OpaquePointer?, files: [ScannedFile], remainingSpace: Int) throws -> [ScannedFile] {
         var space = remainingSpace

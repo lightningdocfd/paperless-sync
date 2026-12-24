@@ -310,14 +310,15 @@ actor FileEventIntake {
 
             // Final check against current rules; a cloud placeholder waits until it is downloaded.
             if event.exclusions.shouldExclude(path: event.path) { markResolved(event.path); continue }
-            if isUndownloadedPlaceholder(event.path) { pendingDeferrals.append(event); continue }
+            let observation = placeholders.observe(event.path)
+            if isUndownloadedPlaceholder(observation, event.path) { pendingDeferrals.append(event); continue }
 
-            trackFile(event, size: current.size)
+            trackFile(event, size: current.size, observation: observation)
         }
     }
 
     /// Queues a stabilized file, forgetting its placeholder deferral and resolving the event once stored.
-    private func trackFile(_ event: PendingEvent, size: Int64) {
+    private func trackFile(_ event: PendingEvent, size: Int64, observation: CloudPlaceholderGate.Observation) {
         do {
             // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a terminal
             // `failed` row and a failure notification. Skip it here too, mirroring
@@ -327,7 +328,7 @@ actor FileEventIntake {
             _ = try syncRepo.addFile(
                 event.path, fileSize: size, initialStatus: empty ? .skipped : .pending, skippedReason: empty ? "Empty file" : nil
             )
-            placeholders.accountedFor(event.path)
+            placeholders.accountedFor(event.path, observation)
             markResolved(event.path)
         } catch {
             Logger.error("Failed to track file after event: \(error.localizedDescription)", log: .fileMonitor)
@@ -335,9 +336,8 @@ actor FileEventIntake {
     }
 
     /// True for a cloud placeholder; a later event or scan queues the file once it is downloaded.
-    private func isUndownloadedPlaceholder(_ path: String) -> Bool {
-        let state = placeholders.state(of: path)
-        guard state == .placeholder else { return false }
+    private func isUndownloadedPlaceholder(_ observation: CloudPlaceholderGate.Observation, _ path: String) -> Bool {
+        guard observation.state == .placeholder else { return false }
         Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(path))", log: .fileMonitor)
         return true
     }

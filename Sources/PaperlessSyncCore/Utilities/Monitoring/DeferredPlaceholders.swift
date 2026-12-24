@@ -10,7 +10,9 @@ final class DeferredPlaceholders: @unchecked Sendable {
     private let lock = NSLock()
     /// Held across snapshot and write so an older snapshot cannot replace a newer file.
     private let saveLock = NSLock()
-    private var paths: Set<String>
+    /// Each remembered path with the generation of its latest deferral.
+    private var paths: [String: UInt64]
+    private var nextGeneration: UInt64 = 1
     private var dirty = false
     private var lastPrune = Date.distantPast
     private var overflowed = false
@@ -25,9 +27,9 @@ final class DeferredPlaceholders: @unchecked Sendable {
         self.capacity = capacity
         if let fileURL, let data = try? Data(contentsOf: fileURL),
            let stored = try? JSONDecoder().decode([String].self, from: data) {
-            paths = Set(stored)
+            paths = Dictionary(uniqueKeysWithValues: Set(stored).map { ($0, 0) })
         } else {
-            paths = []
+            paths = [:]
         }
     }
 
@@ -39,36 +41,41 @@ final class DeferredPlaceholders: @unchecked Sendable {
         return DeferredPlaceholders(fileURL: url)
     }()
 
+    /// Remembers `path` as a placeholder, starting a new generation even if it is already remembered.
     func add(_ path: String) {
-        let full = lock.withLock { paths.count >= capacity && !paths.contains(path) }
+        let full = lock.withLock { paths.count >= capacity && paths[path] == nil }
         if full { pruneMissing(minimumInterval: 60) }
         lock.withLock {
-            guard !paths.contains(path) else { return }
-            guard paths.count < capacity else {
+            guard paths[path] != nil || paths.count < capacity else {
                 overflowed = true
                 Logger.warning("Deferred placeholder list is full; a new placeholder may be missed", log: .fileMonitor)
                 return
             }
-            paths.insert(path)
-            dirty = true
+            if paths[path] == nil { dirty = true }
+            paths[path] = nextGeneration
+            nextGeneration += 1
         }
     }
 
     /// True once if a placeholder was refused because the list was full; reading it clears it.
     func takeOverflow() -> Bool { lock.withLock { defer { overflowed = false }; return overflowed } }
 
-    /// Forgets `path`; true when it was remembered.
+    /// Forgets `path`, or only its deferral of `generation` when one is given; true when it was removed.
     @discardableResult
-    func remove(_ path: String) -> Bool {
+    func remove(_ path: String, ifGeneration generation: UInt64? = nil) -> Bool {
         lock.withLock {
-            guard paths.remove(path) != nil else { return false }
+            guard let current = paths[path], generation == nil || generation == current else { return false }
+            paths[path] = nil
             dirty = true
             return true
         }
     }
 
+    /// The generation of the latest deferral of `path`, nil when it is not remembered.
+    func generation(of path: String) -> UInt64? { lock.withLock { paths[path] } }
+
     /// True when `path` is remembered as an undownloaded placeholder.
-    func contains(_ path: String) -> Bool { lock.withLock { paths.contains(path) } }
+    func contains(_ path: String) -> Bool { lock.withLock { paths[path] != nil } }
 
     /// Drops entries whose file is gone while its folder is still reachable, so deleted files cannot fill
     /// the set but an unmounted volume's entries survive. Runs at most once per `minimumInterval`.
@@ -76,14 +83,14 @@ final class DeferredPlaceholders: @unchecked Sendable {
         let snapshot: Set<String>? = lock.withLock {
             guard Date().timeIntervalSince(lastPrune) >= minimumInterval else { return nil }
             lastPrune = Date()
-            return paths
+            return Set(paths.keys)
         }
         guard let snapshot else { return }
         let fileManager = FileManager.default
         let missing = snapshot.filter { Self.isGone($0, fileManager) }
         guard !missing.isEmpty else { return }
         lock.withLock {
-            paths.subtract(missing)
+            for path in missing { paths[path] = nil }
             dirty = true
         }
     }
@@ -106,7 +113,7 @@ final class DeferredPlaceholders: @unchecked Sendable {
             let snapshot: [String]? = lock.withLock {
                 guard dirty, fileURL != nil else { return nil }
                 dirty = false
-                return paths.sorted()
+                return paths.keys.sorted()
             }
             guard let snapshot, let fileURL else { return true }
             do {

@@ -2,6 +2,7 @@
 import Foundation
 import OSLog
 import PaperlessSyncShared
+import Synchronization
 
 /// Protocol defining directory scanning capabilities.
 protocol FileScannerProtocol: Sendable {
@@ -72,6 +73,13 @@ struct FileScanner: FileScannerProtocol {
         let maxHashTime: TimeInterval
         /// Hash files and skip those whose content already has a local `done` row.
         let enableLocalHashDedup: Bool
+        /// The deferral seen for each former placeholder in this scan, cleared only once its file is queued.
+        let deferrals = DeferralLog()
+    }
+
+    /// Observations shared by the scan's batches; a class because `Mutex` cannot live in a copied struct.
+    private final class DeferralLog: Sendable {
+        let seen = Mutex<[String: CloudPlaceholderGate.Observation]>([:])
     }
 
     private func decideFile(url: URL, context: ScanContext) -> ScannedFile? {
@@ -97,8 +105,8 @@ struct FileScanner: FileScannerProtocol {
         guard !context.exclusions.shouldExclude(path: pathStr) else { return nil }
         guard FileManager.default.isReadableFile(atPath: pathStr) else { return nil }
         // Hashing or uploading a placeholder would download it; a later scan or event picks it up once it is local.
-        let placeholderState = placeholders.state(of: pathStr)
-        guard placeholderState != .placeholder else {
+        let observation = placeholders.observe(pathStr)
+        guard observation.state != .placeholder else {
             Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(pathStr))", log: .fileMonitor)
             return nil
         }
@@ -106,10 +114,8 @@ struct FileScanner: FileScannerProtocol {
         // closed can carry a modification date that predates the last run. Use whichever date is
         // most recent among the three the filesystem exposes, so the drop itself is never missed.
         let candidateDates = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate].compactMap { $0 }
-        let referenceDate = candidateDates.max() ?? .distantPast
-        if let threshold = context.threshold {
-            guard placeholderState == .formerPlaceholder || referenceDate >= threshold else { return nil }
-        }
+        guard Self.passesCutoff(candidateDates.max() ?? .distantPast, observation.state, context.threshold) else { return nil }
+        if observation.state == .formerPlaceholder { context.deferrals.seen.withLock { $0[pathStr] = observation } }
 
         // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a terminal
         // `failed` row and a failure notification on every scan that rediscovers it. Skip it at
@@ -138,6 +144,12 @@ struct FileScanner: FileScannerProtocol {
             path: pathStr, size: fileSize, status: status, hash: hash, mtime: fileMtime,
             skippedReason: skippedReason
         )
+    }
+
+    /// A file newer than the cutoff passes, and so does a downloaded placeholder, which keeps its old dates.
+    private static func passesCutoff(_ referenceDate: Date, _ state: CloudPlaceholderGate.State, _ threshold: Date?) -> Bool {
+        guard let threshold else { return true }
+        return state == .formerPlaceholder || referenceDate >= threshold
     }
 
     /// True when `pathStr` already matches the last-known-`done` identity in `context.doneLookup`
@@ -228,14 +240,14 @@ struct FileScanner: FileScannerProtocol {
             }
             
             if fileBatch.count >= batchSize {
-                succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
+                succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce, context: context) && succeeded
                 fileBatch.removeAll()
                 await Task.yield()
             }
         }
 
         if !fileBatch.isEmpty {
-            succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce) && succeeded
+            succeeded = commit(fileBatch, to: repository, bypassDebounce: bypassDebounce, context: context) && succeeded
         }
         let saved = placeholders.deferred.save()
         let overflowed = placeholders.deferred.takeOverflow()
@@ -243,24 +255,28 @@ struct FileScanner: FileScannerProtocol {
         return succeeded && !Task.isCancelled
     }
 
-    /// Saves a batch, then forgets the deferral of every file the queue now holds.
-    private func commit(_ batch: [ScannedFile], to repository: any SyncRepositoryProtocol, bypassDebounce: Bool) -> Bool {
-        guard Self.record(batch, to: repository, bypassDebounce: bypassDebounce) else { return false }
-        for file in batch { placeholders.accountedFor(file.path) }
-        return true
-    }
-
-    /// Saves one batch of scanned files; false (after logging) when the repository rejects it.
-    private static func record(_ batch: [ScannedFile], to repository: any SyncRepositoryProtocol, bypassDebounce: Bool) -> Bool {
+    /// Saves a batch, then forgets the deferral of every former placeholder the queue accepted. A full
+    /// queue stores what fits and names the rest, which keep their deferral; false means the batch was incomplete.
+    private func commit(
+        _ batch: [ScannedFile], to repository: any SyncRepositoryProtocol, bypassDebounce: Bool, context: ScanContext
+    ) -> Bool {
+        var refused = Set<String>()
+        var complete = true
         do {
             _ = try repository.addFilesWithStatus(batch, bypassDebounce: bypassDebounce)
-            return true
-        } catch DatabaseError.queueFull {
-            // The repository already warned for this burst; the batch is incomplete, so the scan did not succeed.
-            return false
+        } catch DatabaseError.queueFull(_, let refusedPaths) {
+            // The repository already warned for this burst.
+            refused = Set(refusedPaths)
+            complete = false
         } catch {
             Logger.error("Failed to track batch of files: \(error.localizedDescription)", log: .fileMonitor)
             return false
         }
+        for file in batch where !refused.contains(file.path) {
+            if let seen = context.deferrals.seen.withLock({ $0.removeValue(forKey: file.path) }) {
+                placeholders.accountedFor(file.path, seen)
+            }
+        }
+        return complete
     }
 }

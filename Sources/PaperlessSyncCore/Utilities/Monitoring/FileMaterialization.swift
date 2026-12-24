@@ -36,18 +36,27 @@ struct CloudPlaceholderGate: Sendable {
         self.deferred = deferred
     }
 
-    /// Records a placeholder as deferred. A path that was deferred reports `formerPlaceholder` until
-    /// `accountedFor` is called, so the deferral outlives a failed queue write.
-    func state(of path: String) -> State {
-        if isDataless(path) {
-            deferred.add(path)
-            return .placeholder
-        }
-        return deferred.contains(path) ? .formerPlaceholder : .local
+    /// What a path was when last examined; `generation` identifies the deferral that was seen.
+    struct Observation: Sendable {
+        let state: State
+        let generation: UInt64?
     }
 
-    /// Forgets the deferral once the queue has accepted the file.
-    func accountedFor(_ path: String) {
-        deferred.remove(path)
+    /// Records a placeholder as deferred. A path that was deferred reports `formerPlaceholder` until
+    /// `accountedFor` is called, so the deferral outlives a failed queue write.
+    func observe(_ path: String) -> Observation {
+        if isDataless(path) {
+            deferred.add(path)
+            return Observation(state: .placeholder, generation: nil)
+        }
+        guard let generation = deferred.generation(of: path) else { return Observation(state: .local, generation: nil) }
+        return Observation(state: .formerPlaceholder, generation: generation)
+    }
+
+    /// Forgets the deferral that `observation` saw once the queue has accepted the file; a newer
+    /// deferral of the same path is kept.
+    func accountedFor(_ path: String, _ observation: Observation) {
+        guard let generation = observation.generation else { return }
+        deferred.remove(path, ifGeneration: generation)
     }
 }

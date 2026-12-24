@@ -86,7 +86,7 @@ final class QueueRepository: @unchecked Sendable {
             }
 
             if toAdd.isEmpty {
-                if refused > 0 { throw DatabaseError.queueFull(refused: refused) }
+                if refused > 0 { throw DatabaseError.queueFull(refused: refused, refusedPaths: Self.paths(of: files, notIn: toAdd)) }
                 return 0
             }
 
@@ -111,7 +111,7 @@ final class QueueRepository: @unchecked Sendable {
                 notifications.send()
             }
             // The paths that fit are stored above; the throw tells the scanner this batch was cut short.
-            if refused > 0 { throw DatabaseError.queueFull(refused: refused) }
+            if refused > 0 { throw DatabaseError.queueFull(refused: refused, refusedPaths: Self.paths(of: files, notIn: toAdd)) }
             return addedCount
         }
     }

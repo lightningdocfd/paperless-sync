@@ -70,7 +70,8 @@ package enum DatabaseError: Error, LocalizedError {
     case restoreSourceIsLiveDatabase
     case restoreSourceIsSymlink
     case restoreSourceInvalid(String)
-    case queueFull(refused: Int)
+    /// `refusedPaths` are the paths that were not recorded; every other path in the batch was.
+    case queueFull(refused: Int, refusedPaths: [String])
 
     package var errorDescription: String? {
         switch self {
@@ -86,7 +87,7 @@ package enum DatabaseError: Error, LocalizedError {
             return "Cannot restore the database from itself; choose a backup file"
         case .restoreSourceIsSymlink:
             return "Cannot restore from a symlink; choose the actual backup file"
-        case .queueFull(let refused):
+        case .queueFull(let refused, _):
             return "The queue is full; \(refused) new file(s) were not recorded"
         case .restoreSourceInvalid(let reason):
             return "Backup file is not a valid database and cannot be restored: \(reason)"

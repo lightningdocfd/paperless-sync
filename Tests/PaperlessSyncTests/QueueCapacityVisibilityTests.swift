@@ -27,8 +27,9 @@ struct QueueCapacityVisibilityTests {
         defer { manager.close() }
         let files = (0..<3).map { ScannedFile(path: "/new/\($0).pdf", size: 1, status: .pending, hash: nil) }
         let error = #expect(throws: DatabaseError.self) { try repo.addFilesWithStatus(files) }
-        guard case .queueFull(let refused)? = error else { Issue.record("got \(String(describing: error))"); return }
+        guard case .queueFull(let refused, let refusedPaths)? = error else { Issue.record("got \(String(describing: error))"); return }
         #expect(refused == 2)
+        #expect(refusedPaths == ["/new/1.pdf", "/new/2.pdf"], "only the files that did not fit are reported")
         #expect(try repo.count(status: .pending) == 1)
         #expect(repo.notifications.capacity.isFull)
         #expect(repo.notifications.capacity.everRefused)

@@ -73,7 +73,7 @@ final class DatabaseRestoreAndIndexRepairTests: XCTestCase {
         XCTAssertThrowsError(
             try repo.addFilesWithStatus([ScannedFile(path: "/new/other.pdf", size: 1, status: .pending, hash: nil)])
         ) { error in
-            guard case DatabaseError.queueFull(let refused) = error else { return XCTFail("got \(error)") }
+            guard case DatabaseError.queueFull(let refused, _) = error else { return XCTFail("got \(error)") }
             XCTAssertEqual(refused, 1)
         }
 

@@ -101,10 +101,23 @@ final class DeferredPlaceholdersTests: XCTestCase {
         let store = DeferredPlaceholders(fileURL: nil)
         store.add("/a/one.pdf")
         let gate = CloudPlaceholderGate(isDataless: { _ in false }, deferred: store)
-        XCTAssertEqual(gate.state(of: "/a/one.pdf"), .formerPlaceholder)
-        XCTAssertEqual(gate.state(of: "/a/one.pdf"), .formerPlaceholder, "Asking twice must not consume it")
-        gate.accountedFor("/a/one.pdf")
-        XCTAssertEqual(gate.state(of: "/a/one.pdf"), .local)
+        XCTAssertEqual(gate.observe("/a/one.pdf").state, .formerPlaceholder)
+        XCTAssertEqual(gate.observe("/a/one.pdf").state, .formerPlaceholder, "Asking twice must not consume it")
+        gate.accountedFor("/a/one.pdf", gate.observe("/a/one.pdf"))
+        XCTAssertEqual(gate.observe("/a/one.pdf").state, .local)
+    }
+
+    /// A file queued from an older observation must not erase a deferral recorded after it.
+    func testAnOlderObservationDoesNotEraseANewerDeferral() {
+        let store = DeferredPlaceholders(fileURL: nil)
+        store.add("/a/one.pdf")
+        let gate = CloudPlaceholderGate(isDataless: { _ in false }, deferred: store)
+        let observed = gate.observe("/a/one.pdf")
+        store.add("/a/one.pdf")
+        gate.accountedFor("/a/one.pdf", observed)
+        XCTAssertTrue(store.contains("/a/one.pdf"), "The newer deferral must survive")
+        gate.accountedFor("/a/one.pdf", gate.observe("/a/one.pdf"))
+        XCTAssertFalse(store.contains("/a/one.pdf"), "A current observation clears it")
     }
 
     func testEntriesInAnUnreadableFolderSurvivePruning() throws {

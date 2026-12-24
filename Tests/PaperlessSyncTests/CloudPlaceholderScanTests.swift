@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 @testable import PaperlessSyncCore
+import SQLite3
 import XCTest
 
 final class CloudPlaceholderScanTests: XCTestCase {
@@ -106,8 +107,42 @@ final class CloudPlaceholderScanTests: XCTestCase {
     }
 
     private static func realPath(_ path: String) -> String {
-        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-        return realpath(path, &buffer) != nil ? String(cString: buffer) : path
+        guard let resolved = realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// A full queue stores what fits: those files lose their deferral, and the refused ones keep it.
+    func testPartiallyAcceptedBatchClearsOnlyTheAcceptedDeferrals() async throws {
+        let root = tempDir.appendingPathComponent("watch", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let names = ["a.pdf", "b.pdf"]
+        for name in names { try Data(name.utf8).write(to: root.appendingPathComponent(name)) }
+        let store = DeferredPlaceholders(fileURL: nil)
+        await scan(root, gate: CloudPlaceholderGate(isDataless: { _ in true }, deferred: store))
+        let held = names.map { Self.realPath(root.appendingPathComponent($0).path) }
+        XCTAssertTrue(held.allSatisfy(store.contains))
+
+        let rows = QueueRepository.maxQueueSize - 1
+        try database.sync { db in
+            let sql = """
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(rows))
+            INSERT INTO queue (file_path, status, created_at, updated_at, file_size, file_mtime)
+            SELECT '/full/' || i, 'done', 1, 1, 10, 1 FROM n;
+            """
+            XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        }
+        let complete = await FileScanner(placeholders: CloudPlaceholderGate(isDataless: { _ in false }, deferred: store))
+            .scanDirectoryReportingSuccess(
+                path: root, exclusions: .none, initialStatus: .pending, threshold: nil,
+                repository: syncRepo, bypassDebounce: true, enableLocalHashDedup: false
+            )
+        XCTAssertFalse(complete, "A refused file means the scan is incomplete")
+        let stillHeld = held.filter(store.contains)
+        XCTAssertEqual(stillHeld.count, 1, "Only the refused file keeps its deferral")
+        let queued = try syncRepo.getHistory(limit: 10).map(\.filePath).filter { $0.contains("/watch/") }
+        XCTAssertEqual(queued.count, 1)
+        XCTAssertFalse(stillHeld.contains(queued[0]), "The accepted file's deferral is cleared")
     }
 
     func testOverflowingTheDeferredListMakesTheScanIncomplete() async throws {
