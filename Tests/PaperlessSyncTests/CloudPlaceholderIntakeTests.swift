@@ -13,6 +13,16 @@ final class CloudPlaceholderIntakeTests: XCTestCase {
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
     }
 
+    /// Polls up to `timeout` seconds for `condition`, so a loaded machine only slows the test down.
+    private func eventually(timeout: TimeInterval = 8, _ condition: () -> Bool) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: tempDir)
     }
@@ -37,8 +47,9 @@ final class CloudPlaceholderIntakeTests: XCTestCase {
 
         local.withLock { $0 = true }
         intake.submit(path: fileURL.path, exclusions: .none)
-        try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(mockRepo.addFileCalls.filter { $0.path == fileURL.path }.count, 1, "Queued once it is downloaded")
+        let queued = try await eventually { mockRepo.addFileCalls.contains { $0.path == fileURL.path } }
+        XCTAssertTrue(queued, "Queued once it is downloaded")
+        XCTAssertEqual(mockRepo.addFileCalls.filter { $0.path == fileURL.path }.count, 1)
     }
 
     /// A placeholder event stays unresolved until its deferral is on disk, then resolves on a later retry.
@@ -58,8 +69,8 @@ final class CloudPlaceholderIntakeTests: XCTestCase {
         XCTAssertTrue(intake.hasUncommittedEvents, "An unsaved deferral keeps the event pending")
 
         try FileManager.default.createDirectory(at: missing, withIntermediateDirectories: true)
-        try await Task.sleep(for: .milliseconds(800))
-        XCTAssertFalse(intake.hasUncommittedEvents, "The event resolves once the deferral is durable")
+        let resolved = try await eventually { !intake.hasUncommittedEvents }
+        XCTAssertTrue(resolved, "The event resolves once the deferral is durable")
         XCTAssertTrue(store.contains(fileURL.path))
     }
 }
