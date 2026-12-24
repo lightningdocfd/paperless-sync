@@ -254,6 +254,7 @@ actor FileEventIntake {
     /// files whose size and mtime stopped changing and whose mtime is old enough to trust.
     private func stabilize(_ batch: [PendingEvent]) async { // swiftlint:disable:this cyclomatic_complexity
         defer {
+            placeholders.deferred.save()
             inFlight.subtract(batch.map(\.path))
             replayInFlightEvents(for: batch)
         }
@@ -335,7 +336,6 @@ actor FileEventIntake {
     /// True for a cloud placeholder; a later event or scan queues the file once it is downloaded.
     private func isUndownloadedPlaceholder(_ path: String) -> Bool {
         let state = placeholders.state(of: path)
-        if state != .local { placeholders.deferred.save() }
         guard state == .placeholder else { return false }
         Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(path))", log: .fileMonitor)
         return true

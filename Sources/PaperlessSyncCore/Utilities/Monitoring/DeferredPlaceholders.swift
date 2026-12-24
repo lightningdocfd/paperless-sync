@@ -7,16 +7,19 @@ import PaperlessSyncShared
 final class DeferredPlaceholders: @unchecked Sendable {
     // SAFETY: `paths` and `dirty` are only read or written while holding `lock`.
     private let lock = NSLock()
+    /// Held across snapshot and write so an older snapshot cannot replace a newer file.
+    private let saveLock = NSLock()
     private var paths: Set<String>
     private var dirty = false
     private let fileURL: URL?
 
-    /// Bounds the remembered set; stale entries for deleted files are harmless but never pruned.
-    static let capacity = 10_000
+    /// Bounds the remembered set; entries for deleted files are dropped when it fills.
+    private let capacity: Int
 
     /// `fileURL` nil keeps the set in memory only.
-    init(fileURL: URL?) {
+    init(fileURL: URL?, capacity: Int = 10_000) {
         self.fileURL = fileURL
+        self.capacity = capacity
         if let fileURL, let data = try? Data(contentsOf: fileURL),
            let stored = try? JSONDecoder().decode([String].self, from: data) {
             paths = Set(stored)
@@ -34,8 +37,15 @@ final class DeferredPlaceholders: @unchecked Sendable {
     }()
 
     func add(_ path: String) {
+        let full = lock.withLock { paths.count >= capacity && !paths.contains(path) }
+        if full { pruneMissing() }
         lock.withLock {
-            guard paths.count < Self.capacity, paths.insert(path).inserted else { return }
+            guard !paths.contains(path) else { return }
+            guard paths.count < capacity else {
+                Logger.warning("Deferred placeholder list is full; a new placeholder may be missed", log: .fileMonitor)
+                return
+            }
+            paths.insert(path)
             dirty = true
         }
     }
@@ -50,18 +60,35 @@ final class DeferredPlaceholders: @unchecked Sendable {
         }
     }
 
-    /// Writes the set when it changed since the last save.
-    func save() {
-        let snapshot: [String]? = lock.withLock {
-            guard dirty, fileURL != nil else { return nil }
-            dirty = false
-            return paths.sorted()
+    // periphery:ignore - test hook: reports whether a path is remembered
+    func contains(_ path: String) -> Bool { lock.withLock { paths.contains(path) } }
+
+    /// Drops entries whose file no longer exists, so deleted files cannot fill the set.
+    private func pruneMissing() {
+        let snapshot = lock.withLock { paths }
+        let missing = snapshot.filter { !FileManager.default.fileExists(atPath: $0) }
+        guard !missing.isEmpty else { return }
+        lock.withLock {
+            paths.subtract(missing)
+            dirty = true
         }
-        guard let snapshot, let fileURL, let data = try? JSONEncoder().encode(snapshot) else { return }
-        do {
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            Logger.error("Failed to save deferred placeholders: \(error.localizedDescription)", log: .fileMonitor)
+    }
+
+    /// Writes the set when it changed since the last save; a failed write leaves it pending for the next save.
+    func save() {
+        saveLock.withLock {
+            let snapshot: [String]? = lock.withLock {
+                guard dirty, fileURL != nil else { return nil }
+                dirty = false
+                return paths.sorted()
+            }
+            guard let snapshot, let fileURL else { return }
+            do {
+                try JSONEncoder().encode(snapshot).write(to: fileURL, options: .atomic)
+            } catch {
+                lock.withLock { dirty = true }
+                Logger.error("Failed to save deferred placeholders: \(error.localizedDescription)", log: .fileMonitor)
+            }
         }
     }
 }
