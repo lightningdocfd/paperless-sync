@@ -160,10 +160,12 @@ actor PaperlessTransport {
         }
     }
 
-    /// The response's Location header with userinfo and secret query values redacted.
+    /// The response's Location header without its query or fragment, which carry login state, and with userinfo redacted.
     static func safeLocationDescription(_ response: HTTPURLResponse) -> String {
         guard let location = response.value(forHTTPHeaderField: "Location") else { return "unknown" }
-        return Logger.safeURLString(location)
+        // Userinfo is redacted before the cut, since a password may itself hold "?" or "#".
+        let bare = String(Logger.safeURLString(location).prefix { $0 != "?" && $0 != "#" })
+        return bare.isEmpty ? "unknown" : bare
     }
 
     func decodeJSON<T: Decodable>(_ data: Data, response: URLResponse) throws -> T {

@@ -27,7 +27,8 @@ package enum Logger {
     )
     // Header-style secrets that carry a bare value after a colon (X-Api-Token, X-Api-Key, ...).
     private static let secretHeaderRegex = try? NSRegularExpression(
-        pattern: #"((?:x-api-token|x-api-key|x-auth-token|api-key|proxy-authorization)\s*:\s*)([^\r\n]+)"#,
+        pattern: #"((?:x-api-token|x-api-key|x-auth-token|api-key|proxy-authorization"#
+            + #"|cf-access-(?:client-secret|token|jwt-assertion))\s*:\s*)([^\r\n]+)"#,
         options: [.caseInsensitive]
     )
     private static let urlCredentialRegex = try? NSRegularExpression(pattern: "://([^/@:]+)(?::[^/@]+)?@", options: [])
@@ -47,8 +48,7 @@ package enum Logger {
         pattern: #"((?:set-)?cookie\s*:\s*)([^\r\n]+)"#,
         options: [.caseInsensitive]
     )
-    // Login pages embed CSRF/session tokens in hidden inputs, and PaperlessTransport logs the first
-    // 200 bytes of a non-JSON response body verbatim when it detects a proxy.
+    // Login pages embed CSRF/session tokens in hidden inputs, which a quoted response body can carry.
     private static let htmlTokenInputRegex = try? NSRegularExpression(
         pattern: #"(name\s*=\s*["'][^"']*(?:token|csrf|session|password)[^"']*["'][^>]{0,120}?value\s*=\s*["'])([^"']+)"#,
         options: [.caseInsensitive]

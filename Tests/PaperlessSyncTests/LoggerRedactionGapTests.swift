@@ -6,7 +6,7 @@ import Testing
 
 /// Covers the redaction gaps that `LoggerSecurityTests` did not reach: credentials without an
 /// `Authorization:` prefix, OAuth-style JSON field names, and the session material that arrives
-/// when a proxy answers an API call with an HTML login page (PaperlessTransport logs that body).
+/// when a proxy answers an API call with an HTML login page.
 struct LoggerRedactionGapTests {
 
     // MARK: - Bare auth schemes
@@ -35,6 +35,13 @@ struct LoggerRedactionGapTests {
         // The broadened pattern must not change the shape existing tests rely on.
         let result = Logger.redact("Authorization: Token ABCD1234EFGH5678")
         #expect(result == "Authorization: Token [REDACTED]")
+    }
+
+    @Test(arguments: ["CF-Access-Client-Secret", "cf-access-token", "Cf-Access-Jwt-Assertion"])
+    func cloudflareAccessHeaderIsRedacted(name: String) {
+        let secret = "cfs\(UUID().uuidString)"
+        let result = Logger.redact("\(name): \(secret)")
+        #expect(result == "\(name): [REDACTED]")
     }
 
     // MARK: - OAuth-style JSON fields

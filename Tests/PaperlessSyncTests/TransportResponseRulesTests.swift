@@ -58,6 +58,41 @@ struct TransportResponseRulesTests {
         #expect(text.contains("sso.example"))
     }
 
+    @Test(arguments: [
+        ("https://sso.example/login?meta=SECRET1&state=SECRET2#id_token=SECRET3", "https://sso.example/login"),
+        ("/cdn-cgi/access/login?meta=SECRET1&state=SECRET2#SECRET3", "/cdn-cgi/access/login"),
+        ("?meta=SECRET1", "unknown")
+    ])
+    func locationLogTextDropsQueryAndFragment(location: String, expected: String) throws {
+        let response = try jsonResponse(status: 302, headers: ["Location": location])
+        #expect(PaperlessTransport.safeLocationDescription(response) == expected)
+    }
+
+    @Test(arguments: [
+        "https://u:hunter?SECRET@sso.example/x?a=1",
+        "https://user:hunter#SECRET@sso.example/x"
+    ])
+    func locationLogTextRedactsAPasswordWithDelimiters(location: String) throws {
+        let response = try jsonResponse(status: 302, headers: ["Location": location])
+        let text = PaperlessTransport.safeLocationDescription(response)
+        #expect(!text.contains("hunter"))
+        #expect(!text.contains("SECRET"))
+    }
+
+    @Test func uploadRedirectLogCarriesNoLoginParameters() async throws {
+        let host = "sso-\(UUID().uuidString.lowercased()).example"
+        let secret = "meta\(UUID().uuidString)"
+        let response = try jsonResponse(status: 302, headers: ["Location": "https://\(host)/login?meta=\(secret)"])
+        let transport = PaperlessTransport(tokenStore: RulesTokenStore())
+        await #expect(throws: NetworkError.self) {
+            _ = try await transport.validateUploadResponse(data: Data(), response: response, filename: "a.pdf")
+        }
+        Logger.flush()
+        let lines = Logger.readRecentLogs().filter { $0.contains(host) }
+        #expect(!lines.isEmpty)
+        #expect(!lines.contains { $0.contains(secret) })
+    }
+
     @Test func textFileStartingWithMZIsPlainText() throws {
         let url = try tempFile("notes.txt", contents: "MZ meeting notes")
         let transport = PaperlessTransport(tokenStore: RulesTokenStore())

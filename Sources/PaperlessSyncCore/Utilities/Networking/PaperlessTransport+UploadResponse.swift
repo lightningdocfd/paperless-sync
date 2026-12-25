@@ -64,7 +64,7 @@ extension PaperlessTransport {
 
         // Proactive redirect detection: check for redirect status codes
         if (300...399).contains(httpResp.statusCode) {
-            let location = httpResp.value(forHTTPHeaderField: "Location") ?? "unknown"
+            let location = Self.safeLocationDescription(httpResp)
             Logger.warning(
                 "Upload endpoint returned redirect (HTTP \(httpResp.statusCode)) to \(location). "
                     + "Possible proxy or misconfiguration.",
