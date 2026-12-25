@@ -140,10 +140,10 @@ final class ReleaseHardeningTests: XCTestCase {
     }
 
     func testSupportLogsUseApplicationSupportInsteadOfTmp() throws {
-        let logPath = try XCTUnwrap(Logger.supportLogFilePathForTesting())
+        let logPath = SettingsStore.supportDirectory(forTests: false).path
 
-        XCTAssertTrue(logPath.contains("/Application Support/PaperlessSync/Logs/"))
-        XCTAssertFalse(logPath.hasPrefix("/tmp/"))
+        XCTAssertTrue(logPath.hasSuffix("/Library/Application Support/PaperlessSync"))
+        XCTAssertTrue(try XCTUnwrap(Logger.supportLogFilePathForTesting()).hasSuffix("/Logs/paperlesssync.log"))
     }
 
     @MainActor

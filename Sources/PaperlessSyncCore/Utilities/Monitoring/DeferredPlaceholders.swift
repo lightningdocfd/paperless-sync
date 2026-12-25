@@ -60,13 +60,10 @@ final class DeferredPlaceholders: @unchecked Sendable {
         unsaved.append(.init(path: path, added: added))
     }
 
-    /// Persists next to the queue database in Application Support.
-    static let shared: DeferredPlaceholders = {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("PaperlessSync", isDirectory: true)
-            .appendingPathComponent("deferred-placeholders.json")
-        return DeferredPlaceholders(fileURL: url)
-    }()
+    /// Where `shared` persists, next to the queue database.
+    static let sharedFileURL = SettingsStore.supportDirectory.appendingPathComponent("deferred-placeholders.json")
+
+    static let shared = DeferredPlaceholders(fileURL: sharedFileURL)
 
     /// Remembers `path` as a placeholder, starting a new generation even if it is already remembered.
     func add(_ path: String) {

@@ -42,6 +42,17 @@ package enum SettingsStore {
         return xctestLoaded
     }
 
+    /// Where the database, logs and placeholder list live; a test runner gets a temporary directory instead.
+    package static let supportDirectory = supportDirectory(forTests: isRunningTests)
+
+    static func supportDirectory(forTests: Bool) -> URL {
+        let temporary = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        guard !forTests,
+              let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return temporary.appendingPathComponent(testDefaultsSuiteName, isDirectory: true) }
+        return appSupport.appendingPathComponent("PaperlessSync", isDirectory: true)
+    }
+
     /// The `UserDefaults` every settings object persists to unless a caller injects another.
     package nonisolated(unsafe) static let defaults: UserDefaults = {
         guard isRunningTests, let suite = UserDefaults(suiteName: testDefaultsSuiteName) else {

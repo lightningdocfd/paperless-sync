@@ -54,16 +54,13 @@ final class DatabaseManager: @unchecked Sendable {
         self.busyTimeoutMs = busyTimeoutMs
         if let path {
             self.dbPath = path
-        } else if let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            let paperlessSyncDir = appSupport.appendingPathComponent("PaperlessSync")
+        } else {
+            let paperlessSyncDir = SettingsStore.supportDirectory
             try? FileManager.default.createDirectory(
                 at: paperlessSyncDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
             )
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: paperlessSyncDir.path)
-            let dbFile = paperlessSyncDir.appendingPathComponent("paperlesssync.db")
-            self.dbPath = dbFile.path
-        } else {
-            self.dbPath = ":memory:"
+            self.dbPath = paperlessSyncDir.appendingPathComponent("paperlesssync.db").path
         }
     }
 
