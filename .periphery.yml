@@ -1,5 +1,6 @@
-# Periphery (unused code) configuration. CI runs, after `swift build --build-tests`:
-#   periphery scan --skip-build --index-store-path "$store" --strict --no-superfluous-ignore-comments
+# Unused-code configuration for outskirts (and Periphery, which reads the same file). CI runs,
+# after `swift build --build-tests`:
+#   outskirts scan --skip-build --index-store-path "$store" --strict --no-superfluous-ignore-comments
 # $store is .build/out with Swift 6.4's default swiftbuild engine, and .build/debug/index/store with
 # older toolchains. There is no baseline file: any finding fails the job.
 exclude_tests: true

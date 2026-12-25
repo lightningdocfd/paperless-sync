@@ -27,7 +27,6 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     var currentNetworkID: String?
     var shouldPause = false
     private(set) var pauseReason: NetworkPauseReason?
-    var locationPermissionDenied = false
 
     private let monitor = NWPathMonitor()
     private let monitorQueue = DispatchQueue(label: "com.paperlesssync.networkmonitor")
@@ -194,9 +193,6 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
     /// Fetches the current WiFi SSID using CoreWLAN when available.
     private func fetchCurrentSSID() -> String? {
-        let status = locationManager.authorizationStatus
-        locationPermissionDenied = (status == .denied || status == .restricted)
-        
         let client = CWWiFiClient()
         guard let interface = client.interface() else {
             return nil
@@ -205,9 +201,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
     }
     
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
         Task { @MainActor in
-            locationPermissionDenied = (status == .denied || status == .restricted)
             if let ssid = fetchCurrentSSID() {
                 self.currentNetworkID = ssid
             }

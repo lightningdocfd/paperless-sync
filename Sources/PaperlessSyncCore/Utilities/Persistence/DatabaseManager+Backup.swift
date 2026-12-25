@@ -20,7 +20,7 @@ struct DatabaseRestoreRollbackIncompleteError: LocalizedError {
 }
 
 extension DatabaseManager {
-    public func backupDatabase(to url: URL) throws {
+    func backupDatabase(to url: URL) throws {
         try queue.sync {
             guard db != nil else { throw DatabaseError.openFailed }
             try rejectLiveDatabaseDestination(url)
@@ -98,7 +98,7 @@ extension DatabaseManager {
         }
     }
 
-    public func restoreDatabase(from sourceUrl: URL) throws {
+    func restoreDatabase(from sourceUrl: URL) throws {
         try rejectLiveDatabaseSource(sourceUrl)
         try Self.validateBackupFileForRestore(at: sourceUrl)
 
@@ -406,7 +406,7 @@ extension DatabaseManager {
         }
     }
 
-    public func withTransaction<T>(name: String, _ body: () throws -> T) throws -> T {
+    func withTransaction<T>(name: String, _ body: () throws -> T) throws -> T {
         try execute(sql: "BEGIN IMMEDIATE;", operation: "begin transaction for \(name)")
         do {
             let result = try body()

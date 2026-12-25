@@ -33,7 +33,7 @@ extension DatabaseManager {
     ///
     /// - Returns: `true` if a VACUUM was actually performed.
     @discardableResult
-    public func vacuumIfNeeded() -> Bool {
+    func vacuumIfNeeded() -> Bool {
         queue.sync {
             guard db != nil else { return false }
 

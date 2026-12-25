@@ -18,7 +18,7 @@ swift run PaperlessSync                   # quick debug run; menu bar and notifi
 ```
 
 - Tests must run serially: suites share one defaults suite (`com.paperlesssync.macos.tests`), one in-process test Keychain, the real `NSStatusBar` status item and timing budgets. SwiftPM's `--parallel` would launch one process per XCTest method, which costs about as much as it saves. CI sets `PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER=10` to loosen timing budgets on slow runners.
-- CI also runs Periphery (unused code, config in `.periphery.yml`) after `swift build --build-tests`: `periphery scan --skip-build --index-store-path .build/out --strict --no-superfluous-ignore-comments` (older toolchains use `.build/debug/index/store`).
+- CI also runs outskirts, a maintained Periphery fork (unused code, config in `.periphery.yml`), pinned by checksum in the `newest-toolchain` job after `swift build --build-tests`: `outskirts scan --skip-build --index-store-path .build/out --strict --no-superfluous-ignore-comments` (older toolchains use `.build/debug/index/store`).
 - `stress.yml` runs weekly and on demand: `NuclearStressTests|ChaosTests|LifecycleChurnStressTests|DatabaseScaleAbuseStressTests`. `ci.yml` skips the last two; `release.yml` and a plain local `swift test` run everything, so expect those to be slow.
 - `.swiftlint.yml` thresholds sit at the current worst offender (file ≤ 600 lines, function body ≤ 60, type body ≤ 300, complexity ≤ 10, 5 parameters). They may be tightened but should not be raised, which is why large types are split into `Type+Topic.swift` extensions.
 - Releases: pushing a `v*` tag runs `release.yml`, which requires the tag to equal `CFBundleShortVersionString` in `Info.plist`. Bump `Info.plist` in the release commit (`chore: release X.Y.Z`).

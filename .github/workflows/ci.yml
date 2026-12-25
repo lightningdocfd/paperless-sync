@@ -63,8 +63,8 @@ jobs:
           tar -xzf al.tgz actionlint
           ./actionlint
 
-  # Minimum supported toolchain: lint, build, unused-code scan and the serial test suite (the slow stress
-  # suites run in stress.yml and release.yml).
+  # Minimum supported toolchain: lint, build and the serial test suite (the slow stress suites run in
+  # stress.yml and release.yml).
   macos:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -79,21 +79,13 @@ jobs:
           swift --version
 
       - name: Install lint tools
-        run: brew install swiftlint periphery
+        run: brew install swiftlint
 
       - name: swiftlint
         run: swiftlint lint --strict
 
       - name: Build (debug, with tests)
         run: swift build --build-tests
-
-      # --strict fails on any finding; options live in .periphery.yml. Newer toolchains write the
-      # index store to .build/out, older ones to .build/debug/index/store.
-      - name: Periphery
-        run: |
-          store=.build/out
-          [ -d "$store/v5" ] || store=.build/debug/index/store
-          periphery scan --skip-build --index-store-path "$store" --strict --no-superfluous-ignore-comments
 
       # Serial, including Swift Testing: suites share a defaults suite, an in-process test Keychain and the real NSStatusBar
       # status item, and blocking tests starve the timer-based ones on a 3-core runner.
@@ -111,7 +103,8 @@ jobs:
           path: test.log
           retention-days: 7
 
-  # Newest toolchain on the latest image, build only: flags language or SDK drift early.
+  # Newest toolchain on the latest image: flags language or SDK drift early and runs the unused-code scan,
+  # which needs a newer Xcode than the minimum toolchain has.
   newest-toolchain:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -125,3 +118,25 @@ jobs:
           swift --version
       - name: Build (debug, with tests)
         run: swift build --build-tests
+
+      # outskirts (maintained Periphery fork), pinned by version and checksum.
+      - name: Install outskirts
+        env:
+          OUTSKIRTS_VERSION: "3.35.0"
+          OUTSKIRTS_SHA256: 0fc207bf4157853e7a95517f11db70c6957285af2116dd7fa9d0f6979fb10c00
+        run: |
+          name="outskirts-${OUTSKIRTS_VERSION}-macos-arm64"
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o outskirts.tar.gz \
+            "https://github.com/tiny-earth-moon/outskirts/releases/download/${OUTSKIRTS_VERSION}/${name}.tar.gz"
+          echo "${OUTSKIRTS_SHA256}  outskirts.tar.gz" | shasum -a 256 -c -
+          tar -xzf outskirts.tar.gz
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      # --strict fails on any finding; options live in .periphery.yml. Newer toolchains write the
+      # index store to .build/out, older ones to .build/debug/index/store.
+      - name: Unused code (outskirts)
+        run: |
+          store=.build/out
+          [ -d "$store/v5" ] || store=.build/debug/index/store
+          outskirts scan --skip-build --index-store-path "$store" --strict --no-superfluous-ignore-comments
