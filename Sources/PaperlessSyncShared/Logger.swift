@@ -308,11 +308,7 @@ package enum Logger {
     /// Single source of truth for both the recorder (this file) and `DiagnosticsExporter`, which
     /// reads the file back for Export Diagnostics.
     package static func breadcrumbLogURL() -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        return appSupport
-            .appendingPathComponent("PaperlessSync", isDirectory: true)
-            .appendingPathComponent("paperlesssync_crash_trace.log")
+        SettingsStore.supportDirectory.appendingPathComponent("paperlesssync_crash_trace.log")
     }
 
     // periphery:ignore - test hook: path accessor for tests asserting on the breadcrumb file
@@ -447,11 +443,7 @@ final class FileLogger: @unchecked Sendable {
         if let directory {
             logDir = directory
         } else {
-            let supportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            logDir = supportDirectory
-                .appendingPathComponent("PaperlessSync", isDirectory: true)
-                .appendingPathComponent("Logs", isDirectory: true)
+            logDir = SettingsStore.supportDirectory.appendingPathComponent("Logs", isDirectory: true)
         }
         self.logFileURL = logDir.appendingPathComponent("paperlesssync.log")
 
