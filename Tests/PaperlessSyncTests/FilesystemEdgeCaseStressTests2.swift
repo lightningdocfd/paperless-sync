@@ -351,6 +351,10 @@ final class FilesystemEdgeCaseStressTests2: XCTestCase {
     /// across volumes rather than losing data, using an actual mounted volume under /Volumes when
     /// one is available and writable.
     func testMoveToArchive_crossVolume_noDataLoss() throws {
+        // Unattended runs must not write to whatever disks and shares are mounted.
+        if ProcessInfo.processInfo.environment["CI"] != nil {
+            throw XCTSkip("Cross-volume test writes to a mounted volume; run it locally")
+        }
         let volumes = (try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? []
         guard let externalVolume = volumes.first(where: { $0 != "Macintosh HD" }) else {
             throw XCTSkip("No secondary /Volumes mount available on this host")
