@@ -43,4 +43,4 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # zizmor does not discover .gitea/ on its own, so the files are named.
-          find .gitea/workflows .github/workflows -name '*.yml' -print0 2>/dev/null | xargs -0 -r "$HOME/bin/zizmor" --offline --min-severity high
+          { find .gitea/workflows .github/workflows -name '*.yml' -print0 2>/dev/null || true; } | xargs -0 -r "$HOME/bin/zizmor" --offline --min-severity high
