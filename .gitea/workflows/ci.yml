@@ -1,0 +1,21 @@
+name: CI
+on:
+  push:
+    branches: [main, "cloud/**", "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        run: |
+          rm -rf src && git clone --quiet "https://oauth2:${{ gitea.token }}@git.turtledub.com/${{ gitea.repository }}.git" src
+          cd src && git checkout --quiet "${{ gitea.sha }}"
+      - name: Build and test
+        working-directory: src
+        run: swift test --no-parallel
+        env:
+          PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER: "10"
