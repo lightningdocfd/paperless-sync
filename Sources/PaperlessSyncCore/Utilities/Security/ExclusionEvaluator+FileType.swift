@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import Darwin
 import Foundation
 
 /// What a file is, judged by its extension or, when that names no known type, by its contents.
@@ -14,11 +15,13 @@ enum FileTypeProbe: Equatable, Sendable {
     static func probe(path: String) -> FileTypeProbe {
         let url = URL(fileURLWithPath: path)
         if let category = UploadType.category(forFilename: url.lastPathComponent) { return .type(category) }
-        guard !FileMaterialization.isDatalessAtPath(path),
-              let handle = FileHandle(forReadingAtPath: path) else { return .unreadable }
-        defer { try? handle.close() }
-        guard let first = try? handle.read(upToCount: 1), !first.isEmpty else { return .unreadable }
-        guard case .supported(let mimeType) = UploadTypeDetector.verdict(for: url),
+        // `lstat` does not follow a link, so neither a pipe nor a link to a placeholder is ever opened.
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              !FileMaterialization.isDataless(flags: info.st_flags),
+              let header = UploadTypeDetector.header(ofFileAt: path), !header.isEmpty else { return .unreadable }
+        let verdict = UploadTypeDetector.verdict(header: header, pathExtension: url.pathExtension.lowercased())
+        guard case .supported(let mimeType) = verdict,
               let category = UploadType.category(forMIMEType: mimeType) else { return .unsupported }
         return .type(category)
     }

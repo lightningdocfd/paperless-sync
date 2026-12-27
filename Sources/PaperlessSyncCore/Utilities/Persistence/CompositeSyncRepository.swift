@@ -100,6 +100,9 @@ final class CompositeSyncRepository: SyncRepositoryProtocol {
     func getDoneFilesLookup() throws -> [String: DoneFileIdentity] {
         try stats.getDoneFilesLookup()
     }
+    func getQueuedFileStates() throws -> [String: QueuedFileState] {
+        try stats.getQueuedFileStates()
+    }
     func getHistory(limit: Int = 50) throws -> [QueueItem] {
         try stats.getHistory(limit: limit)
     }

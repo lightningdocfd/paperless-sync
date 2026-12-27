@@ -205,8 +205,11 @@ struct ExclusionRules: Codable, Equatable, Sendable {
     static let defaultRules = ExclusionRules(
         categories: notSupportedYet.union([.systemFiles, .temporaryFiles]))
 
-    /// True when no type the app can upload is switched on.
-    var skipsEveryFileType: Bool { categories.isSuperset(of: ExclusionCategory.inGroup(.upload)) }
+    /// True when no type the app can upload is switched on. Other Types alone uploads nothing, because a file
+    /// it lets through must still turn out to be a type that is on.
+    var skipsEveryFileType: Bool {
+        categories.isSuperset(of: ExclusionCategory.inGroup(.upload).filter { $0 != .otherTypes })
+    }
 
     /// What matching depends on; rule ids and review flags are excluded so editing them restarts nothing.
     var matchingKey: [String] {
@@ -257,6 +260,14 @@ enum ExclusionReason: Equatable, Sendable {
 
     /// Starts the stored reason of every row a rule skipped; a later scan that allows the file requeues it.
     static let skippedPrefix = "Excluded by rule: "
+    /// Starts the reason versions up to 1.0.3 stored for a type they could not upload.
+    static let oldUnsupportedPrefix = "Unsupported file type: Paperless-ngx rejects"
+
+    /// True when a scan that allows the file queues it again.
+    static func isReopened(skippedReason: String?) -> Bool {
+        guard let skippedReason else { return false }
+        return skippedReason.hasPrefix(skippedPrefix) || skippedReason.hasPrefix(oldUnsupportedPrefix)
+    }
 
     /// True when a file-type switch, not a rule about names or folders, is the reason.
     var isFileType: Bool {

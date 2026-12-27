@@ -122,8 +122,12 @@ class FileMonitor {
         )
     }
 
+    /// The cutoff of the scan that starting, or restarting after a rule change, runs.
+    private(set) var lastScanThreshold: Date?
+
     func startMonitoring(scanThreshold: Date? = nil) {
         stopMonitoring()
+        if let scanThreshold { lastScanThreshold = scanThreshold }
 
         let paths = Self.canonicalRoots(syncSettings.watchPaths)
         guard !paths.isEmpty else {

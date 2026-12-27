@@ -4,10 +4,10 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- **What to Upload** replaces the Exclusions pane: one switch per kind of file, presets, and a preview of which files would start or stop uploading. Changes take effect when you choose Apply. Existing exclusions are kept.
-- Markdown, CSV, BMP and HEIC files are uploaded. If you watch a folder that holds code or notes, its `.md` and `.csv` files are now picked up; turn off Text & Markdown or Spreadsheets to keep them out.
-- A file with a missing or unusual extension is judged by its contents, so a PDF saved without `.pdf` is uploaded. Turn off Other Types to skip these files.
-- Files the app cannot upload are skipped before they reach the queue, without a failure notification.
+- **What to Upload** replaces the Exclusions pane: one switch per kind of file, presets, and a preview of which files would start or stop uploading. Changes take effect when you choose Apply, and are kept until then if you leave the pane. Existing exclusions are kept.
+- Markdown, CSV, BMP and HEIC files are uploaded. If you watch a folder that holds code or notes, its `.md` and `.csv` files are now picked up; turn off Text & Markdown or Spreadsheets to keep them out. The After Upload action applies to these files too, so with Move to Trash or an archive folder the originals are moved once the server has them.
+- A file with a missing or unusual extension follows the switch for what its contents are, so a scan saved without `.pdf` or `.tiff` is still uploaded. Turn off Other Types to skip these files.
+- Files whose type the app cannot upload are left alone and no longer cause a failure notification. A program or script named as a document is still reported.
 - Turning a kind of file back on queues the files it had skipped the next time they are scanned.
 - The Images switch covers `.tif` as well as `.tiff`.
 

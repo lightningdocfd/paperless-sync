@@ -174,7 +174,7 @@ struct SyncRulesView: View {
             SettingsCard {
                 Label("What to Upload", systemImage: "checklist")
             } content: {
-                ExclusionSettingsView(settings: settings, repository: fileMonitor.syncRepo)
+                ExclusionSettingsView(settings: settings, fileMonitor: fileMonitor)
             }
 
             SettingsCard {

@@ -7,52 +7,49 @@ struct ExclusionVerdictEntry: Equatable, Sendable {
     let reason: ExclusionReason
 }
 
-/// How a proposed rule set changes what is excluded, relative to the current one.
+/// How a proposed rule set changes what is uploaded, relative to the current one.
 struct ExclusionComparison: Equatable, Sendable {
     /// Excluded by the proposed rules only; reason comes from the proposed rules.
     var newlyExcluded: [ExclusionVerdictEntry] = []
     /// Excluded by the current rules only; reason comes from the current rules.
     var newlyIncluded: [ExclusionVerdictEntry] = []
-    /// Excluded by both; reason comes from the proposed rules.
+    /// Excluded by both, or by the proposed rules when the file would not have uploaded anyway.
     var stillExcluded: [ExclusionVerdictEntry] = []
-    /// Files the proposed rules would upload (not excluded by the proposed rules).
+    /// Files the proposed rules allow and nothing else holds back.
     var includedCount = 0
-    /// Files already uploaded; no rule change affects them, so they are in none of the lists above.
+    /// Unchanged files that are already uploaded; no rule change affects them, so they are in no other count.
     var uploadedCount = 0
     /// How many of `newlyExcluded` are in the queue now and would be skipped.
     var newlyExcludedInQueue = 0
+    /// How many of `newlyIncluded` are older than the cutoff and wait for a scan the user starts.
+    var newlyIncludedOlder = 0
+    /// Files the proposed rules allow but that would not upload, counted by reason.
+    var blocked: [String: Int] = [:]
 
-    /// How many entries share each reason, most common first.
-    static func reasonCounts(_ entries: [ExclusionVerdictEntry]) -> [(reason: String, count: Int)] {
-        Dictionary(grouping: entries, by: \.reason.displayText)
-            .map { (reason: $0.key, count: $0.value.count) }
-            .sorted { ($1.count, $0.reason) < ($0.count, $1.reason) }
-    }
-}
-
-/// What a scan learned about the files besides their paths.
-struct ExclusionScanFacts: Sendable {
-    /// The type of each file whose name does not tell it.
-    var probes: [String: FileTypeProbe] = [:]
-    var uploaded: Set<String> = []
-    var queued: Set<String> = []
-
-    /// Reads the first bytes of the files whose names do not tell their type, and looks up what the queue holds.
-    static func gather(files: [String], repository: any SyncRepositoryProtocol) -> ExclusionScanFacts {
-        var facts = ExclusionScanFacts()
-        for path in files where UploadType.category(forFilename: (path as NSString).lastPathComponent) == nil {
-            if Task.isCancelled { return facts }
-            facts.probes[path] = FileTypeProbe.probe(path: path)
+    mutating func add(_ path: String, old: ExclusionReason?, new: ExclusionReason?, facts: ExclusionScanFacts) {
+        let blocker = facts.blocked[path]
+        switch (old, new) {
+        case (nil, let new?) where blocker == nil:
+            newlyExcluded.append(.init(path: path, reason: new))
+            if facts.queued.contains(path) { newlyExcludedInQueue += 1 }
+        case (_, let new?):
+            stillExcluded.append(.init(path: path, reason: new))
+        case (_, nil):
+            if let blocker { blocked[blocker, default: 0] += 1; return }
+            includedCount += 1
+            guard let old else { return }
+            newlyIncluded.append(.init(path: path, reason: old))
+            if facts.older.contains(path) { newlyIncludedOlder += 1 }
         }
-        facts.uploaded = Set(((try? repository.getDoneFilesLookup()) ?? [:]).keys)
-        let rows = (try? repository.getHistoryIncludingHidden(limit: Int(Int32.max))) ?? []
-        facts.queued = Set(rows.filter { $0.status == .pending }.map(\.filePath))
-        return facts
     }
 
-    func probe(_ path: String) -> FileTypeProbe {
-        if let probe = probes[path] { return probe }
-        return UploadType.category(forFilename: (path as NSString).lastPathComponent).map { .type($0) } ?? .unreadable
+    /// "Images turned off: 12 · Unsupported file type: 3", most common first.
+    static func summary(_ entries: [ExclusionVerdictEntry]) -> String {
+        summary(entries.reduce(into: [:]) { $0[$1.reason.displayText, default: 0] += 1 })
+    }
+
+    static func summary(_ counts: [String: Int]) -> String {
+        counts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { "\($0.key): \($0.value)" }.joined(separator: " · ")
     }
 }
 
@@ -62,31 +59,38 @@ enum ExclusionTester {
 
     /// Regular files under the roots, skipping hidden items, package contents and symlinks; exclusions are not applied.
     static func candidateFiles(
-        roots: [String], limit: Int = defaultFileLimit
-    ) async -> (files: [String], truncated: Bool) {
-        var files: [String] = []
+        roots: [String], limit: Int = defaultFileLimit,
+        enrolledAt: @Sendable (String) -> Date = { WatchRootEnrollment.date(for: $0) }
+    ) async -> ExclusionCandidates {
+        let keys: Set<URLResourceKey> = [
+            .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey,
+            .creationDateKey, .contentModificationDateKey, .addedToDirectoryDateKey
+        ]
+        var found = ExclusionCandidates()
         var visited = 0
         for root in roots {
-            if Task.isCancelled { return (files, false) }
-            let url = URL(fileURLWithPath: root, isDirectory: true)
+            if Task.isCancelled { return found }
             guard let enumerator = FileManager.default.enumerator(
-                at: url,
-                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                at: URL(fileURLWithPath: root, isDirectory: true), includingPropertiesForKeys: Array(keys),
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
+            var folders = FolderArrivals(since: enrolledAt(root))
             while let item = enumerator.nextObject() as? URL {
                 visited += 1
                 if visited % 500 == 0 {
-                    if Task.isCancelled { return (files, false) }
+                    if Task.isCancelled { return found }
                     await Task.yield()
                 }
-                let values = try? item.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                folders.visit(level: enumerator.level)
+                let values = try? item.resourceValues(forKeys: keys)
+                if values?.isDirectory == true { folders.enter(level: enumerator.level, added: values?.addedToDirectoryDate) }
                 guard values?.isSymbolicLink != true, values?.isRegularFile == true else { continue }
-                if files.count >= limit { return (files, true) }
-                files.append(item.path)
+                let dates = [values?.contentModificationDate, values?.creationDate, values?.addedToDirectoryDate]
+                let newest = dates.compactMap { $0 }.reduce(folders.arrival(above: enumerator.level), max)
+                guard found.add(item.path, newest: newest, limit: limit) else { return found }
             }
         }
-        return (files, false)
+        return found
     }
 
     static func compare(
@@ -100,18 +104,9 @@ enum ExclusionTester {
             if Task.isCancelled { break }
             if facts.uploaded.contains(path) { result.uploadedCount += 1; continue }
             let probe = facts.probe(path)
-            let old = before.reason(forPath: path) ?? before.typeReason(for: probe)
-            let new = after.reason(forPath: path) ?? after.typeReason(for: probe)
-            switch (old, new) {
-            case (nil, nil): result.includedCount += 1
-            case (nil, let new?):
-                result.newlyExcluded.append(.init(path: path, reason: new))
-                if facts.queued.contains(path) { result.newlyExcludedInQueue += 1 }
-            case (let old?, nil):
-                result.newlyIncluded.append(.init(path: path, reason: old))
-                result.includedCount += 1
-            case (_?, let new?): result.stillExcluded.append(.init(path: path, reason: new))
-            }
+            result.add(
+                path, old: before.reason(forPath: path) ?? before.typeReason(for: probe),
+                new: after.reason(forPath: path) ?? after.typeReason(for: probe), facts: facts)
         }
         return result
     }

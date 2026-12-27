@@ -7,13 +7,23 @@ import Observation
 final class ExclusionTestModel {
     enum Phase: Equatable { case idle, scanning, done }
 
+    struct Summaries: Sendable {
+        var starting = ""
+        var stopping = ""
+        var skipped = ""
+        var blocked = ""
+    }
+
     let roots: [String]
     let current: ExclusionRules
-    @ObservationIgnored private let gatherFacts: @Sendable ([String]) -> ExclusionScanFacts
+    @ObservationIgnored private let gatherFacts: @Sendable (ExclusionCandidates) -> ExclusionScanFacts
     private(set) var phase = Phase.idle
     private(set) var comparison: ExclusionComparison?
     private(set) var truncated = false
+    private(set) var lookupFailed = false
     private(set) var scannedCount = 0
+    /// The reasons in each list with their counts, worked out with the comparison so drawing stays cheap.
+    private(set) var summaries = Summaries()
 
     @ObservationIgnored private var files: [String] = []
     @ObservationIgnored private var facts = ExclusionScanFacts()
@@ -23,7 +33,7 @@ final class ExclusionTestModel {
 
     init(
         roots: [String], current: ExclusionRules,
-        gatherFacts: @escaping @Sendable ([String]) -> ExclusionScanFacts = { _ in ExclusionScanFacts() }
+        gatherFacts: @escaping @Sendable (ExclusionCandidates) -> ExclusionScanFacts = { _ in ExclusionScanFacts() }
     ) {
         self.roots = roots
         self.current = current
@@ -38,12 +48,13 @@ final class ExclusionTestModel {
         let (roots, gatherFacts) = (FileMonitor.canonicalRoots(roots), gatherFacts)
         scanTask = Task {
             let found = await ExclusionTester.candidateFiles(roots: roots)
-            let gathering = Task.detached { gatherFacts(found.files) }
+            let gathering = Task.detached { gatherFacts(found) }
             let facts = await withTaskCancellationHandler { await gathering.value } onCancel: { gathering.cancel() }
             guard !Task.isCancelled else { return }
             files = found.files
             self.facts = facts
             truncated = found.truncated
+            lookupFailed = facts.lookupFailed
             scannedCount = found.files.count
             await recompareUntilCurrent(fallback: draft)
             guard !Task.isCancelled else { return }
@@ -78,9 +89,14 @@ final class ExclusionTestModel {
     private func recompare(draft: ExclusionRules) async {
         let (current, files, roots, facts) = (current, files, roots, facts)
         let work = Task.detached {
-            ExclusionTester.compare(current: current, proposed: draft, files: files, roots: roots, facts: facts)
+            let result = ExclusionTester.compare(current: current, proposed: draft, files: files, roots: roots, facts: facts)
+            return (result, Summaries(
+                starting: ExclusionComparison.summary(result.newlyIncluded),
+                stopping: ExclusionComparison.summary(result.newlyExcluded),
+                skipped: ExclusionComparison.summary(result.stillExcluded),
+                blocked: ExclusionComparison.summary(result.blocked)))
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-        if !Task.isCancelled { comparison = result }
+        if !Task.isCancelled { (comparison, summaries) = result }
     }
 }

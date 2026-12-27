@@ -26,8 +26,18 @@ enum UploadTypeDetector {
     private static let textExtensions: Set<String> = ["txt", "text", "md", "markdown", "rtf", "csv", "log"]
 
     static func verdict(for url: URL) -> Verdict {
-        let pathExtension = url.pathExtension.lowercased()
-        if let magic = try? magicMIMEType(of: url) {
+        verdict(header: header(ofFileAt: url.path) ?? [], pathExtension: url.pathExtension.lowercased())
+    }
+
+    /// The bytes `verdict` needs; nil when the file cannot be opened.
+    static func header(ofFileAt path: String) -> [UInt8]? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 12)).map { [UInt8]($0) }
+    }
+
+    static func verdict(header: [UInt8], pathExtension: String) -> Verdict {
+        if let magic = magicMIMEType(of: header) {
             let isWeak = weakMagicMIMETypes.contains(magic) && textExtensions.contains(pathExtension)
             if !isWeak, let label = executableLabels[magic] { return .executable(label: label) }
             if UploadType.allowedMIMETypes.contains(magic) { return .supported(mimeType: magic) }
@@ -39,20 +49,26 @@ enum UploadTypeDetector {
         return UploadType.mimeType(forExtension: pathExtension).map { .supported(mimeType: $0) } ?? .unsupported
     }
 
-    private static func magicMIMEType(of url: URL) throws -> String? {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-
-        let data = try handle.read(upToCount: 8) ?? Data()
-        guard data.count >= 2 else { return nil }
-        let bytes = [UInt8](data)
-        return signatures.first { bytes.starts(with: $0.prefix) }?.mimeType
+    private static func magicMIMEType(of header: [UInt8]) -> String? {
+        if let match = signatures.first(where: { header.starts(with: $0.prefix) }) { return match.mimeType }
+        guard header.count >= 12 else { return nil }
+        // WebP is "RIFF", a size, then "WEBP"; HEIC is a box size, then "ftyp" and its brand.
+        if header.starts(with: Array("RIFF".utf8)), header[8..<12].elementsEqual("WEBP".utf8) { return "image/webp" }
+        if ["ftypheic", "ftypheix"].contains(where: { header[4..<12].elementsEqual($0.utf8) }) { return "image/heic" }
+        // "BM" alone can start prose; a bitmap also has four reserved zero bytes.
+        if header.starts(with: Array("BM".utf8)), header[6..<10].allSatisfy({ $0 == 0 }) { return "image/bmp" }
+        return nil
     }
 
     private static let signatures: [(prefix: [UInt8], mimeType: String)] = [
         ([0x25, 0x50, 0x44, 0x46], "application/pdf"),
         ([0xFF, 0xD8, 0xFF], "image/jpeg"),
         ([0x89, 0x50, 0x4E, 0x47], "image/png"),
+        ([0x47, 0x49, 0x46, 0x38], "image/gif"),
+        // TIFF, little-endian and big-endian
+        ([0x49, 0x49, 0x2A, 0x00], "image/tiff"),
+        ([0x4D, 0x4D, 0x00, 0x2A], "image/tiff"),
+        ([0x7B, 0x5C, 0x72, 0x74, 0x66], "application/rtf"),
         // Mach-O: big-endian FEEDFACE/FEEDFACF, little-endian (native) CEFAEDFE/CFFAEDFE, fat CAFEBABE
         ([0xFE, 0xED, 0xFA, 0xCE], "application/x-mach-binary"),
         ([0xFE, 0xED, 0xFA, 0xCF], "application/x-mach-binary"),

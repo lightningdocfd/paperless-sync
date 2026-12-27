@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import PaperlessSyncCore
+import PaperlessSyncShared
 
 struct UploadTypeTests {
     private static let root = "/Users/Test_User/Scans"
@@ -104,6 +105,33 @@ struct UploadTypeTests {
         #expect(Self.evaluator(skipping: []).reason(forLocalFile: file.path) == .unsupportedType)
     }
 
+    @Test(arguments: [
+        ("GIF89a......", UploadTypeDetector.Verdict.supported(mimeType: "image/gif")),
+        ("II*\0........", .supported(mimeType: "image/tiff")),
+        ("RIFF....WEBP", .supported(mimeType: "image/webp")),
+        ("RIFF....WAVE", .unsupported),
+        ("\0\0\0\u{18}ftypheic", .supported(mimeType: "image/heic")),
+        ("\0\0\0\u{18}ftypisom", .unsupported),
+        ("BM....\0\0\0\0..", .supported(mimeType: "image/bmp")),
+        ("BMW service ", .unsupported),
+        ("{\\rtf1\\ansi..", .supported(mimeType: "application/rtf"))
+    ])
+    func contentsDecideTheTypeOfAFileWithNoExtension(header: String, verdict: UploadTypeDetector.Verdict) {
+        #expect(UploadTypeDetector.verdict(header: Array(header.utf8), pathExtension: "") == verdict)
+    }
+
+    /// Opening a pipe waits for a writer, so this hangs if the probe opens one.
+    @Test(.timeLimit(.minutes(1))) func aPipeOrALinkIsNeverOpened() throws {
+        let target = try Self.makeFile("Scan", Array("%PDF-1.7".utf8))
+        let folder = target.deletingLastPathComponent()
+        let pipe = folder.appendingPathComponent("pipe").path
+        #expect(mkfifo(pipe, 0o600) == 0)
+        #expect(FileTypeProbe.probe(path: pipe) == .unreadable)
+        let link = folder.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        #expect(FileTypeProbe.probe(path: link.path) == .unreadable)
+    }
+
     @Test func aMissingEmptyOrFolderPathIsLeftToTheLaterSteps() throws {
         let empty = try Self.makeFile("empty", [])
         let paths = [empty.path, empty.deletingLastPathComponent().path, "/nonexistent/thing"]
@@ -115,10 +143,10 @@ struct UploadTypeTests {
     @MainActor @Test(arguments: UploadPreset.allCases)
     func aPresetRoundTripsAndLeavesOtherRulesAlone(_ preset: UploadPreset) {
         let rule = CustomExclusionRule(kind: .folderName, value: "old")
-        let draft = ExclusionDraft(ExclusionRules(categories: [.developerFolders, .pdf, .text], customRules: [rule]))
+        let draft = ExclusionDraft(ExclusionRules(categories: [.developerFolders, .pdf, .text, .email], customRules: [rule]))
         preset.apply(to: draft)
         #expect(UploadPreset.matching(draft.exclusionRules) == preset)
-        #expect(draft.exclusionRules.categories.contains(.developerFolders))
+        #expect(draft.exclusionRules.categories.isSuperset(of: [.developerFolders, .email]))
         #expect(draft.exclusionRules.customRules == [rule])
     }
 
@@ -138,10 +166,16 @@ struct UploadTypeTests {
     @Test func switchingEveryTypeOffUploadsNothing() {
         let rules = ExclusionRules(categories: Set(ExclusionCategory.inGroup(.upload)))
         #expect(rules.skipsEveryFileType)
+        #expect(ExclusionRules(categories: rules.categories.subtracting([.otherTypes])).skipsEveryFileType)
         #expect(!ExclusionRules.defaultRules.skipsEveryFileType)
         for name in ["a.pdf", "a.xyz", "README"] {
             #expect(ExclusionEvaluator(rules: rules, watchRoots: [Self.root]).shouldExclude(path: "\(Self.root)/\(name)"))
         }
+    }
+
+    @Test(arguments: UploadType.all.filter { $0.mimeType != nil }.flatMap(\.extensions))
+    func diagnosticsHideTheNameOfEveryUploadedType(_ ext: String) {
+        #expect(!DiagnosticsRedactor().text("Skipped divorce-papers.\(ext) today").contains("divorce"))
     }
 
     // MARK: - Stored rules
@@ -161,47 +195,5 @@ struct UploadTypeTests {
 
     @Test func aTypeSwitchRestartsTheMonitor() {
         #expect(ExclusionRules(categories: [.pdf]).matchingKey != ExclusionRules().matchingKey)
-    }
-
-    // MARK: - Preview
-
-    @Test func previewSeparatesUploadedQueuedAndUnsupportedFiles() {
-        let names = ["done.jpg", "queued.jpg", "loose.jpg", "app.js", "scan", "new.docx", "keep.pdf"]
-        let path = { (name: String) in "\(Self.root)/\(name)" }
-        let facts = ExclusionScanFacts(
-            probes: [path("app.js"): .unsupported, path("scan"): .type(.pdf)],
-            uploaded: [path("done.jpg")], queued: [path("queued.jpg")])
-        let result = ExclusionTester.compare(
-            current: ExclusionRules(categories: [.wordProcessing]), proposed: ExclusionRules(categories: [.images]),
-            files: names.map(path), roots: [Self.root], facts: facts)
-        #expect(result.uploadedCount == 1)
-        #expect(result.newlyExcluded.map(\.path) == [path("queued.jpg"), path("loose.jpg")])
-        #expect(result.newlyExcludedInQueue == 1)
-        #expect(result.newlyIncluded.map(\.path) == [path("new.docx")])
-        #expect(result.stillExcluded == [.init(path: path("app.js"), reason: .unsupportedType)])
-        #expect(result.includedCount == 3)
-    }
-
-    @Test func reasonsAreCountedMostCommonFirst() {
-        let entries: [ExclusionVerdictEntry] = [
-            .init(path: "a", reason: .unsupportedType), .init(path: "b", reason: .category(.images)),
-            .init(path: "c", reason: .category(.images))
-        ]
-        let counts = ExclusionComparison.reasonCounts(entries)
-        #expect(counts.map { $0.reason } == ["Images turned off", "Unsupported file type"])
-        #expect(counts.map { $0.count } == [2, 1])
-    }
-
-    @Test func gatheredFactsComeFromTheFilesAndTheQueue() throws {
-        let file = try Self.makeFile("Scan 15", Array("%PDF-1.7".utf8))
-        let db = DatabaseManager(path: ":memory:")
-        try db.open()
-        defer { db.close() }
-        let repo = CompositeSyncRepository(dbManager: db)
-        _ = try repo.addFile(file.path, fileSize: 8, initialStatus: .pending, skippedReason: nil)
-        let facts = ExclusionScanFacts.gather(files: [file.path], repository: repo)
-        #expect(facts.probe(file.path) == .type(.pdf))
-        #expect(facts.queued == [file.path])
-        #expect(facts.uploaded.isEmpty)
     }
 }

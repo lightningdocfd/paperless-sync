@@ -65,15 +65,14 @@ enum ExistingFilesPolicy {
                 }
                 continue
             }
-            guard res.isRegularFile == true, res.isSymbolicLink != true, (res.fileSize ?? 0) > 0,
-                exclusions.reason(forLocalFile: url.path) == nil
-            else { continue }
+            guard res.isRegularFile == true, res.isSymbolicLink != true, (res.fileSize ?? 0) > 0 else { continue }
             let newest = [
                 res.contentModificationDate, res.creationDate, res.addedToDirectoryDate,
                 folders.arrival(above: enumerator.level)
             ]
                 .compactMap { $0 }.max() ?? .distantPast
-            guard newest < threshold else { continue }
+            // The rules come last because they can open the file.
+            guard newest < threshold, exclusions.reason(forLocalFile: url.path) == nil else { continue }
             count += 1
             if count >= cap { return ExistingFileCount(count: cap, isCapped: true) }
         }

@@ -40,6 +40,14 @@ final class UploadTypePipelineTests: XCTestCase {
             path: root, exclusions: evaluator(categories), initialStatus: .pending, threshold: nil, repository: repo)
     }
 
+    private func makeEngine(_ client: MockUploadClient, rules: ExclusionRules) -> SyncEngine {
+        let config = makeTestRuntimeConfig(watchPaths: [root.path], maxConcurrentUploads: 3, exclusionRules: rules)
+        return SyncEngine(
+            client: client, syncRepo: repo, cacheRepo: CacheRepository(dbManager: db), isOpenProvider: { true },
+            notifier: MockNotifier(), runtimeConfigProvider: MockRuntimeConfigProvider(config: config),
+            progressReporter: MockProgressReporter())
+    }
+
     private func row(_ path: String) throws -> QueueItem? {
         try repo.getHistory(limit: 100).first { $0.filePath == path }
     }
@@ -80,12 +88,7 @@ final class UploadTypePipelineTests: XCTestCase {
             _ = try repo.addFile(path, fileSize: Int64(try Data(contentsOf: URL(fileURLWithPath: path)).count))
         }
         let client = MockUploadClient()
-        let config = makeTestRuntimeConfig(
-            watchPaths: [root.path], maxConcurrentUploads: 3, exclusionRules: ExclusionRules(categories: [.images]))
-        let engine = SyncEngine(
-            client: client, syncRepo: repo, cacheRepo: CacheRepository(dbManager: db), isOpenProvider: { true },
-            notifier: MockNotifier(), runtimeConfigProvider: MockRuntimeConfigProvider(config: config),
-            progressReporter: MockProgressReporter())
+        let engine = makeEngine(client, rules: ExclusionRules(categories: [.images]))
 
         await engine.runOneBatchForTesting()
 
@@ -120,7 +123,26 @@ final class UploadTypePipelineTests: XCTestCase {
 
         let requeued = try XCTUnwrap(try row(path))
         XCTAssertEqual(requeued.status, .pending)
-        XCTAssertTrue(requeued.uploadAttempted, "the server is asked before the file is sent again")
+        XCTAssertTrue(requeued.uploadAttempted)
+    }
+
+    func testARequeuedFileTheServerAlreadyHasIsNotSentAgain() async throws {
+        let path = try write("a.docx", "word")
+        await scan([])
+        let id = try XCTUnwrap(try row(path)?.id)
+        try repo.setFileHash(id: id, hash: ChecksumUtility.computeSHA256(path: path))
+        try repo.markUploadAttempted(id: id, device: nil, inode: nil)
+        try repo.setSkipped(id: id, reason: ExclusionReason.skippedPrefix + "Word Processing turned off")
+        await scan([])
+        let client = MockUploadClient()
+        await client.setHashExistsRemotely(true)
+
+        await makeEngine(client, rules: ExclusionRules()).runOneBatchForTesting()
+
+        let checked = await client.recordedLiveHashChecks().count
+        let uploaded = await client.uploadedPaths
+        XCTAssertGreaterThan(checked, 0, "the server is asked first")
+        XCTAssertEqual(uploaded, [])
     }
 
     func testOtherSkippedRowsAreNotRequeued() async throws {

@@ -50,8 +50,12 @@ class SyncSettings: SettingsBase, SyncSettingsProtocol {
         didSet {
             Self.backUpUnreadableExclusionRules(in: defaults)
             Self.storeExclusionRules(exclusionRules, in: defaults)
+            exclusionDraft.rebase(onto: exclusionRules)
         }
     }
+
+    /// The What to Upload pane's edits that are not applied yet.
+    let exclusionDraft: ExclusionDraft
 
     /// Keeps the first unreadable stored blob under a backup key so an edit cannot destroy it.
     private static func backUpUnreadableExclusionRules(in defaults: UserDefaults) {
@@ -203,6 +207,7 @@ class SyncSettings: SettingsBase, SyncSettingsProtocol {
 
         let loadedExclusions = Self.loadExclusionRules(from: defaults)
         self.exclusionRules = loadedExclusions.rules
+        self.exclusionDraft = ExclusionDraft(loadedExclusions.rules)
         self.maxRetries = defaults.object(forKey: Keys.maxRetries) as? Int ?? 3
         self.debounceInterval = defaults.object(forKey: Keys.debounceInterval) as? Double ?? 5.0
         self.skipDuplicates = defaults.object(forKey: Keys.skipDuplicates) as? Bool ?? true

@@ -8,12 +8,16 @@ struct ExclusionTestSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: ExclusionTestModel
 
-    init(settings: SyncSettings, repository: any SyncRepositoryProtocol, draft: ExclusionDraft) {
+    init(settings: SyncSettings, fileMonitor: FileMonitor) {
         self.settings = settings
-        self.draft = draft
+        draft = settings.exclusionDraft
+        let repository = fileMonitor.syncRepo
+        let limits = ExclusionScanLimits(
+            cutoff: fileMonitor.lastScanThreshold ?? ExistingFilesPolicy.threshold(lastRunTime: settings.lastRunTime),
+            maxFileSizeBytes: settings.maxFileSizeBytes)
         _model = State(initialValue: ExclusionTestModel(
             roots: settings.watchPaths, current: settings.exclusionRules,
-            gatherFacts: { ExclusionScanFacts.gather(files: $0, repository: repository) }))
+            gatherFacts: { ExclusionScanFacts.gather($0, repository: repository, limits: limits) }))
     }
 
     var body: some View {

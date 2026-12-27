@@ -2,19 +2,13 @@
 import SwiftUI
 
 /// The What to Upload pane. Every switch and rule edits a draft; nothing takes effect until Apply, so a
-/// half-made choice cannot skip files that are already queued.
+/// half-made choice cannot skip files that are already queued. The draft is kept until the app quits.
 struct ExclusionSettingsView: View {
     let settings: SyncSettings
-    let repository: any SyncRepositoryProtocol
-    @State private var draft: ExclusionDraft
+    let fileMonitor: FileMonitor
     @State private var showPreview = false
 
-    init(settings: SyncSettings, repository: any SyncRepositoryProtocol) {
-        self.settings = settings
-        self.repository = repository
-        _draft = State(initialValue: ExclusionDraft(settings.exclusionRules))
-    }
-
+    private var draft: ExclusionDraft { settings.exclusionDraft }
     private var hasChanges: Bool { draft.exclusionRules != settings.exclusionRules }
 
     var body: some View {
@@ -38,9 +32,8 @@ struct ExclusionSettingsView: View {
                     .disabled(!hasChanges)
             }
         }
-        .onChange(of: settings.exclusionRules) { _, saved in draft.exclusionRules = saved }
         .sheet(isPresented: $showPreview) {
-            ExclusionTestSheet(settings: settings, repository: repository, draft: draft)
+            ExclusionTestSheet(settings: settings, fileMonitor: fileMonitor)
         }
     }
 }
