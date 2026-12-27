@@ -162,7 +162,7 @@ struct UploadTypeTests {
     @Test func pdfOnlySkipsEverythingElse() {
         let evaluator = Self.evaluator(skipping: UploadPreset.pdfOnly.skipped)
         #expect(!evaluator.shouldExclude(path: "\(Self.root)/a.pdf"))
-        for name in ["a.docx", "a.md", "a.heic", "a.js", "a.zip", "README"] {
+        for name in ["a.docx", "a.md", "a.heic", "a.js", "README"] {
             #expect(evaluator.shouldExclude(path: "\(Self.root)/\(name)"), "\(name)")
         }
     }

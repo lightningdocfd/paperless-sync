@@ -13,6 +13,8 @@ struct ExclusionPathCheckView: View {
 
     private var trimmed: String { (path.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath }
 
+    private var query: Query { Query(path: trimmed, rules: rules) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Check a path").font(.subheadline.weight(.medium))
@@ -22,14 +24,16 @@ struct ExclusionPathCheckView: View {
                 .font(.system(.body, design: .monospaced))
             if !path.isEmpty, let verdict { verdictLine(verdict) }
         }
-        .task(id: Query(path: trimmed, rules: rules)) { await check() }
+        .task(id: query) { await check(query) }
     }
 
     /// Looks at the file off the main thread, because it can be on a slow volume.
-    private func check() async {
+    private func check(_ query: Query) async {
         verdict = nil
-        let (path, rules, roots) = (trimmed, rules, roots)
-        let reason = await Task.detached { ExclusionTester.verdict(for: path, rules: rules, roots: roots) }.value
+        let roots = roots
+        let reason = await Task.detached {
+            ExclusionTester.verdict(for: query.path, rules: query.rules, roots: roots)
+        }.value
         if !Task.isCancelled { verdict = reason.map(Verdict.skipped) ?? .allowed }
     }
 
