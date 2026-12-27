@@ -120,12 +120,21 @@ struct UploadTypeTests {
         #expect(UploadTypeDetector.verdict(header: Array(header.utf8), pathExtension: "") == verdict)
     }
 
-    /// Opening a pipe waits for a writer, so this hangs if the probe opens one.
-    @Test(.timeLimit(.minutes(1))) func aPipeOrALinkIsNeverOpened() throws {
+    @Test(arguments: [("", true), ("tiff", true), ("nef", false), ("dng", false), ("svs", false)])
+    func onlyAPlainTIFFCountsAsOne(ext: String, supported: Bool) {
+        let verdict = UploadTypeDetector.verdict(header: Array("II*\0........".utf8), pathExtension: ext)
+        #expect(verdict == (supported ? .supported(mimeType: "image/tiff") : .unsupported))
+    }
+
+    @Test func aPipeOrALinkIsNeverOpened() throws {
         let target = try Self.makeFile("Scan", Array("%PDF-1.7".utf8))
         let folder = target.deletingLastPathComponent()
         let pipe = folder.appendingPathComponent("pipe").path
         #expect(mkfifo(pipe, 0o600) == 0)
+        // With both ends open here, a probe that opens the pipe fails the test instead of hanging it.
+        let descriptor = open(pipe, O_RDWR | O_NONBLOCK)
+        defer { close(descriptor) }
+        #expect(write(descriptor, "%PDF-1.7", 8) == 8)
         #expect(FileTypeProbe.probe(path: pipe) == .unreadable)
         let link = folder.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)

@@ -23,6 +23,9 @@ enum UploadTypeDetector {
     /// extension is not a plain-text one.
     private static let weakMagicMIMETypes: Set<String> = ["application/x-msdownload"]
 
+    /// Camera raw files and some scanner formats start like a TIFF, so that signature counts only without another extension.
+    private static let tiffExtensions: Set<String> = ["", "tif", "tiff"]
+
     private static let textExtensions: Set<String> = ["txt", "text", "md", "markdown", "rtf", "csv", "log"]
 
     static func verdict(for url: URL) -> Verdict {
@@ -40,7 +43,8 @@ enum UploadTypeDetector {
         if let magic = magicMIMEType(of: header) {
             let isWeak = weakMagicMIMETypes.contains(magic) && textExtensions.contains(pathExtension)
             if !isWeak, let label = executableLabels[magic] { return .executable(label: label) }
-            if UploadType.allowedMIMETypes.contains(magic) { return .supported(mimeType: magic) }
+            let isOtherFormat = magic == "image/tiff" && !tiffExtensions.contains(pathExtension)
+            if !isOtherFormat, UploadType.allowedMIMETypes.contains(magic) { return .supported(mimeType: magic) }
         }
         if let mime = UTType(filenameExtension: pathExtension)?.preferredMIMEType {
             if mime == "text/rtf" { return .supported(mimeType: "application/rtf") }

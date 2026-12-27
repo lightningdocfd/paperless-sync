@@ -21,6 +21,8 @@ struct ExclusionComparison: Equatable, Sendable {
     var uploadedCount = 0
     /// How many of `newlyExcluded` are in the queue now and would be skipped.
     var newlyExcludedInQueue = 0
+    /// How many of `newlyExcluded` are older than the cutoff, so only a scan the user starts would have uploaded them.
+    var newlyExcludedOlder = 0
     /// How many of `newlyIncluded` are older than the cutoff and wait for a scan the user starts.
     var newlyIncludedOlder = 0
     /// Files the proposed rules allow but that would not upload, counted by reason.
@@ -32,6 +34,7 @@ struct ExclusionComparison: Equatable, Sendable {
         case (nil, let new?) where blocker == nil:
             newlyExcluded.append(.init(path: path, reason: new))
             if facts.queued.contains(path) { newlyExcludedInQueue += 1 }
+            if facts.older.contains(path) { newlyExcludedOlder += 1 }
         case (_, let new?):
             stillExcluded.append(.init(path: path, reason: new))
         case (_, nil):

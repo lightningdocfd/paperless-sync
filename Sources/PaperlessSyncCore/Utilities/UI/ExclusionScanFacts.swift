@@ -76,7 +76,7 @@ struct ExclusionScanFacts: Sendable {
         if let row, row.isWaiting { queued.insert(path) }
         if let row, row.matches(size: size, mtime: mtime) {
             if row.isUploaded { uploaded.insert(path); return }
-            if let reason = row.closedReason { blocked[path] = reason; return }
+            if size > 0, let reason = row.closedReason { blocked[path] = reason; return }
         }
         if FileMaterialization.isDataless(flags: info.st_flags) {
             blocked[path] = "Not downloaded from the cloud yet"

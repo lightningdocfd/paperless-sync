@@ -17,18 +17,20 @@ struct UploadRulesPreviewTests {
     // MARK: - Comparison
 
     @Test func uploadedQueuedOlderAndBlockedFilesAreCountedApart() {
-        let names = ["done.jpg", "queued.jpg", "loose.jpg", "empty.jpg", "app.js", "scan", "new.docx", "old.docx", "cloud.docx", "keep.pdf"]
+        let names = ["done.jpg", "queued.jpg", "loose.jpg", "old.jpg", "empty.jpg", "app.js", "scan",
+                     "new.docx", "old.docx", "cloud.docx", "keep.pdf"]
         let path = { (name: String) in "\(Self.root)/\(name)" }
         let facts = ExclusionScanFacts(
             probes: [path("app.js"): .unsupported, path("scan"): .type(.pdf)],
             uploaded: [path("done.jpg")], queued: [path("queued.jpg")],
             blocked: [path("empty.jpg"): "Empty", path("cloud.docx"): "Not downloaded from the cloud yet"],
-            older: [path("old.docx")])
+            older: [path("old.docx"), path("old.jpg")])
         let result = ExclusionTester.compare(
             current: ExclusionRules(categories: [.wordProcessing]), proposed: ExclusionRules(categories: [.images]),
             files: names.map(path), roots: [Self.root], facts: facts)
         #expect(result.uploadedCount == 1)
-        #expect(result.newlyExcluded.map(\.path) == [path("queued.jpg"), path("loose.jpg")])
+        #expect(result.newlyExcluded.map(\.path) == [path("queued.jpg"), path("loose.jpg"), path("old.jpg")])
+        #expect(result.newlyExcludedOlder == 1)
         #expect(result.newlyExcludedInQueue == 1)
         #expect(result.newlyIncluded.map(\.path) == [path("new.docx"), path("old.docx")])
         #expect(result.newlyIncludedOlder == 1)

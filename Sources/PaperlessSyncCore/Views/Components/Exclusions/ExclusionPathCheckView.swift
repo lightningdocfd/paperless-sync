@@ -27,6 +27,7 @@ struct ExclusionPathCheckView: View {
 
     /// Looks at the file off the main thread, because it can be on a slow volume.
     private func check() async {
+        verdict = nil
         let (path, rules, roots) = (trimmed, rules, roots)
         let reason = await Task.detached { ExclusionTester.verdict(for: path, rules: rules, roots: roots) }.value
         if !Task.isCancelled { verdict = reason.map(Verdict.skipped) ?? .allowed }

@@ -31,19 +31,31 @@ struct ExclusionScanView: View {
     @ViewBuilder private func results(_ result: ExclusionComparison) -> some View {
         HStack(spacing: 16) {
             count("Will start uploading", result.newlyIncluded.count - result.newlyIncludedOlder, .green)
-            count("Will stop uploading", result.newlyExcluded.count, .red)
+            count("Will stop uploading", result.newlyExcluded.count - result.newlyExcludedOlder, .red)
             count("Still skipped", result.stillExcluded.count, .secondary)
             count("Match your choices", result.includedCount, .primary)
             count("Already uploaded", result.uploadedCount, .secondary)
         }
+        notes(result)
+        list("Will start uploading, older files included", result.newlyIncluded, model.summaries.starting)
+        list("Will stop uploading, older files included", result.newlyExcluded, model.summaries.stopping)
+        list("Still skipped", result.stillExcluded, model.summaries.skipped)
+    }
+
+    /// What the counts leave out.
+    @ViewBuilder private func notes(_ result: ExclusionComparison) -> some View {
         if result.newlyIncludedOlder > 0 {
             caption("\(result.newlyIncludedOlder) more are allowed but older than the last time Paperless Sync ran. "
                 + "To upload them after Apply, use the Scan watched folders now button.")
+        }
+        if result.newlyExcludedOlder > 0 {
+            caption("\(result.newlyExcludedOlder) older files will be left out of later scans of the watched folders too.")
         }
         if result.newlyExcludedInQueue > 0 {
             caption("\(result.newlyExcludedInQueue) of the files that will stop uploading are in the queue now and will be "
                 + "skipped. The originals stay where they are.")
         }
+        if !result.newlyIncluded.isEmpty { caption("A copy of a file that is already uploaded is still skipped.") }
         if !result.blocked.isEmpty { caption("Allowed, but will not upload: \(model.summaries.blocked)") }
         if model.lookupFailed {
             caption("The upload history could not be read, so files already uploaded are counted as new.", .orange)
@@ -51,9 +63,6 @@ struct ExclusionScanView: View {
         if model.truncated {
             caption("Only the first \(model.scannedCount) files were scanned; results are partial.", .orange)
         }
-        list("Will start uploading, older files included", result.newlyIncluded, model.summaries.starting)
-        list("Will stop uploading", result.newlyExcluded, model.summaries.stopping)
-        list("Still skipped", result.stillExcluded, model.summaries.skipped)
     }
 
     private func caption(_ text: String, _ color: Color = .secondary) -> some View {
