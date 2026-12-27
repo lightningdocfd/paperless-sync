@@ -98,8 +98,8 @@ extension ConnectionSettings {
     ) -> LoadedVault {
         var vault = vault
         var needsMigration = needsMigration
-        vault.primaryHeaders = vault.primaryHeaders.filter(isSafeCustomHeader)
-        vault.secondaryHeaders = vault.secondaryHeaders.filter(isSafeCustomHeader)
+        vault.primaryHeaders = vault.primaryHeaders.filter { isSafeCustomHeader(key: $0.key, value: $0.value) }
+        vault.secondaryHeaders = vault.secondaryHeaders.filter { isSafeCustomHeader(key: $0.key, value: $0.value) }
 
         if vault.schemaVersion < legacyAdoptionSchemaVersion {
             if adoptLegacyDefaults(into: &vault, defaults: defaults) { needsMigration = true }
@@ -251,7 +251,7 @@ extension ConnectionSettings {
 
     /// Rejects reserved header names, non-token characters in the name, and CR/LF/NUL in the
     /// value — the three ways a stored custom header could rewrite the request it rides on.
-    static func isSafeCustomHeader(key: String, value: String) -> Bool {
+    nonisolated static func isSafeCustomHeader(key: String, value: String) -> Bool {
         let name = key.trimmingCharacters(in: .whitespacesAndNewlines)
         return isHTTPTokenName(name)
             && !reservedHeaderNames.contains(name.lowercased())

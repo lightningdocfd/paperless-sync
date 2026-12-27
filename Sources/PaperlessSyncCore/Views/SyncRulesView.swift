@@ -130,7 +130,7 @@ struct SyncRulesView: View {
 
                         if panel.runModal() == .OK {
                             let failed = panel.urls.filter { !settings.addWatchPath($0) }
-                            panel.urls.filter { !failed.contains($0) }.forEach(offerExistingFiles)
+                            for url in panel.urls where !failed.contains(url) { offerExistingFiles(in: url) }
                             addError = failed.isEmpty
                                 ? nil : "Could not add: " + failed.map(\.lastPathComponent).joined(separator: ", ")
                         }

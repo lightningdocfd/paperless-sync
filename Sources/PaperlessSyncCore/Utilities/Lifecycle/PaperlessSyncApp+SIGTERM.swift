@@ -27,12 +27,15 @@ extension PaperlessSyncApp {
     nonisolated static func installSIGTERMHandler() {
         signal(SIGTERM, SIG_IGN)
         let queue = DispatchQueue(label: "com.paperlesssync.sigterm")
-        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: queue)
+        // The source is created inside the lock, so it is never shared before the box owns it.
         // `sigtermEventHandler` is a top-level `nonisolated` `@Sendable` closure, and this method is
         // `nonisolated`, so no inline closure inherits main-actor isolation.
-        source.setEventHandler(handler: sigtermEventHandler)
-        source.resume()
-        sigtermSourceBox.withLock { $0 = source }
+        sigtermSourceBox.withLock { box in
+            let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: queue)
+            source.setEventHandler(handler: sigtermEventHandler)
+            source.resume()
+            box = source
+        }
         installMenuTrackingObserverIfNeeded()
     }
 
