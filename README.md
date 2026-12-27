@@ -38,6 +38,8 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 - Watch any number of folders, including their sub-folders
 - Waits until a file has finished being written before uploading it, so half-saved scans are never sent;
   unfinished browser downloads (`.crdownload`, `.opdownload`, `.download`) are always skipped
+- Optionally upload only the file types you choose (PDF, Word, images and more, or any extension you
+  type), set in Settings → Sync Rules → File Types; files already waiting in the queue are checked too
 - Built-in exclusions for archives, temporary files, system files, developer folders, images and
   audio/video, plus your own rules by extension, folder or filename, with a tester that shows what
   would be skipped

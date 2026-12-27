@@ -59,6 +59,7 @@ enum DiagnosticsExporter {
         let watchPaths: [String]
         let enabledExclusionCategories: [String]
         let customExclusionRules: [String]
+        let allowedExtensions: [String]
         let maxRetries: Int
         let debounceInterval: Double
         let maxConcurrentUploads: Int
@@ -312,6 +313,7 @@ enum DiagnosticsExporter {
             watchPaths: settings.sync.watchPaths.map(redactor.folderPath).sorted(),
             enabledExclusionCategories: settings.sync.exclusionRules.categories.map(\.displayName).sorted(),
             customExclusionRules: settings.sync.exclusionRules.customRules.map(exclusionRuleSummary),
+            allowedExtensions: settings.sync.exclusionRules.allowedExtensions,
             maxRetries: settings.sync.maxRetries,
             debounceInterval: settings.sync.debounceInterval,
             maxConcurrentUploads: settings.sync.maxConcurrentUploads,

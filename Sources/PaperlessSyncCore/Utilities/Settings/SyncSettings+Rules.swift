@@ -64,6 +64,10 @@ extension SyncSettings {
         }
     }
 
+    func setAllowedExtensions(_ extensions: [String]) {
+        if exclusionRules.allowedExtensions != extensions { exclusionRules.allowedExtensions = extensions }
+    }
+
     func setCategory(_ category: ExclusionCategory, enabled: Bool) {
         if enabled { exclusionRules.categories.insert(category) } else { exclusionRules.categories.remove(category) }
     }

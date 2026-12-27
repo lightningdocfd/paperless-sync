@@ -32,6 +32,8 @@ struct ExclusionEvaluator: Sendable {
     private let specificFolders: [SuffixRule]
     private let patterns: [PatternRule]
     private let nameContains: [SuffixRule]
+    /// Empty means every file type is allowed.
+    private let allowedExtensions: Set<String>
 
     init(rules: ExclusionRules, watchRoots: [String]) {
         var rootSet = Set<String>()
@@ -53,6 +55,7 @@ struct ExclusionEvaluator: Sendable {
         specificFolders = builder.folderPaths
         patterns = builder.globs
         nameContains = builder.contains
+        allowedExtensions = Set(rules.allowedExtensions)
     }
 
     /// Accumulates the lookup tables; categories are added before custom rules so they win ties.
@@ -119,8 +122,13 @@ struct ExclusionEvaluator: Sendable {
         reason(forPath: path) != nil
     }
 
+    /// For a directory: the "only upload" list applies to files, so it never hides a folder's contents.
+    func shouldExcludeDirectory(path: String) -> Bool {
+        reason(forPath: path, isDirectory: true) != nil
+    }
+
     /// nil means the path is not excluded.
-    func reason(forPath path: String) -> ExclusionReason? {
+    func reason(forPath path: String, isDirectory: Bool = false) -> ExclusionReason? {
         let lower = Self.normalizedPath(path)
         let (relative, components) = split(lower)
         guard let filename = components.last else { return nil }
@@ -139,6 +147,10 @@ struct ExclusionEvaluator: Sendable {
             return rule.reason
         }
         for rule in nameContains where filename.contains(rule.value) { return rule.reason }
+        if !isDirectory, !allowedExtensions.isEmpty,
+            !Self.dottedSuffixes(filename).contains(where: allowedExtensions.contains) {
+            return .fileTypeNotAllowed
+        }
         return nil
     }
 
@@ -148,6 +160,12 @@ struct ExclusionEvaluator: Sendable {
         let (_, components) = split(lower)
         for component in components where folderNames[component] != nil { return true }
         return specificFolderReason(lower) != nil
+    }
+
+    /// True when a rule skips every file with this extension, whatever its name or folder.
+    func excludesExtension(_ ext: String) -> Bool {
+        let filename = "." + ext.lowercased()
+        return extensionReason(filename) != nil || patterns.contains { $0.pattern == "*" + filename }
     }
 
     /// True when a folder named `name` should not become a folder tag.
@@ -240,16 +258,20 @@ struct ExclusionEvaluator: Sendable {
         return nil
     }
 
-    /// Looks up every dotted suffix of the filename, so "a.tar.gz" probes "tar.gz" then "gz".
     private func extensionReason(_ filename: String) -> ExclusionReason? {
         guard !extensions.isEmpty else { return nil }
+        return Self.dottedSuffixes(filename).lazy.compactMap { extensions[$0] }.first
+    }
+
+    /// Every dotted suffix of the filename, longest first: "a.tar.gz" gives "tar.gz" then "gz".
+    private static func dottedSuffixes(_ filename: String) -> [String] {
+        var result: [String] = []
         var index = filename.startIndex
         while let dot = filename[index...].firstIndex(of: ".") {
-            let suffix = filename[filename.index(after: dot)...]
-            if !suffix.isEmpty, let reason = extensions[String(suffix)] { return reason }
             index = filename.index(after: dot)
+            if index < filename.endIndex { result.append(String(filename[index...])) }
         }
-        return nil
+        return result
     }
 
     /// Splits a normalized path into the root-relative string and its components below the longest

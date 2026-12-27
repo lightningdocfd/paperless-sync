@@ -172,6 +172,12 @@ struct SyncRulesView: View {
             }
 
             SettingsCard {
+                Label("File Types", systemImage: "doc.on.doc")
+            } content: {
+                FileTypesSection(rules: settings.exclusionRules, onApply: settings.setAllowedExtensions)
+            }
+
+            SettingsCard {
                 Label("Exclusions", systemImage: "xmark.bin")
             } content: {
                 ExclusionSettingsView(settings: settings)

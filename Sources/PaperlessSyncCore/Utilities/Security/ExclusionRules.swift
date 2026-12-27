@@ -148,10 +148,26 @@ struct CustomExclusionRule: Codable, Hashable, Sendable, Identifiable {
 struct ExclusionRules: Codable, Equatable, Sendable {
     var categories: Set<ExclusionCategory>
     var customRules: [CustomExclusionRule]
+    /// When not empty, only files with one of these extensions are uploaded. Normalized, without dots.
+    var allowedExtensions: [String]
 
-    init(categories: Set<ExclusionCategory> = [], customRules: [CustomExclusionRule] = []) {
+    init(
+        categories: Set<ExclusionCategory> = [], customRules: [CustomExclusionRule] = [],
+        allowedExtensions: [String] = []
+    ) {
         self.categories = categories
         self.customRules = customRules
+        self.allowedExtensions = allowedExtensions
+    }
+
+    /// Reads a typed list such as "pdf, .DOCX *.png" into lowercased extensions without duplicates.
+    static func extensionList(from text: String) -> [String] {
+        var result: [String] = []
+        for word in text.lowercased().split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }) {
+            let name = String(word.drop(while: { $0 == "*" || $0 == "." }))
+            if !name.isEmpty, !result.contains(name) { result.append(name) }
+        }
+        return result
     }
 
     static let defaultRules = ExclusionRules(categories: [.systemFiles, .temporaryFiles])
@@ -160,9 +176,10 @@ struct ExclusionRules: Codable, Equatable, Sendable {
     var matchingKey: [String] {
         categories.map { "c:" + $0.rawValue }.sorted()
             + customRules.map { "r:\($0.kind.rawValue):\($0.value.lowercased())" }.sorted()
+            + allowedExtensions.map { "a:" + $0 }.sorted()
     }
 
-    private enum CodingKeys: String, CodingKey { case categories, customRules }
+    private enum CodingKeys: String, CodingKey { case categories, customRules, allowedExtensions }
 
     /// Drops categories and rules this build does not know, so rules written by a newer build still load.
     init(from decoder: Decoder) throws {
@@ -171,6 +188,7 @@ struct ExclusionRules: Codable, Equatable, Sendable {
         categories = Set(rawCategories.compactMap(ExclusionCategory.init(rawValue:)))
         let rawRules = try container.decodeIfPresent([LossyRule].self, forKey: .customRules) ?? []
         customRules = rawRules.compactMap(\.rule)
+        allowedExtensions = try container.decodeIfPresent([String].self, forKey: .allowedExtensions) ?? []
     }
 
     private struct LossyRule: Decodable {
@@ -188,12 +206,15 @@ enum ExclusionReason: Equatable, Sendable {
     case systemJunk
     case category(ExclusionCategory)
     case custom(CustomExclusionRule)
+    /// The file's extension is not in the "only upload" list.
+    case fileTypeNotAllowed
 
     var displayText: String {
         switch self {
         case .systemJunk: return "System file (always skipped)"
         case .category(let category): return category.displayName
         case .custom(let rule): return "\(rule.kind.displayName): \(rule.value)"
+        case .fileTypeNotAllowed: return "File type is not in the upload list"
         }
     }
 }
