@@ -127,6 +127,9 @@ final class QueueRepository: @unchecked Sendable {
         // A NULL stored `file_mtime` is not "changed" on its own: legacy rows keep a NULL forever and
         // would re-upload on every touch. `file_mtime` is refreshed outside this predicate, so a legacy
         // NULL backfills silently on first touch.
+        //
+        // A file the user excluded keeps its status through any edit (see QueueRepository+Exclusion.swift). The
+        // other arms still run, so lifting the exclusion later judges the current content, not the old one.
         let changed = """
         (queue.file_size != excluded.file_size \
         OR (queue.file_mtime IS NOT NULL AND excluded.file_mtime != 0 AND queue.file_mtime != excluded.file_mtime))
@@ -136,7 +139,7 @@ final class QueueRepository: @unchecked Sendable {
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(file_path) DO UPDATE SET
             updated_at = CASE WHEN \(changed) OR queue.status NOT IN ('done', 'skipped') THEN excluded.updated_at ELSE queue.updated_at END,
-            status = CASE WHEN \(changed) THEN excluded.status ELSE queue.status END,
+            status = CASE WHEN \(changed) AND queue.user_excluded = 0 THEN excluded.status ELSE queue.status END,
             file_size = CASE WHEN \(changed) THEN excluded.file_size ELSE queue.file_size END,
             file_mtime = CASE WHEN excluded.file_mtime != 0 THEN excluded.file_mtime ELSE queue.file_mtime END,
             file_hash = CASE WHEN \(changed) THEN NULL ELSE queue.file_hash END,
@@ -228,9 +231,9 @@ final class QueueRepository: @unchecked Sendable {
                 SET status = 'processing', hidden = 0, claimed_at = ?, updated_at = ?
                 WHERE id IN (
                     SELECT id FROM queue
-                    WHERE (status = 'pending' AND next_retry_at IS NULL AND updated_at <= ?)
+                    WHERE user_excluded = 0 AND ((status = 'pending' AND next_retry_at IS NULL AND updated_at <= ?)
                        OR (status = 'pending' AND next_retry_at IS NOT NULL AND next_retry_at <= ? AND retries <= ?)
-                       OR (status = 'failed' AND terminal = 0 AND (next_retry_at IS NULL OR next_retry_at <= ?))
+                       OR (status = 'failed' AND terminal = 0 AND (next_retry_at IS NULL OR next_retry_at <= ?)))
                     ORDER BY created_at ASC
                     LIMIT ?
                 )

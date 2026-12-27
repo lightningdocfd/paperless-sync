@@ -10,7 +10,7 @@ import PaperlessSyncShared
 import SQLite3
 
 extension StatsRepository {
-    /// Statuses that retention is allowed to delete.
+    /// Rows that retention and Clear Dedup Hashes are allowed to delete.
     ///
     /// `done` and `skipped` are history — a record of work that has already finished. Everything
     /// else (`pending`, `processing`, `awaiting_confirmation`, `failed`, and any status this app
@@ -18,7 +18,10 @@ extension StatsRepository {
     /// upload whose consume task has not been polled yet, or a failure the user has not seen. Age
     /// is not evidence that live work is finished; an app that was closed for two months comes back
     /// to a queue whose rows are all "old".
-    static let prunableStatuses = "('done', 'skipped')"
+    ///
+    /// A file the user excluded is kept too: its row is the exclusion, and deleting it would let the
+    /// next scan upload the file.
+    static let prunableRows = "status IN ('done', 'skipped') AND user_excluded = 0"
 
     /// A `done` row still backs local hash dedup (`getDoneFilesLookup`), so pruning it while its
     /// file is still sitting in the watch folder throws that protection away: the very next scan
@@ -77,7 +80,7 @@ extension StatsRepository {
         var deleted = 0
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "prune history") {
-                let sql = "DELETE FROM queue WHERE id = ? AND status IN \(Self.prunableStatuses) AND updated_at = ?"
+                let sql = "DELETE FROM queue WHERE id = ? AND \(Self.prunableRows) AND updated_at = ?"
                 var stmt: OpaquePointer?
                 guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
                     throw DatabaseError.prepareFailed
@@ -107,7 +110,7 @@ extension StatsRepository {
 
     /// Deletes finished history rows older than `days`.
     ///
-    /// Live rows are never touched regardless of age — see `prunableStatuses`.
+    /// Live rows are never touched regardless of age — see `prunableRows`.
     func pruneHistory(olderThanDays days: Int) throws {
         try pruneHistory(olderThanDays: days, beforeDelete: nil)
     }
@@ -119,7 +122,7 @@ extension StatsRepository {
             try fetchPruneCandidates(
                 db: db,
                 selectSQL: "SELECT id, status, file_path, updated_at FROM queue "
-                    + "WHERE status IN \(Self.prunableStatuses) AND updated_at < ?",
+                    + "WHERE \(Self.prunableRows) AND updated_at < ?",
                 bind: { sqlite3_bind_double($0, 1, cutoff) }
             )
         }
@@ -128,7 +131,7 @@ extension StatsRepository {
 
     /// Caps retained history at the `limit` most recently updated finished rows.
     ///
-    /// The `LIMIT` subquery is itself restricted to prunable statuses, so live rows neither occupy
+    /// The `LIMIT` subquery is itself restricted to prunable rows, so live rows neither occupy
     /// a retention slot nor get deleted for falling outside one.
     func pruneHistory(limit: Int) throws {
         try pruneHistory(limit: limit, beforeDelete: nil)
@@ -138,9 +141,9 @@ extension StatsRepository {
     func pruneHistory(limit: Int, beforeDelete: (() -> Void)?) throws {
         let selectSQL = """
             SELECT id, status, file_path, updated_at FROM queue
-            WHERE status IN \(Self.prunableStatuses)
+            WHERE \(Self.prunableRows)
               AND id NOT IN (
-                SELECT id FROM queue WHERE status IN \(Self.prunableStatuses)
+                SELECT id FROM queue WHERE \(Self.prunableRows)
                 ORDER BY updated_at DESC LIMIT ?
               )
             """

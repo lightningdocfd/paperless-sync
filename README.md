@@ -60,6 +60,10 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 **See what is happening**
 - A history of every file with its status, a link that opens the finished document in Paperless, and a
   built-in preview
+- Exclude failed or skipped files from History, one or several at once, so they are never tried again, even
+  after they change. **Excluded by You** lists them all and puts any of them back in the queue. Your originals
+  are not touched. The exclusion follows the file's location: a file you rename or move counts as a new one, and
+  a new file saved under an excluded name stays excluded, but shows up in History again
 - **Preview Upload** shows exactly which tags, correspondent and server a file would get, before it goes
 - Stats for queue age, retries and server reachability
 - Notifications for failures that need your attention

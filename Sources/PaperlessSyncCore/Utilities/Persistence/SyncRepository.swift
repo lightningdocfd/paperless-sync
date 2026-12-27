@@ -49,6 +49,9 @@ struct QueueItem: Identifiable, Sendable {
     /// Device and inode of the file when its upload was first attempted; nil for rows from older versions.
     let uploadedDevice: Int64?
     let uploadedInode: Int64?
+    /// True once the user excluded this file in History. The row then stays `skipped` through edits, scans and
+    /// restarts until the user allows uploads again.
+    let isExcluded: Bool
 
     init(
         id: Int64,
@@ -67,7 +70,8 @@ struct QueueItem: Identifiable, Sendable {
         documentID: Int? = nil,
         uploadAttempted: Bool = false,
         uploadedDevice: Int64? = nil,
-        uploadedInode: Int64? = nil
+        uploadedInode: Int64? = nil,
+        isExcluded: Bool = false
     ) {
         self.id = id
         self.filePath = filePath
@@ -86,6 +90,7 @@ struct QueueItem: Identifiable, Sendable {
         self.uploadAttempted = uploadAttempted
         self.uploadedDevice = uploadedDevice
         self.uploadedInode = uploadedInode
+        self.isExcluded = isExcluded
     }
 }
 
@@ -265,6 +270,15 @@ protocol SyncRepositoryProtocol: Sendable {
     /// The row stays `.failed` so History's "Retry" still offers it; `retryItem` clears `terminal`.
     func setTerminalFailure(id: Int64, error: String) throws
 
+    // Files excluded in History (see QueueRepository+Exclusion.swift)
+    /// Excludes the given rows from every later upload and returns how many changed; rows that are uploaded,
+    /// uploading or waiting for their first attempt are left alone.
+    func excludeFromUploads(ids: [Int64]) throws -> Int
+    /// Lifts the exclusion and puts the files back in the queue; returns how many changed.
+    func allowUploads(ids: [Int64]) throws -> Int
+    /// Every excluded file, newest first, including rows hidden by Clear History.
+    func getExcludedUploads() throws -> [QueueItem]
+
     // Deferred upload confirmation
     func fetchAwaitingConfirmation(limit: Int) throws -> [QueueItem]
     func setAwaitingConfirmation(id: Int64, taskID: String) throws
@@ -301,6 +315,9 @@ protocol SyncRepositoryProtocol: Sendable {
 extension SyncRepositoryProtocol {
     func getHistoryIncludingHidden(limit: Int) throws -> [QueueItem] { try getHistory(limit: limit) }
     func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws {}
+    func excludeFromUploads(ids: [Int64]) throws -> Int { 0 }
+    func allowUploads(ids: [Int64]) throws -> Int { 0 }
+    func getExcludedUploads() throws -> [QueueItem] { [] }
     func awaitingConfirmationTwin(hash: String, excludingID: Int64) throws -> (exists: Bool, nextPollAt: Double?) {
         (false, nil)
     }

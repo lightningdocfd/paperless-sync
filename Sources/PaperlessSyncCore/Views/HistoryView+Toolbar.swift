@@ -37,6 +37,7 @@ extension HistoryView {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(maxWidth: 320)
+                .disabled(showsExcluded)
 
                 Spacer()
 
@@ -156,10 +157,10 @@ extension HistoryView {
 
             TableColumn("Status", value: \.status.rawValue) { item in
                 HStack(spacing: 6) {
-                    Image(systemName: HistoryView.iconForStatus(item.status))
-                        .foregroundColor(HistoryView.colorForStatus(item.status))
-                    Text(HistoryView.labelForStatus(item.status))
-                        .foregroundColor(HistoryView.colorForStatus(item.status))
+                    Image(systemName: HistoryView.iconForStatus(item))
+                        .foregroundColor(HistoryView.colorForStatus(item))
+                    Text(HistoryView.labelForStatus(item))
+                        .foregroundColor(HistoryView.colorForStatus(item))
                 }
             }
             .width(min: 90, ideal: 90, max: 160)
@@ -194,7 +195,7 @@ extension HistoryView {
                 Text(display)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .foregroundColor(item.lastError != nil ? .red : .secondary)
+                    .foregroundColor(item.lastError != nil && !item.isExcluded ? .red : .secondary)
                     .help(display)
             }
             // No max — see the File column's comment above. File and Error/Reason share whatever
@@ -233,12 +234,14 @@ extension HistoryView {
             Button("Preview Upload") {
                 openPreview(for: item)
             }
-            if item.status != .processing && item.status != .awaitingConfirmation {
+            exclusionButtons(for: uploads(in: ids))
+            if !Self.deletableIDs(in: [item], selected: ids).isEmpty {
                 Button("Delete") {
                     deleteItems([item.id])
                 }
             }
         } else if ids.count > 1 {
+            exclusionButtons(for: uploads(in: ids))
             let deletableCount = Self.deletableIDs(in: filteredUploads, selected: ids).count
             if deletableCount > 0 {
                 Button("Delete Selected (\(deletableCount))") {
@@ -249,16 +252,24 @@ extension HistoryView {
         }
     }
 
+    @ViewBuilder
     var emptyState: some View {
-        ContentUnavailableView(
-            searchText.isEmpty && statusFilter == .all ? "No History Yet" : "No Matching Uploads",
-            systemImage: searchText.isEmpty && statusFilter == .all ? "tray" : "magnifyingglass",
-            description: Text(
-                searchText.isEmpty && statusFilter == .all
-                    ? "Uploaded files will show up here."
-                    : "Try a different search term or status filter."
+        if showsExcluded && searchText.isEmpty {
+            ContentUnavailableView(
+                "No Files Excluded by You", systemImage: "nosign",
+                description: Text("Files you exclude from uploads are listed here.")
             )
-        )
+        } else {
+            ContentUnavailableView(
+                searchText.isEmpty && statusFilter == .all ? "No History Yet" : "No Matching Uploads",
+                systemImage: searchText.isEmpty && statusFilter == .all ? "tray" : "magnifyingglass",
+                description: Text(
+                    searchText.isEmpty && statusFilter == .all
+                        ? "Uploaded files will show up here."
+                        : (showsExcluded ? "Try a different search term." : "Try a different search term or status filter.")
+                )
+            )
+        }
     }
 
     // MARK: - Status Presentation
@@ -287,7 +298,7 @@ extension HistoryView {
 
     /// Raw status values are snake_case; `capitalized` alone renders
     /// `awaiting_confirmation` as "Awaiting_confirmation".
-    static func labelForStatus(_ status: QueueStatus) -> String {
+    nonisolated static func labelForStatus(_ status: QueueStatus) -> String {
         switch status {
         case .awaitingConfirmation: return "Awaiting Confirmation"
         default: return status.rawValue.capitalized
@@ -298,6 +309,9 @@ extension HistoryView {
     /// `skippedReason`, so it shows the consume-task id, or "by checksum" when parked for checksum
     /// confirmation (`UploadConfirmation.swift`).
     nonisolated static func errorReasonDisplayText(for item: QueueItem) -> String {
+        if item.isExcluded {
+            return item.errorOrReason.isEmpty ? "Excluded by you" : "Excluded by you. Before that: \(item.errorOrReason)"
+        }
         guard item.status == .awaitingConfirmation else {
             return item.errorOrReason.isEmpty ? "—" : item.errorOrReason
         }
@@ -317,24 +331,26 @@ extension HistoryView {
         switch mode {
         case .all:
             return "Clear all history? Finished and skipped items are hidden from this list (their "
-                + "dedup records are kept) and permanently failed items are deleted. Pending and in-flight items stay."
+                + "dedup records are kept) and permanently failed items are deleted. Pending and in-flight items stay, "
+                + "and files you excluded stay excluded."
         case .completed: return "Hide all completed uploads from History? Their dedup records are kept."
         case .pending:
             return "Cancel all pending uploads? They are marked skipped and are not retried unless the file changes."
         case .failed: return "Delete all permanently failed uploads?"
-        case .skipped: return "Hide all skipped uploads from History?"
+        case .skipped: return "Hide all skipped uploads from History? Files you excluded stay excluded."
         case .selected: return "Delete \(selectedCount) selected items?"
         case .hashes:
             return "Clear Dedup Hashes permanently deletes every completed and skipped item (History, document "
-                + "links and lifetime Stats totals) and forgets all file hashes. Files in your watch folders "
-                + "may be uploaded again on the next scan. This cannot be undone."
+                + "links and lifetime Stats totals), except files you excluded, and forgets all file hashes. Other files "
+                + "in your watch folders may be uploaded again on the next scan. This cannot be undone."
         }
     }
 
-    /// Selected row ids that can be deleted: in-flight rows (processing, awaiting confirmation) are excluded.
+    /// Selected row ids that can be deleted: not in-flight rows (processing, awaiting confirmation), and not files
+    /// the user excluded, since deleting one only hides it and would read as lifting the exclusion.
     nonisolated static func deletableIDs(in items: [QueueItem], selected: Set<QueueItem.ID>) -> [QueueItem.ID] {
         items.filter {
-            selected.contains($0.id) && $0.status != .processing && $0.status != .awaitingConfirmation
+            selected.contains($0.id) && $0.status != .processing && $0.status != .awaitingConfirmation && !$0.isExcluded
         }.map(\.id)
     }
 

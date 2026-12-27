@@ -2,6 +2,11 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- History can exclude failed and skipped files from uploads for good, one or several at once, and list or allow them again.
+- The database schema moves from v13 to v14 on first launch; 1.0.3 cannot open it afterwards.
+
 ## 1.0.3 - 2026-12-25
 
 - Files that iCloud Drive or another cloud provider has not downloaded yet are left alone and picked up once they are on the Mac, including after a relaunch.

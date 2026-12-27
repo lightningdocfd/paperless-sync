@@ -72,7 +72,10 @@ struct MainWindowView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Database Reset")
                             .font(.headline)
-                        Text("Corruption was detected. Your history was reset to ensure reliability. Folders will be re-scanned.")
+                        Text(
+                            "Corruption was detected. Your history was reset to ensure reliability. Folders will be re-scanned, "
+                                + "and files you had excluded in History can upload again."
+                        )
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

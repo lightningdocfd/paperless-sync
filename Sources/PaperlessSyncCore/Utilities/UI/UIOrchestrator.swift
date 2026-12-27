@@ -30,6 +30,9 @@ class UIOrchestrator {
     /// The queue is at its row limit and is refusing new files.
     var queueFull = false
 
+    /// Every file excluded in History, from the database, so none is lost outside the History window.
+    var excludedUploads: [QueueItem] = []
+
     /// Called once the database has been (re)opened successfully from the app, e.g. after a restore.
     func databaseDidOpen() {
         dbOpenFailed = false

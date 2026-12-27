@@ -8,6 +8,11 @@ struct HistoryView: View {
     @State var clearMode: ClearMode = .all
     @State var searchText = ""
     @State var statusFilter: StatusFilter = .all
+    /// Lists every excluded file instead of the recent uploads.
+    @State var showsExcluded = false
+    /// Why an exclude or allow action did not reach every file; shown as an alert.
+    @State var exclusionProblem = ""
+    @State var showsExclusionProblem = false
     @State var sortOrder: [KeyPathComparator<QueueItem>] = [KeyPathComparator(\.updatedAt, order: .reverse)]
     @State var previewItem: QueueItem?
     @State var previewResult: UploadPreview?
@@ -83,11 +88,12 @@ struct HistoryView: View {
     /// The rows actually shown: `controller.recentUploads` (already bounded by the repository's
     /// query limit — the `hidden` column filters cleared rows out at the database layer, see
     /// StatsRepository.getHistory) filtered and sorted entirely in memory on the main actor.
+    /// The excluded list has its own query instead, with no limit and with cleared rows, so none is lost.
     var filteredUploads: [QueueItem] {
         HistoryFilterSort.apply(
-            items: controller.recentUploads,
+            items: showsExcluded ? controller.uiOrchestrator.excludedUploads : controller.recentUploads,
             searchText: searchText,
-            statusFilter: statusFilter,
+            statusFilter: showsExcluded ? .all : statusFilter,
             sortOrder: sortOrder
         )
     }
@@ -99,6 +105,7 @@ struct HistoryView: View {
             return selectedItem
         }
 
+        if showsExcluded { return nil }
         return filteredUploads.first(where: { $0.status == .pending || $0.status == .failed })
     }
 
@@ -132,6 +139,10 @@ struct HistoryView: View {
             Divider()
 
             historyTable
+
+            Divider()
+
+            exclusionBar
         }
         .frame(minWidth: 550, minHeight: 450)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

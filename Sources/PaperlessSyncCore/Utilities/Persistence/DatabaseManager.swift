@@ -33,7 +33,7 @@ final class DatabaseManager: @unchecked Sendable {
     static let SQLITE_TRANSIENT_PTR = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     /// Current schema version. Increment when adding migrations.
-    static let currentSchemaVersion = 13
+    static let currentSchemaVersion = 14
 
     /// Milliseconds SQLite waits on a locked database; applied as soon as the handle opens.
     let busyTimeoutMs: Int32
@@ -291,6 +291,8 @@ final class DatabaseManager: @unchecked Sendable {
             ? sqlite3_column_int64(statement, 15) : nil
         let uploadedInode: Int64? = hasIdentity && sqlite3_column_type(statement, 16) != SQLITE_NULL
             ? sqlite3_column_int64(statement, 16) : nil
+        // Column 17: whether the user excluded the file in History, absent from projections that do not need it.
+        let isExcluded = sqlite3_column_count(statement) > 17 && sqlite3_column_int(statement, 17) != 0
         return QueueItem(
             id: sqlite3_column_int64(statement, 0),
             filePath: Self.columnString(statement, 1) ?? "",
@@ -308,7 +310,8 @@ final class DatabaseManager: @unchecked Sendable {
             documentID: documentID,
             uploadAttempted: uploadAttempted,
             uploadedDevice: uploadedDevice,
-            uploadedInode: uploadedInode
+            uploadedInode: uploadedInode,
+            isExcluded: isExcluded
         )
     }
 

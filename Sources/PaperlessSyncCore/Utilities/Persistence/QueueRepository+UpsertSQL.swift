@@ -10,6 +10,8 @@ extension QueueRepository {
     ///
     /// `skipped_reason` takes `excluded.skipped_reason` whenever `changed` is true, so a fresh reason
     /// (e.g. "Empty file") is recorded when a file shrinks back to zero bytes.
+    ///
+    /// A file the user excluded keeps its status through any edit, as in `upsertFileSQL`.
     static let addFilesWithStatusSQL: String = {
         let changed = """
         (queue.file_size != excluded.file_size \
@@ -21,7 +23,7 @@ extension QueueRepository {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(file_path) DO UPDATE SET
             updated_at = CASE WHEN \(changed) OR queue.status NOT IN ('done', 'skipped') THEN excluded.updated_at ELSE queue.updated_at END,
-            status = CASE WHEN \(changed) THEN excluded.status ELSE queue.status END,
+            status = CASE WHEN \(changed) AND queue.user_excluded = 0 THEN excluded.status ELSE queue.status END,
             file_size = CASE WHEN \(changed) THEN excluded.file_size ELSE queue.file_size END,
             file_mtime = CASE WHEN excluded.file_mtime != 0 THEN excluded.file_mtime ELSE queue.file_mtime END,
             file_hash = CASE WHEN \(changed) THEN excluded.file_hash ELSE queue.file_hash END,

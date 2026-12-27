@@ -46,7 +46,10 @@ enum UploadPreviewBuilder {
         var outcome = UploadPreview.Outcome.ready
         var outcomeReason: String?
 
-        if !FileManager.default.fileExists(atPath: item.filePath) {
+        if item.isExcluded {
+            outcome = .likelySkip
+            outcomeReason = "You excluded this file from uploads in History."
+        } else if !FileManager.default.fileExists(atPath: item.filePath) {
             outcome = .likelySkip
             outcomeReason = "File is missing and would fail immediately."
         } else if let reason = ExclusionEvaluator(
