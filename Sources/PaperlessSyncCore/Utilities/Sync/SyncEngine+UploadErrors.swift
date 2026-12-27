@@ -56,8 +56,7 @@ extension SyncEngine {
             if error.localizedDescription.contains("Unsupported file type") {
                 try syncRepo.setSkipped(
                     id: item.id,
-                    reason: "Unsupported file type: Paperless-ngx rejects 'application/octet-stream'. "
-                        + "Please check the file extension."
+                    reason: "Paperless Sync can't upload this file: its type is not supported, or its contents are a program."
                 )
                 // Terminal outcome: notify once, no retry will ever be attempted.
                 notifier.notifyFailure(

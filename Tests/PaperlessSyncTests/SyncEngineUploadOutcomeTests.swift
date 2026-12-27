@@ -429,8 +429,8 @@ extension SyncEngineUploadOutcomeTests {
         )
     }
 
-    private func zipFile() throws -> URL {
-        let file = watchDirectory.appendingPathComponent("bundle.zip")
+    private func zipFile(named name: String = "bundle.zip") throws -> URL {
+        let file = watchDirectory.appendingPathComponent(name)
         try Data("zip-bytes".utf8).write(to: file)
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-30)], ofItemAtPath: file.path)
         return file
@@ -486,7 +486,7 @@ extension SyncEngineUploadOutcomeTests {
     }
 
     func testAttemptedOversizedRowWithNoServerCopyIsSkippedAfterTheResumeChecks() async throws {
-        let file = try zipFile()
+        let file = try zipFile(named: "large.pdf") // A type the app uploads, so only the size limit applies.
         let item = queueItem(path: file.path, fileSize: 9, uploadAttempted: true, hash: "abc")
         let repo = RecordingRepository(item: item)
         let client = ReceiptClient(receipt: .unverified("x"), checksumResults: [false])

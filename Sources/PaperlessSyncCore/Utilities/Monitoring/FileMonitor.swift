@@ -350,7 +350,7 @@ class FileMonitor {
             }
             if FileMonitor.directoryEventNeedsScan(isDirectory: isDir, flags: flags) {
                 if !FileMonitor.pathHasHiddenComponent(path, watchRoots: context.watchRoots),
-                    !FileMonitor.pathIsSymbolicLink(path), !context.exclusions.shouldExclude(path: path) {
+                    !FileMonitor.pathIsSymbolicLink(path), !context.exclusions.shouldExcludeDirectory(path: path) {
                     context.scanSubtree(path)
                 }
                 continue

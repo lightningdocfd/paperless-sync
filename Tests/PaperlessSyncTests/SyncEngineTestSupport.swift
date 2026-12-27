@@ -53,7 +53,8 @@ func makeTestRuntimeConfig(
     pauseOnLowPowerMode: Bool = false,
     pauseOnBattery: Bool = false,
     isLowPowerMode: Bool = false,
-    isOnBattery: Bool = false
+    isOnBattery: Bool = false,
+    exclusionRules: ExclusionRules = ExclusionRules()
 ) -> SyncRuntimeConfig {
     SyncRuntimeConfig(
         debounceInterval: debounceInterval,
@@ -62,7 +63,7 @@ func makeTestRuntimeConfig(
         showUploadProgress: showUploadProgress,
         uploadConfig: uploadConfig,
         watchPaths: watchPaths,
-        exclusionRules: ExclusionRules(),
+        exclusionRules: exclusionRules,
         networkShouldPause: networkShouldPause,
         maxConcurrentUploads: maxConcurrentUploads,
         enableHashDedup: enableHashDedup,

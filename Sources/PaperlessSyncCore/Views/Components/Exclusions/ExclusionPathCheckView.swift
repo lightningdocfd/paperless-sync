@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import SwiftUI
 
-/// Single-path box: shows whether the draft rules would exclude the typed path.
+/// Single-path box: shows whether the draft rules would skip the typed path.
 struct ExclusionPathCheckView: View {
     let rules: ExclusionRules
     let roots: [String]
@@ -12,7 +12,7 @@ struct ExclusionPathCheckView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Check a path").font(.subheadline.weight(.medium))
-            TextField("", text: $path, prompt: Text("/Users/Test_User/Documents/file.zip"))
+            TextField("", text: $path, prompt: Text("/Users/Test_User/Documents/file.pdf"))
                 .labelsHidden()
                 .accessibilityLabel(Text("Path to check"))
                 .font(.system(.body, design: .monospaced))
@@ -22,7 +22,7 @@ struct ExclusionPathCheckView: View {
 
     @ViewBuilder private var verdictLine: some View {
         if let reason = ExclusionTester.verdict(for: trimmed, rules: rules, roots: roots) {
-            Label("Excluded by \(reason.displayText)", systemImage: "xmark.circle.fill")
+            Label("Would skip: \(reason.displayText)", systemImage: "xmark.circle.fill")
                 .foregroundStyle(.red)
         } else {
             Label("Would upload", systemImage: "checkmark.circle.fill").foregroundStyle(.green)

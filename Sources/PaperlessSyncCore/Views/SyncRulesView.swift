@@ -172,9 +172,9 @@ struct SyncRulesView: View {
             }
 
             SettingsCard {
-                Label("Exclusions", systemImage: "xmark.bin")
+                Label("What to Upload", systemImage: "checklist")
             } content: {
-                ExclusionSettingsView(settings: settings)
+                ExclusionSettingsView(settings: settings, repository: fileMonitor.syncRepo)
             }
 
             SettingsCard {

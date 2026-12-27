@@ -49,11 +49,16 @@ extension SyncSettings {
                 return (try JSONDecoder().decode(ExclusionRules.self, from: data), false)
             } catch {
                 Logger.error("Stored exclusion rules are unreadable; using legacy patterns, not overwriting: \(error)", log: .general)
-                return (ExclusionRulesMigration.migrate(legacyPatterns: defaults.stringArray(forKey: Keys.excludePatterns)), false)
+                return (migratedRules(from: defaults), false)
             }
         }
-        let legacy = defaults.stringArray(forKey: Keys.excludePatterns)
-        return (ExclusionRulesMigration.migrate(legacyPatterns: legacy), true)
+        return (migratedRules(from: defaults), true)
+    }
+
+    private static func migratedRules(from defaults: UserDefaults) -> ExclusionRules {
+        var rules = ExclusionRulesMigration.migrate(legacyPatterns: defaults.stringArray(forKey: Keys.excludePatterns))
+        rules.categories.formUnion(ExclusionRules.notSupportedYet)
+        return rules
     }
 
     static func storeExclusionRules(_ rules: ExclusionRules, in defaults: UserDefaults) {

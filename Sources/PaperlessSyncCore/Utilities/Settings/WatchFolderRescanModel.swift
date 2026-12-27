@@ -66,7 +66,7 @@ enum ExistingFilesPolicy {
                 continue
             }
             guard res.isRegularFile == true, res.isSymbolicLink != true, (res.fileSize ?? 0) > 0,
-                !exclusions.shouldExclude(path: url.path)
+                exclusions.reason(forLocalFile: url.path) == nil
             else { continue }
             let newest = [
                 res.contentModificationDate, res.creationDate, res.addedToDirectoryDate,

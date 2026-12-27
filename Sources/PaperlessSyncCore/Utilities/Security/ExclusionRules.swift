@@ -1,49 +1,77 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
-/// A built-in group of exclusions the user turns on as a single entry.
+/// A built-in group of files the user skips or uploads with one switch. Being in `ExclusionRules.categories`
+/// always means "skip", so a type's Upload switch is on while its category is absent.
 enum ExclusionCategory: String, CaseIterable, Codable, Sendable, Identifiable {
+    case pdf
+    case images
+    case wordProcessing
+    case spreadsheets
+    case presentations
+    case text
+    case otherTypes
     case archives
+    case audioVideo
+    case email
     case temporaryFiles
     case systemFiles
     case developerFolders
-    case images
-    case audioVideo
+
+    /// The section of the What to Upload pane a category is listed in.
+    enum Group: Sendable { case upload, notSupportedYet, alwaysSkip }
 
     var id: String { rawValue }
 
+    var group: Group {
+        switch self {
+        case .pdf, .images, .wordProcessing, .spreadsheets, .presentations, .text, .otherTypes: return .upload
+        case .archives, .audioVideo, .email: return .notSupportedYet
+        case .temporaryFiles, .systemFiles, .developerFolders: return .alwaysSkip
+        }
+    }
+
+    static func inGroup(_ group: Group) -> [ExclusionCategory] { allCases.filter { $0.group == group } }
+
     var displayName: String {
         switch self {
+        case .pdf: return "PDF"
+        case .images: return "Images"
+        case .wordProcessing: return "Word Processing"
+        case .spreadsheets: return "Spreadsheets"
+        case .presentations: return "Presentations"
+        case .text: return "Text & Markdown"
+        case .otherTypes: return "Other Types"
         case .archives: return "Archives"
+        case .audioVideo: return "Audio & Video"
+        case .email: return "Email"
         case .temporaryFiles: return "Temporary Files"
         case .systemFiles: return "System Files"
         case .developerFolders: return "Developer Folders"
-        case .images: return "Images"
-        case .audioVideo: return "Audio & Video"
         }
     }
 
     var icon: String {
         switch self {
+        case .pdf: return "doc.richtext"
+        case .images: return "photo"
+        case .wordProcessing: return "doc.text"
+        case .spreadsheets: return "tablecells"
+        case .presentations: return "play.rectangle"
+        case .text: return "text.alignleft"
+        case .otherTypes: return "questionmark.folder"
         case .archives: return "archivebox"
+        case .audioVideo: return "film"
+        case .email: return "envelope"
         case .temporaryFiles: return "clock"
         case .systemFiles: return "gear"
         case .developerFolders: return "hammer"
-        case .images: return "photo"
-        case .audioVideo: return "film"
         }
     }
 
     /// Lowercase extensions without the dot; matched as a filename suffix, so "tar.gz" works.
     var extensions: [String] {
-        switch self {
-        case .archives: return ["zip", "tar", "gz", "rar", "7z", "bz2"]
-        case .temporaryFiles: return ["tmp", "temp"]
-        case .systemFiles, .developerFolders: return []
-        case .images: return ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "svg", "webp", "heic"]
-        case .audioVideo:
-            return ["mp3", "wav", "aac", "flac", "m4a", "mp4", "mov", "avi", "mkv", "wmv", "m4v"]
-        }
+        self == .temporaryFiles ? ["tmp", "temp"] : UploadType.extensions(of: self)
     }
 
     /// Folder names matched as whole path components below the watch root, case-insensitively.
@@ -78,6 +106,7 @@ enum ExclusionCategory: String, CaseIterable, Codable, Sendable, Identifiable {
         case .images: return [".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".svg", ".webp", ".heic"]
         case .audioVideo:
             return [".mp3", ".wav", ".aac", ".flac", ".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4a", ".m4v"]
+        default: return []
         }
     }
 
@@ -89,7 +118,23 @@ enum ExclusionCategory: String, CaseIterable, Codable, Sendable, Identifiable {
         if !filenamePatterns.isEmpty {
             parts.append("Files named: " + filenamePatterns.joined(separator: ", "))
         }
+        if let note { parts.append(note) }
         return parts.joined(separator: "\n")
+    }
+}
+
+extension ExclusionCategory {
+    /// What the popover adds to the list of extensions.
+    private var note: String? {
+        switch self {
+        case .wordProcessing, .presentations: return "Your Paperless-ngx server needs the Tika add-on to read these."
+        case .spreadsheets: return "Your Paperless-ngx server needs the Tika add-on to read all of these except csv."
+        case .text: return "The server may refuse a Markdown file that contains some kinds of code or HTML."
+        case .otherTypes:
+            return "Files with a missing or unusual extension whose contents turn out to be a type that is on, "
+                + "such as a PDF saved without .pdf. Anything else is skipped."
+        default: return nil
+        }
     }
 }
 
@@ -154,7 +199,14 @@ struct ExclusionRules: Codable, Equatable, Sendable {
         self.customRules = customRules
     }
 
-    static let defaultRules = ExclusionRules(categories: [.systemFiles, .temporaryFiles])
+    /// Types the app cannot upload yet start switched off, so support added later never starts uploads by itself.
+    static let notSupportedYet = Set(ExclusionCategory.inGroup(.notSupportedYet))
+
+    static let defaultRules = ExclusionRules(
+        categories: notSupportedYet.union([.systemFiles, .temporaryFiles]))
+
+    /// True when no type the app can upload is switched on.
+    var skipsEveryFileType: Bool { categories.isSuperset(of: ExclusionCategory.inGroup(.upload)) }
 
     /// What matching depends on; rule ids and review flags are excluded so editing them restarts nothing.
     var matchingKey: [String] {
@@ -162,7 +214,10 @@ struct ExclusionRules: Codable, Equatable, Sendable {
             + customRules.map { "r:\($0.kind.rawValue):\($0.value.lowercased())" }.sorted()
     }
 
-    private enum CodingKeys: String, CodingKey { case categories, customRules }
+    /// 2: written since every file type has a category. Older rules, or rules an older build has edited, lack the key.
+    private static let currentVersion = 2
+
+    private enum CodingKeys: String, CodingKey { case version, categories, customRules }
 
     /// Drops categories and rules this build does not know, so rules written by a newer build still load.
     init(from decoder: Decoder) throws {
@@ -171,6 +226,15 @@ struct ExclusionRules: Codable, Equatable, Sendable {
         categories = Set(rawCategories.compactMap(ExclusionCategory.init(rawValue:)))
         let rawRules = try container.decodeIfPresent([LossyRule].self, forKey: .customRules) ?? []
         customRules = rawRules.compactMap(\.rule)
+        let version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        if version < 2 { categories.formUnion(Self.notSupportedYet) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.currentVersion, forKey: .version)
+        try container.encode(categories, forKey: .categories)
+        try container.encode(customRules, forKey: .customRules)
     }
 
     private struct LossyRule: Decodable {
@@ -188,12 +252,25 @@ enum ExclusionReason: Equatable, Sendable {
     case systemJunk
     case category(ExclusionCategory)
     case custom(CustomExclusionRule)
+    /// No rule excludes the file, but the app cannot upload its type.
+    case unsupportedType
+
+    /// Starts the stored reason of every row a rule skipped; a later scan that allows the file requeues it.
+    static let skippedPrefix = "Excluded by rule: "
+
+    /// True when a file-type switch, not a rule about names or folders, is the reason.
+    var isFileType: Bool {
+        guard case .category(let category) = self else { return false }
+        return category.group != .alwaysSkip
+    }
 
     var displayText: String {
         switch self {
         case .systemJunk: return "System file (always skipped)"
-        case .category(let category): return category.displayName
+        case .category(let category) where category.group == .alwaysSkip: return category.displayName
+        case .category(let category): return "\(category.displayName) turned off"
         case .custom(let rule): return "\(rule.kind.displayName): \(rule.value)"
+        case .unsupportedType: return "Unsupported file type"
         }
     }
 }

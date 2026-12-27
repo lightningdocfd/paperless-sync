@@ -19,7 +19,7 @@ struct ExclusionRulesMigrationTests {
         #expect(rules.categories.isEmpty && rules.customRules.isEmpty)
     }
 
-    @Test(arguments: ExclusionCategory.allCases)
+    @Test(arguments: ExclusionCategory.allCases.filter { !$0.legacyPresetPatterns.isEmpty })
     func fullPresetSetBecomesTheCategory(_ category: ExclusionCategory) {
         let rules = ExclusionRulesMigration.migrate(legacyPatterns: category.legacyPresetPatterns)
         #expect(rules.categories == [category])

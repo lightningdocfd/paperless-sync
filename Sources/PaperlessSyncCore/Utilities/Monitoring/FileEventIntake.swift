@@ -312,6 +312,11 @@ actor FileEventIntake {
             if event.exclusions.shouldExclude(path: event.path) { markResolved(event.path); continue }
             let observation = placeholders.observe(event.path)
             if isUndownloadedPlaceholder(observation, event.path) { pendingDeferrals.append(event); continue }
+            if event.exclusions.typeReason(for: .probe(path: event.path)) != nil {
+                placeholders.accountedFor(event.path, observation)
+                markResolved(event.path)
+                continue
+            }
 
             trackFile(event, size: current.size, observation: observation)
         }

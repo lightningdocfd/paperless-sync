@@ -116,13 +116,7 @@ struct FileScanner: FileScannerProtocol {
         // The cutoff applies first, so a placeholder the user chose to skip is never remembered.
         let isDeferred = placeholders.deferred.contains(pathStr)
         guard Self.passesCutoff(candidateDates.max() ?? .distantPast, isDeferred, context.threshold) else { return nil }
-        // Hashing or uploading a placeholder would download it; a later scan or event picks it up once it is local.
-        let observation = placeholders.observe(pathStr)
-        guard observation.state != .placeholder else {
-            Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(pathStr))", log: .fileMonitor)
-            return nil
-        }
-        if observation.state == .formerPlaceholder { context.deferrals.seen.withLock { $0[pathStr] = observation } }
+        guard isLocalAndUploadable(pathStr, context: context) else { return nil }
 
         // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a terminal
         // `failed` row and a failure notification on every scan that rediscovers it. Skip it at
@@ -151,6 +145,22 @@ struct FileScanner: FileScannerProtocol {
             path: pathStr, size: fileSize, status: status, hash: hash, mtime: fileMtime,
             skippedReason: skippedReason
         )
+    }
+
+    /// False for an undownloaded cloud placeholder and for a file whose type is switched off or not supported.
+    private func isLocalAndUploadable(_ path: String, context: ScanContext) -> Bool {
+        // Hashing or uploading a placeholder would download it; a later scan or event picks it up once it is local.
+        let observation = placeholders.observe(path)
+        guard observation.state != .placeholder else {
+            Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(path))", log: .fileMonitor)
+            return false
+        }
+        guard context.exclusions.typeReason(for: .probe(path: path)) == nil else {
+            placeholders.accountedFor(path, observation)
+            return false
+        }
+        if observation.state == .formerPlaceholder { context.deferrals.seen.withLock { $0[path] = observation } }
+        return true
     }
 
     /// A file newer than the cutoff passes, and so does a deferred placeholder, which keeps its old dates.

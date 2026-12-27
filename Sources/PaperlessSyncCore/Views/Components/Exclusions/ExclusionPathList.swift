@@ -54,7 +54,7 @@ extension ExclusionPathList {
 }
 
 #Preview {
-    ExclusionPathList(title: "Newly excluded", entries: [
+    ExclusionPathList(title: "Will stop uploading", entries: [
         .init(path: "/Users/Test_User/a.zip", reason: .category(.archives))
     ]).padding().frame(width: 560)
 }

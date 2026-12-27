@@ -9,19 +9,25 @@ final class ExclusionTestModel {
 
     let roots: [String]
     let current: ExclusionRules
+    @ObservationIgnored private let gatherFacts: @Sendable ([String]) -> ExclusionScanFacts
     private(set) var phase = Phase.idle
     private(set) var comparison: ExclusionComparison?
     private(set) var truncated = false
     private(set) var scannedCount = 0
 
     @ObservationIgnored private var files: [String] = []
+    @ObservationIgnored private var facts = ExclusionScanFacts()
     @ObservationIgnored private var latestDraft: ExclusionRules?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var compareTask: Task<Void, Never>?
 
-    init(roots: [String], current: ExclusionRules) {
+    init(
+        roots: [String], current: ExclusionRules,
+        gatherFacts: @escaping @Sendable ([String]) -> ExclusionScanFacts = { _ in ExclusionScanFacts() }
+    ) {
         self.roots = roots
         self.current = current
+        self.gatherFacts = gatherFacts
     }
 
     func scan(draft: ExclusionRules) {
@@ -29,11 +35,14 @@ final class ExclusionTestModel {
         compareTask?.cancel()
         latestDraft = draft
         phase = .scanning
-        let roots = roots
+        let (roots, gatherFacts) = (FileMonitor.canonicalRoots(roots), gatherFacts)
         scanTask = Task {
             let found = await ExclusionTester.candidateFiles(roots: roots)
+            let gathering = Task.detached { gatherFacts(found.files) }
+            let facts = await withTaskCancellationHandler { await gathering.value } onCancel: { gathering.cancel() }
             guard !Task.isCancelled else { return }
             files = found.files
+            self.facts = facts
             truncated = found.truncated
             scannedCount = found.files.count
             await recompareUntilCurrent(fallback: draft)
@@ -67,9 +76,9 @@ final class ExclusionTestModel {
     }
 
     private func recompare(draft: ExclusionRules) async {
-        let (current, files, roots) = (current, files, roots)
+        let (current, files, roots, facts) = (current, files, roots, facts)
         let work = Task.detached {
-            ExclusionTester.compare(current: current, proposed: draft, files: files, roots: roots)
+            ExclusionTester.compare(current: current, proposed: draft, files: files, roots: roots, facts: facts)
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         if !Task.isCancelled { comparison = result }

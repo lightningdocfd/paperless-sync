@@ -2,6 +2,16 @@
 import Foundation
 
 extension QueueRepository {
+    /// True for a row that a rule skipped and that a scan or event now submits: only files the current rules
+    /// allow are submitted, so the rule no longer applies. The second reason is what versions up to 1.0.3 stored
+    /// for a type they could not upload. `task_id` and `upload_attempted` are kept, so a file the server may
+    /// already have is checked before it is sent again.
+    static let reopensRuleSkip = """
+        (queue.status = 'skipped' AND excluded.status != 'skipped' \
+        AND (queue.skipped_reason LIKE '\(ExclusionReason.skippedPrefix)%' \
+        OR queue.skipped_reason LIKE 'Unsupported file type: Paperless-ngx rejects%'))
+        """
+
     /// The upsert `addFilesWithStatus` runs, built once as a static (see `upsertFileSQL`).
     ///
     /// `changed` does not treat a NULL stored `file_mtime` as changed: legacy rows keep a NULL
@@ -16,28 +26,30 @@ extension QueueRepository {
         OR (queue.file_mtime IS NOT NULL AND excluded.file_mtime IS NOT NULL AND excluded.file_mtime != 0 \
         AND queue.file_mtime != excluded.file_mtime))
         """
+        let requeued = "(\(changed) OR \(reopensRuleSkip))"
         return """
         INSERT INTO queue (file_path, created_at, updated_at, file_size, file_mtime, status, file_hash, skipped_reason)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(file_path) DO UPDATE SET
-            updated_at = CASE WHEN \(changed) OR queue.status NOT IN ('done', 'skipped') THEN excluded.updated_at ELSE queue.updated_at END,
-            status = CASE WHEN \(changed) THEN excluded.status ELSE queue.status END,
+            updated_at = CASE WHEN \(requeued) OR queue.status NOT IN ('done', 'skipped')
+                THEN excluded.updated_at ELSE queue.updated_at END,
+            status = CASE WHEN \(requeued) THEN excluded.status ELSE queue.status END,
             file_size = CASE WHEN \(changed) THEN excluded.file_size ELSE queue.file_size END,
             file_mtime = CASE WHEN excluded.file_mtime != 0 THEN excluded.file_mtime ELSE queue.file_mtime END,
             file_hash = CASE WHEN \(changed) THEN excluded.file_hash ELSE queue.file_hash END,
-            retries = CASE WHEN \(changed) THEN 0 ELSE queue.retries END,
-            last_error = CASE WHEN \(changed) THEN NULL ELSE queue.last_error END,
-            skipped_reason = CASE WHEN \(changed) THEN excluded.skipped_reason ELSE queue.skipped_reason END,
-            next_retry_at = CASE WHEN \(changed) THEN NULL ELSE queue.next_retry_at END,
+            retries = CASE WHEN \(requeued) THEN 0 ELSE queue.retries END,
+            last_error = CASE WHEN \(requeued) THEN NULL ELSE queue.last_error END,
+            skipped_reason = CASE WHEN \(requeued) THEN excluded.skipped_reason ELSE queue.skipped_reason END,
+            next_retry_at = CASE WHEN \(requeued) THEN NULL ELSE queue.next_retry_at END,
             task_id = CASE WHEN \(changed) THEN NULL ELSE queue.task_id END,
             upload_attempted = CASE WHEN \(changed) THEN 0 ELSE queue.upload_attempted END,
             uploaded_device = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_device END,
             uploaded_inode = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_inode END,
             document_id = CASE WHEN \(changed) THEN NULL ELSE queue.document_id END,
-            terminal = CASE WHEN \(changed) THEN 0 ELSE queue.terminal END,
-            hidden = CASE WHEN \(changed) THEN 0 ELSE queue.hidden END
+            terminal = CASE WHEN \(requeued) THEN 0 ELSE queue.terminal END,
+            hidden = CASE WHEN \(requeued) THEN 0 ELSE queue.hidden END
         WHERE queue.status NOT IN ('processing', 'awaiting_confirmation')
-          AND (queue.status NOT IN ('done', 'skipped') OR \(changed)
+          AND (queue.status NOT IN ('done', 'skipped') OR \(requeued)
                OR (queue.file_mtime IS NULL AND excluded.file_mtime != 0))
         """
     }()
