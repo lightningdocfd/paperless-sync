@@ -92,8 +92,10 @@ struct WindowReuseTests {
 }
 
 struct DebounceFormatterTests {
-    @MainActor @Test func fractionalDebounceRoundTrips() {
-        let formatter = AdvancedSettingsView.debounceFormatter
+    @MainActor @Test func fractionalDebounceRoundTrips() throws {
+        // A copy with a fixed locale: the app follows the user's decimal separator.
+        let formatter = try #require(AdvancedSettingsView.debounceFormatter.copy() as? NumberFormatter)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         #expect(formatter.string(from: 0.5) == "0.5")
         #expect(formatter.string(from: 1.5) == "1.5")
         #expect(formatter.number(from: "0.5")?.doubleValue == 0.5)
