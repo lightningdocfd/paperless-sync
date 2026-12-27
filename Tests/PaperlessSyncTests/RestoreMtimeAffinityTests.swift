@@ -47,7 +47,8 @@ final class RestoreMtimeAffinityTests: XCTestCase {
                 file_size INTEGER DEFAULT 0, skipped_reason TEXT, file_hash TEXT, claimed_at REAL,
                 file_mtime \($0), task_id TEXT, hidden INTEGER NOT NULL DEFAULT 0,
                 terminal INTEGER NOT NULL DEFAULT 0, document_id INTEGER,
-                upload_attempted INTEGER NOT NULL DEFAULT 0, uploaded_device INTEGER, uploaded_inode INTEGER
+                upload_attempted INTEGER NOT NULL DEFAULT 0, uploaded_device INTEGER, uploaded_inode INTEGER,
+                user_excluded INTEGER NOT NULL DEFAULT 0
             );
             INSERT INTO queue_new SELECT * FROM queue;
             DROP TABLE queue;
