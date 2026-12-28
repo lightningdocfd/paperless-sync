@@ -2,7 +2,7 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
-## Unreleased
+## 1.1.0 - 2026-12-28
 
 - **What to Upload** replaces the Exclusions pane: one switch per kind of file, presets, and a preview of which files would start or stop uploading. Changes take effect when you choose Apply, and are kept until then if you leave the pane. Existing exclusions are kept.
 - Markdown, CSV, BMP and HEIC files are uploaded. If you watch a folder that holds code or notes, its `.md` and `.csv` files are now picked up; turn off Text & Markdown or Spreadsheets to keep them out. The After Upload action applies to these files too, so with Move to Trash or an archive folder the originals are moved once the server has them.
