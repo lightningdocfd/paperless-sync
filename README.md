@@ -40,7 +40,8 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
   unfinished browser downloads (`.crdownload`, `.opdownload`, `.download`) are always skipped
 - One **What to Upload** pane with a switch per kind of file: PDF, images (JPEG, PNG, GIF, TIFF, WebP, BMP,
   HEIC), word processing, spreadsheets (CSV included), presentations, and text and Markdown. Paperless-ngx
-  reads office files through its optional Tika add-on; CSV, text and Markdown need no add-on
+  reads office files through its optional Tika add-on; CSV, text and Markdown need no add-on. A file whose
+  contents show a different kind from its name is uploaded only when both kinds are on
 - Always-skip switches for temporary files, system files and developer folders, plus your own rules by
   extension, folder or filename. **Preview Changes** shows which files would start or stop uploading before
   you apply anything

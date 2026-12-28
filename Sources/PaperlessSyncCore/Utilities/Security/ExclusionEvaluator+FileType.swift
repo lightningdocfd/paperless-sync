@@ -2,7 +2,7 @@
 import Darwin
 import Foundation
 
-/// What a file is, judged by its extension or, when that names no known type, by its contents.
+/// What a file is sent as: the kind its magic bytes identify, else the kind its extension names.
 enum FileTypeProbe: Equatable, Sendable {
     case type(ExclusionCategory)
     /// The contents are nothing the app can upload.
@@ -10,18 +10,24 @@ enum FileTypeProbe: Equatable, Sendable {
     /// Missing, empty, not a file, not readable or not downloaded; the later steps deal with those.
     case unreadable
 
-    /// Opens the file only when its extension names no known type, and never opens a cloud placeholder,
-    /// because reading one downloads it.
+    /// Never opens a cloud placeholder, because reading one downloads it.
     static func probe(path: String) -> FileTypeProbe {
         let url = URL(fileURLWithPath: path)
-        if let category = UploadType.category(forFilename: url.lastPathComponent) { return .type(category) }
+        let named = UploadType.category(forFilename: url.lastPathComponent)
+        // A type the app cannot send is judged by its name alone.
+        if let named, named.group == .notSupportedYet { return .type(named) }
+        let unopened = named.map(FileTypeProbe.type) ?? .unreadable
         // `lstat` does not follow a link, so neither a pipe nor a link to a placeholder is ever opened.
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               !FileMaterialization.isDataless(flags: info.st_flags),
-              let header = UploadTypeDetector.header(ofFileAt: path), !header.isEmpty else { return .unreadable }
-        let verdict = UploadTypeDetector.verdict(header: header, pathExtension: url.pathExtension.lowercased())
-        guard case .supported(let mimeType) = verdict,
+              let header = UploadTypeDetector.header(ofFileAt: path), !header.isEmpty else { return unopened }
+        let ext = url.pathExtension.lowercased()
+        if named != nil {
+            let sent = UploadTypeDetector.contentMIMEType(header: header, pathExtension: ext)
+            return sent.flatMap(UploadType.category(forMIMEType:)).map(FileTypeProbe.type) ?? unopened
+        }
+        guard case .supported(let mimeType) = UploadTypeDetector.verdict(header: header, pathExtension: ext),
               let category = UploadType.category(forMIMEType: mimeType) else { return .unsupported }
         return .type(category)
     }

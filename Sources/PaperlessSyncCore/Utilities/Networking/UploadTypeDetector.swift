@@ -19,12 +19,15 @@ enum UploadTypeDetector {
         "text/x-shellscript": "Script"
     ]
 
-    /// The two-byte "MZ" signature can start prose; it counts as executable content only when the
-    /// extension is not a plain-text one.
+    /// The two-byte "MZ" signature can start prose; under a plain-text extension it counts as executable
+    /// content only when the header also holds a NUL byte.
     private static let weakMagicMIMETypes: Set<String> = ["application/x-msdownload"]
 
-    /// Camera raw files and some scanner formats start like a TIFF, so that signature counts only without another extension.
-    private static let tiffExtensions: Set<String> = ["", "tif", "tiff"]
+    /// Camera raw files start like a TIFF, so that signature does not count under these extensions.
+    private static let rawExtensions: Set<String> = [
+        "3fr", "arw", "cr2", "cr3", "crw", "dcr", "dcs", "dng", "erf", "fff", "gpr", "iiq", "k25", "kdc", "mef",
+        "mos", "mrw", "nef", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw", "x3f"
+    ]
 
     private static let textExtensions: Set<String> = ["txt", "text", "md", "markdown", "rtf", "csv", "log"]
 
@@ -41,16 +44,22 @@ enum UploadTypeDetector {
 
     static func verdict(header: [UInt8], pathExtension: String) -> Verdict {
         if let magic = magicMIMEType(of: header) {
-            let isWeak = weakMagicMIMETypes.contains(magic) && textExtensions.contains(pathExtension)
-            if !isWeak, let label = executableLabels[magic] { return .executable(label: label) }
-            let isOtherFormat = magic == "image/tiff" && !tiffExtensions.contains(pathExtension)
-            if !isOtherFormat, UploadType.allowedMIMETypes.contains(magic) { return .supported(mimeType: magic) }
+            let isProse = weakMagicMIMETypes.contains(magic) && textExtensions.contains(pathExtension) && !header.contains(0)
+            if !isProse, let label = executableLabels[magic] { return .executable(label: label) }
         }
+        if let mime = contentMIMEType(header: header, pathExtension: pathExtension) { return .supported(mimeType: mime) }
         if let mime = UTType(filenameExtension: pathExtension)?.preferredMIMEType {
             if mime == "text/rtf" { return .supported(mimeType: "application/rtf") }
             if UploadType.allowedMIMETypes.contains(mime) { return .supported(mimeType: mime) }
         }
         return UploadType.mimeType(forExtension: pathExtension).map { .supported(mimeType: $0) } ?? .unsupported
+    }
+
+    /// The upload type the magic bytes positively identify; nil when they name none.
+    static func contentMIMEType(header: [UInt8], pathExtension: String) -> String? {
+        guard let magic = magicMIMEType(of: header), UploadType.allowedMIMETypes.contains(magic),
+              !(magic == "image/tiff" && rawExtensions.contains(pathExtension)) else { return nil }
+        return magic
     }
 
     private static func magicMIMEType(of header: [UInt8]) -> String? {

@@ -35,7 +35,7 @@ struct ExclusionScanLimits: Sendable {
 
 /// What a scan learned about the files besides their paths.
 struct ExclusionScanFacts: Sendable {
-    /// The type of each file whose name does not tell it.
+    /// What each file is sent as.
     var probes: [String: FileTypeProbe] = [:]
     /// Files the server already has or is confirming, unchanged since.
     var uploaded: Set<String> = []
@@ -48,7 +48,7 @@ struct ExclusionScanFacts: Sendable {
     /// True when the queue could not be read, so uploaded files count as new.
     var lookupFailed = false
 
-    /// Reads the first bytes of the files whose names do not tell their type, and looks up what the queue holds.
+    /// Reads the first bytes of each file, and looks up what the queue holds.
     static func gather(
         _ candidates: ExclusionCandidates, repository: any SyncRepositoryProtocol, limits: ExclusionScanLimits
     ) -> ExclusionScanFacts {
@@ -70,9 +70,7 @@ struct ExclusionScanFacts: Sendable {
         let size = Int64(info.st_size)
         let mtime = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
 
-        if UploadType.category(forFilename: (path as NSString).lastPathComponent) == nil {
-            probes[path] = FileTypeProbe.probe(path: path)
-        }
+        probes[path] = FileTypeProbe.probe(path: path)
         if let row, row.isWaiting { queued.insert(path) }
         if let row, row.matches(size: size, mtime: mtime) {
             if row.isUploaded { uploaded.insert(path); return }
@@ -86,7 +84,7 @@ struct ExclusionScanFacts: Sendable {
             blocked[path] = "Over the size limit"
         }
         // A downloaded file that was a placeholder before keeps its old dates; the scan accepts it all the same.
-        if let cutoff = limits.cutoff, newest < cutoff, row?.isWaiting != true, !DeferredPlaceholders.shared.contains(path) {
+        if let cutoff = limits.cutoff, newest < cutoff, row?.status != .pending, !DeferredPlaceholders.shared.contains(path) {
             older.insert(path)
         }
     }

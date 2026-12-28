@@ -120,8 +120,8 @@ struct UploadTypeTests {
         #expect(UploadTypeDetector.verdict(header: Array(header.utf8), pathExtension: "") == verdict)
     }
 
-    @Test(arguments: [("", true), ("tiff", true), ("nef", false), ("dng", false), ("svs", false)])
-    func onlyAPlainTIFFCountsAsOne(ext: String, supported: Bool) {
+    @Test(arguments: [("", true), ("tiff", true), ("svs", true), ("nef", false), ("dng", false)])
+    func aTIFFCountsUnlessTheNameIsACameraRawFormat(ext: String, supported: Bool) {
         let verdict = UploadTypeDetector.verdict(header: Array("II*\0........".utf8), pathExtension: ext)
         #expect(verdict == (supported ? .supported(mimeType: "image/tiff") : .unsupported))
     }

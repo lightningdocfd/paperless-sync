@@ -24,16 +24,18 @@ final class QueueRepository: @unchecked Sendable {
         notifications.send()
     }
 
-    /// True when upserting `file` would only fill in a legacy NULL `file_mtime` on an unchanged
-    /// `done`/`skipped` row, which is bookkeeping rather than an added file.
-    private func isPureMtimeBackfill(db: OpaquePointer?, path: String, size: Int64) -> Bool {
+    /// True when upserting a file would only fill in a legacy NULL `file_mtime` on an unchanged
+    /// `done`/`skipped` row, which is bookkeeping rather than an added file. A reopened rule skip is added.
+    private func isPureMtimeBackfill(db: OpaquePointer?, path: String, size: Int64, status newStatus: QueueStatus) -> Bool {
         var stmt: OpaquePointer?
-        let sql = "SELECT status, file_size, file_mtime FROM queue WHERE file_path = ? LIMIT 1"
+        let sql = "SELECT status, file_size, file_mtime, skipped_reason FROM queue WHERE file_path = ? LIMIT 1"
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_text(stmt, 1, path, -1, DatabaseManager.SQLITE_TRANSIENT_PTR)
         guard sqlite3_step(stmt) == SQLITE_ROW, let statusPtr = sqlite3_column_text(stmt, 0) else { return false }
         let status = String(cString: statusPtr)
+        let reason = sqlite3_column_text(stmt, 3).map { String(cString: $0) }
+        if status == "skipped", newStatus != .skipped, ExclusionReason.isReopened(skippedReason: reason) { return false }
         return ["done", "skipped"].contains(status)
             && sqlite3_column_int64(stmt, 1) == size
             && sqlite3_column_type(stmt, 2) == SQLITE_NULL
@@ -44,7 +46,7 @@ final class QueueRepository: @unchecked Sendable {
     private func bindAndStepAddFilesWithStatus(
         stmt: OpaquePointer?, db: OpaquePointer?, file: ScannedFile, now: Double, updatedAt: Double
     ) throws -> Bool {
-        let backfillOnly = isPureMtimeBackfill(db: db, path: file.path, size: file.size)
+        let backfillOnly = isPureMtimeBackfill(db: db, path: file.path, size: file.size, status: file.status)
         sqlite3_reset(stmt)
         sqlite3_clear_bindings(stmt)
         sqlite3_bind_text(stmt, 1, file.path, -1, DatabaseManager.SQLITE_TRANSIENT_PTR)
@@ -132,7 +134,7 @@ final class QueueRepository: @unchecked Sendable {
             if count < Self.maxQueueSize { notifications.capacity.noteRoom() }
 
             return try dbManager.withTransaction(name: "add file") {
-                let backfillOnly = isPureMtimeBackfill(db: db, path: path, size: fileSize)
+                let backfillOnly = isPureMtimeBackfill(db: db, path: path, size: fileSize, status: initialStatus)
                 let sql = Self.upsertFileSQL
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }

@@ -11,6 +11,8 @@ class SyncSettings: SettingsBase, SyncSettingsProtocol {
         /// Legacy flat pattern list; read for migration only and never written or deleted (rollback path).
         static let excludePatterns = "excludePatterns"
         static let exclusionRules = "exclusionRules"
+        /// The switched-off categories that 1.0.3 drops when it saves; it never touches this key.
+        static let exclusionRulesNewCategories = "exclusionRules.newCategories"
         /// Copy of an unreadable stored `exclusionRules` blob, taken before the first edit overwrites it.
         static let exclusionRulesUnreadableBackup = "exclusionRules.unreadableBackup"
         static let maxRetries = "maxRetries"
