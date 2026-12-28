@@ -118,7 +118,7 @@ extension HistoryView {
     // MARK: - Table
 
     var historyTable: some View {
-        Table(filteredUploads, selection: $selectedIds, sortOrder: $sortOrder, columnCustomization: $columnCustomization) {
+        Table(filteredUploads, selection: Bindable(controller.uiOrchestrator).historySelection, sortOrder: $sortOrder, columnCustomization: $columnCustomization) {
             TableColumn("File", value: \.filePath) { item in
                 HStack(spacing: 4) {
                     Text((item.filePath as NSString).lastPathComponent)

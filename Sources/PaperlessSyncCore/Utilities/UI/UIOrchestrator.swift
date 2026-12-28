@@ -33,6 +33,9 @@ class UIOrchestrator {
     /// Every file excluded in History, from the database, so none is lost outside the History window.
     var excludedUploads: [QueueItem] = []
 
+    /// Row ids selected in History. Held here, not in the view, because the ids belong to one database file.
+    var historySelection = Set<QueueItem.ID>()
+
     /// Called once the database has been (re)opened successfully from the app, e.g. after a restore.
     func databaseDidOpen() {
         dbOpenFailed = false
