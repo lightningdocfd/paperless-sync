@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- The Archives and Audio & Video switches no longer turn off after going back to 1.0.3, saving a setting there and upgrading again.
+
 ## 1.1.0 - 2026-12-28
 
 - **What to Upload** replaces the Exclusions pane: one switch per kind of file, presets, and a preview of which files would start or stop uploading. Changes take effect when you choose Apply, and are kept until then if you leave the pane. Existing exclusions are kept.
