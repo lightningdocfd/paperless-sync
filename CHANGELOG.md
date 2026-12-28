@@ -11,6 +11,8 @@ No publicly known vulnerability (CVE) has been reported in any release.
 - A Windows program named `.csv`, `.txt` or `.md` is refused.
 - Switches for the new kinds of file are kept if you go back to 1.0.3, change a setting there and upgrade again.
 - Files whose type the app cannot upload are left alone and no longer cause a failure notification. A program or script named as a document is still reported.
+- A file an older version skipped as unsupported is uploaded before any After Upload action applies to it.
+- Retry on a skipped duplicate no longer lets the After Upload action move the kept original.
 - Turning a kind of file back on queues the files it had skipped the next time they are scanned.
 - The Images switch covers `.tif` as well as `.tiff`.
 - History can exclude failed and skipped files from uploads for good, one or several at once, and list or allow them again. Excluded files do not count towards the queue limit.

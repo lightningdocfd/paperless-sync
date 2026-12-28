@@ -31,21 +31,25 @@ extension QueueRepository {
     /// `skipped`, unless an engine write that was already under way landed on it; then its outcome stands and only
     /// the flag is lifted.
     ///
-    /// A rule or size skip says nothing about an earlier send, so its evidence stays and the server is asked by checksum
-    /// before sending again. Any other skip (a rejected duplicate, for one) drops it: a match must not count as this
-    /// row's own upload and move or trash the original.
     /// An empty file goes back to plain skipped, since the server rejects one; it queues once it has content.
     static let symlinkSkipReason = "Symbolic link; not uploaded"
+
+    /// `upload_attempted` for a row going back to the queue. A rule, size or symlink skip says nothing about an earlier
+    /// send, so its evidence stays and the server is asked by checksum before sending again. Any other skip (a rejected
+    /// duplicate, or a type 1.0.3 refused before sending) drops it: a match must not count as this row's own upload and
+    /// move or trash the original.
+    static let keptEvidenceSQL = """
+        CASE WHEN task_id IS NULL AND skipped_reason NOT LIKE '\(ExclusionReason.skippedPrefix)%' \
+        AND skipped_reason NOT LIKE 'File size %' AND skipped_reason != '\(symlinkSkipReason)' \
+        THEN 0 ELSE upload_attempted END
+        """
 
     private static let allowSQL = """
         UPDATE queue
         SET user_excluded = 0,
             status = CASE WHEN status IN ('done', 'processing', 'awaiting_confirmation') OR skipped_reason = 'Empty file'
                 THEN status ELSE 'pending' END,
-            upload_attempted = CASE WHEN task_id IS NULL AND skipped_reason NOT LIKE '\(ExclusionReason.skippedPrefix)%'
-                AND skipped_reason NOT LIKE '\(ExclusionReason.oldUnsupportedPrefix)%'
-                AND skipped_reason != '\(QueueRepository.symlinkSkipReason)'
-                AND skipped_reason NOT LIKE 'File size %' THEN 0 ELSE upload_attempted END,
+            upload_attempted = \(keptEvidenceSQL),
             terminal = 0, retries = 0, last_error = NULL, next_retry_at = NULL, hidden = 0,
             skipped_reason = CASE WHEN skipped_reason = 'Empty file' THEN skipped_reason END,
             updated_at = ?2

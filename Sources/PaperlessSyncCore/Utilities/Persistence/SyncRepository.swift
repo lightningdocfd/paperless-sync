@@ -250,7 +250,10 @@ struct QueuedFileState: Sendable, Equatable {
     /// Excluded in History, so no rule change uploads it.
     var isUserExcluded = false
 
-    var isWaiting: Bool { status == .pending && !wasSent }
+    var isWaiting: Bool { isClaimable && !wasSent }
+
+    /// True when the engine still picks the row up.
+    var isClaimable: Bool { status == .pending || (status == .failed && !isTerminal) }
 
     var isUploaded: Bool {
         status == .done || status == .awaitingConfirmation || (status == .skipped && skippedReason == "History Cleared")

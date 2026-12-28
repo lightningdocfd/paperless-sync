@@ -9,8 +9,12 @@ extension QueueRepository {
     static let reopensRuleSkip = """
         (queue.status = 'skipped' AND excluded.status != 'skipped' AND queue.user_excluded = 0 \
         AND (queue.skipped_reason LIKE '\(ExclusionReason.skippedPrefix)%' \
-        OR queue.skipped_reason LIKE '\(ExclusionReason.oldUnsupportedPrefix)%'))
+        OR queue.skipped_reason LIKE '\(ExclusionReason.oldUnsupportedPrefix)%' \
+        OR queue.skipped_reason = '\(symlinkSkipReason)'))
         """
+
+    /// 1.0.3 marked the attempt before refusing a type, so these rows never reached the server.
+    static let skippedByOldType = "queue.skipped_reason LIKE '\(ExclusionReason.oldUnsupportedPrefix)%'"
 
     /// The upsert `addFile` runs. A file the user excluded keeps its status through any edit and rule change.
     ///
@@ -28,6 +32,7 @@ extension QueueRepository {
         OR (queue.file_mtime IS NOT NULL AND excluded.file_mtime != 0 AND queue.file_mtime != excluded.file_mtime))
         """
         let requeued = "(\(changed) OR \(reopensRuleSkip))"
+        let unsent = "(\(changed) OR (\(reopensRuleSkip) AND \(skippedByOldType)))"
         return """
         INSERT INTO queue (file_path, created_at, updated_at, file_size, file_mtime, status, skipped_reason)
         VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -43,7 +48,7 @@ extension QueueRepository {
             skipped_reason = CASE WHEN \(requeued) THEN excluded.skipped_reason ELSE queue.skipped_reason END,
             next_retry_at = CASE WHEN \(requeued) THEN NULL ELSE queue.next_retry_at END,
             task_id = CASE WHEN \(changed) THEN NULL ELSE queue.task_id END,
-            upload_attempted = CASE WHEN \(changed) THEN 0 ELSE queue.upload_attempted END,
+            upload_attempted = CASE WHEN \(unsent) THEN 0 ELSE queue.upload_attempted END,
             uploaded_device = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_device END,
             uploaded_inode = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_inode END,
             document_id = CASE WHEN \(changed) THEN NULL ELSE queue.document_id END,
@@ -72,6 +77,7 @@ extension QueueRepository {
         AND queue.file_mtime != excluded.file_mtime))
         """
         let requeued = "(\(changed) OR \(reopensRuleSkip))"
+        let unsent = "(\(changed) OR (\(reopensRuleSkip) AND \(skippedByOldType)))"
         return """
         INSERT INTO queue (file_path, created_at, updated_at, file_size, file_mtime, status, file_hash, skipped_reason)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -87,7 +93,7 @@ extension QueueRepository {
             skipped_reason = CASE WHEN \(requeued) THEN excluded.skipped_reason ELSE queue.skipped_reason END,
             next_retry_at = CASE WHEN \(requeued) THEN NULL ELSE queue.next_retry_at END,
             task_id = CASE WHEN \(changed) THEN NULL ELSE queue.task_id END,
-            upload_attempted = CASE WHEN \(changed) THEN 0 ELSE queue.upload_attempted END,
+            upload_attempted = CASE WHEN \(unsent) THEN 0 ELSE queue.upload_attempted END,
             uploaded_device = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_device END,
             uploaded_inode = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_inode END,
             document_id = CASE WHEN \(changed) THEN NULL ELSE queue.document_id END,
