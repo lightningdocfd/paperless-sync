@@ -36,6 +36,15 @@ class UIOrchestrator {
     /// Row ids selected in History. Held here, not in the view, because the ids belong to one database file.
     var historySelection = Set<QueueItem.ID>()
 
+    /// True while a restore swaps the database file; a refresh that lands then may hold the old rows.
+    var isSwappingDatabase = false
+
+    /// Forgets every row id on screen. After a restore the same id can name a different file.
+    func dropHistoryRowIDs() {
+        historySelection = []
+        excludedUploads = []
+    }
+
     /// Called once the database has been (re)opened successfully from the app, e.g. after a restore.
     func databaseDidOpen() {
         dbOpenFailed = false
