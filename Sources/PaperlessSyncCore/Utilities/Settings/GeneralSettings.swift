@@ -11,6 +11,7 @@ class GeneralSettings: SettingsBase {
         static let showUploadProgress = "showUploadProgress"
         static let showMenuBarBadge = "showMenuBarBadge"
         static let autoStartAtLogin = "autoStartAtLogin"
+        static let showInDock = "showInDock"
     }
 
     var showUploadProgress: Bool {
@@ -19,6 +20,13 @@ class GeneralSettings: SettingsBase {
 
     var showMenuBarBadge: Bool {
         didSet { persist(showMenuBarBadge, forKey: Keys.showMenuBarBadge) }
+    }
+
+    var showInDock: Bool {
+        didSet {
+            persist(showInDock, forKey: Keys.showInDock)
+            applyDockVisibility()
+        }
     }
 
     var autoStartAtLogin: Bool {
@@ -36,6 +44,8 @@ class GeneralSettings: SettingsBase {
     private let appBundleURL: URL?
     /// Queue launchctl runs on; nil runs them inline (tests).
     private let launchctlQueue: DispatchQueue?
+    /// Shows or removes the Dock icon; tests override it so they never change the test runner's policy.
+    private let dockVisibilityApplier: @MainActor (Bool) -> Void
 
     convenience override init(defaults: UserDefaults = SettingsStore.defaults) {
         self.init(
@@ -49,17 +59,25 @@ class GeneralSettings: SettingsBase {
         launchAgentsDirectory: URL? = nil,
         launchctlRunner: (([String]) throws -> Void)? = nil,
         appBundleURL: URL? = Bundle.main.bundleURL,
-        launchctlQueue: DispatchQueue? = nil
+        launchctlQueue: DispatchQueue? = nil,
+        dockVisibilityApplier: (@MainActor (Bool) -> Void)? = nil
     ) {
+        self.dockVisibilityApplier = dockVisibilityApplier ?? { DockVisibility.apply(showInDock: $0) }
         self.appBundleURL = appBundleURL
         self.launchctlQueue = launchctlQueue
         self.showUploadProgress = defaults.object(forKey: Keys.showUploadProgress) as? Bool ?? true
         self.showMenuBarBadge = defaults.object(forKey: Keys.showMenuBarBadge) as? Bool ?? true
+        self.showInDock = defaults.object(forKey: Keys.showInDock) as? Bool ?? false
         self.autoStartAtLogin = defaults.object(forKey: Keys.autoStartAtLogin) as? Bool ?? false
         self.launchAgentsDirectory = launchAgentsDirectory ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
         self.launchctlRunner = launchctlRunner ?? GeneralSettings.defaultLaunchctlRunner
         super.init(defaults: defaults)
+    }
+
+    /// Runs on every change, and once at launch because `didSet` does not fire during `init`.
+    func applyDockVisibility() {
+        dockVisibilityApplier(showInDock)
     }
 
     private func updateLoginItem() {
