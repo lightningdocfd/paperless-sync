@@ -45,7 +45,6 @@ swift run PaperlessSync                   # quick debug run; menu bar and notifi
 - Swift 6 strict concurrency is an error in every configuration. Where a type is `@unchecked Sendable`, the file carries a `// SAFETY:` comment explaining what guards the state (see `DatabaseManager`); follow that pattern.
 - Each user-visible change gets a `CHANGELOG.md` entry under "## Unreleased". A release renames that heading to "## X.Y.Z - date"; `release.yml` puts the section at the top of the release notes and fails without it.
 - Docs travel with the change: update `README.md` and `docs/` in the same commit as behavior changes. CI skips the macOS jobs for docs-only diffs (`docs/`, `*.md`, `LICENSE`, dependabot config).
-- Every user-visible change gets a `CHANGELOG.md` entry under `## Unreleased`; a release renames that heading to `## X.Y.Z - YYYY-MM-DD`, and `release.yml` puts that section on the release page.
 - Secret scanning runs over full history (`.gitleaks.toml`), and workflow actions are pinned by SHA, so keep both when editing `.github/workflows/`.
 - Credentials belong in the Keychain only, never in preferences or the queue database.
 
