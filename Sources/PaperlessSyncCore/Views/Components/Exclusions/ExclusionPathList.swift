@@ -43,13 +43,19 @@ struct ExclusionPathList: View {
 
 extension ExclusionPathList {
     /// Shows a path as "<watch folder name>/<path inside it>", falling back to a ~-abbreviated path.
+    /// Scans report resolved paths, so a root that is or sits behind a symlink is matched in both forms
+    /// and keeps its configured name, as folder tags do.
     nonisolated static func displayPath(_ path: String, roots: [String]) -> String {
-        let root = roots
-            .map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
-            .filter { path.hasPrefix($0 + "/") }
-            .max { $0.count < $1.count }
-        guard let root else { return (path as NSString).abbreviatingWithTildeInPath }
-        return (root as NSString).lastPathComponent + path.dropFirst(root.count)
+        let match = roots
+            .flatMap { root -> [(prefix: String, name: String)] in
+                let configured = root.hasSuffix("/") ? String(root.dropLast()) : root
+                let name = (configured as NSString).lastPathComponent
+                return ([configured] + FileMonitor.canonicalRoots([configured])).map { (prefix: $0, name: name) }
+            }
+            .filter { path.hasPrefix($0.prefix + "/") }
+            .max { $0.prefix.count < $1.prefix.count }
+        guard let match else { return (path as NSString).abbreviatingWithTildeInPath }
+        return match.name + path.dropFirst(match.prefix.count)
     }
 }
 

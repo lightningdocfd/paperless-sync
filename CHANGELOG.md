@@ -17,6 +17,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 - The Images switch covers `.tif` as well as `.tiff`.
 - History can exclude failed and skipped files from uploads for good, one or several at once, and list or allow them again. Excluded files do not count towards the queue limit.
 - A queued file replaced by a symbolic link, or moved behind a linked subfolder, is skipped instead of uploaded.
+- Preview Changes no longer reads files that are already uploaded or excluded in History, and lists paths relative to a watch folder that is a symbolic link.
 - The database schema moves from v13 to v14 on first launch; 1.0.3 cannot open it afterwards.
 
 ## 1.0.3 - 2026-12-25
