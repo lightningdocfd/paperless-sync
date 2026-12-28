@@ -13,6 +13,12 @@ notes, not legal advice.
   If you hand a build to someone any other way, give them the matching source too.
 - The package has no third-party dependencies, so there are no other license notices to ship.
 
+## Release notes
+
+Each user-visible change gets an entry under `## Unreleased` in `CHANGELOG.md`. The release commit renames
+that heading to `## X.Y.Z - YYYY-MM-DD`. The release workflow puts that section at the top of the GitHub
+release notes, above GitHub's generated list, and stops before building if the section is missing or empty.
+
 ## Signing and notarization
 
 Release builds are ad-hoc signed with the hardened runtime and are not notarized. Users must allow the app
