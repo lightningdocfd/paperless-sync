@@ -45,8 +45,17 @@ extension ExclusionEvaluator {
         }
     }
 
+    /// Reads the contents only when a kind that can be sent is off, or the name does not say what the file is.
+    func probe(path: String) -> FileTypeProbe {
+        if !skippedCategories.contains(where: { $0.group == .upload }),
+           let named = UploadType.category(forFilename: (path as NSString).lastPathComponent) {
+            return .type(named)
+        }
+        return .probe(path: path)
+    }
+
     /// The path rules, then the file's type.
     func reason(forLocalFile path: String) -> ExclusionReason? {
-        reason(forPath: path) ?? typeReason(for: .probe(path: path))
+        reason(forPath: path) ?? typeReason(for: probe(path: path))
     }
 }

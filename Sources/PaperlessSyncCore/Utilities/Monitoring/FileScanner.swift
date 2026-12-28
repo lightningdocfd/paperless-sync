@@ -155,7 +155,7 @@ struct FileScanner: FileScannerProtocol {
             Logger.debug("Skipping a cloud placeholder that is not downloaded: \(Logger.maskPath(path))", log: .fileMonitor)
             return false
         }
-        if let reason = context.exclusions.typeReason(for: .probe(path: path)) {
+        if let reason = context.exclusions.typeReason(for: context.exclusions.probe(path: path)) {
             // A switched-off kind stays deferred, so turning it on picks the file up despite its old dates.
             if reason == .unsupportedType { placeholders.accountedFor(path, observation) }
             return false
