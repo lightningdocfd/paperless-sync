@@ -10,6 +10,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 - A file whose contents show a different kind from its name, such as a photo saved as `.pdf`, is uploaded only when both kinds are on.
 - A Windows program named `.csv`, `.txt` or `.md` is refused.
 - Switches for the new kinds of file are kept if you go back to 1.0.3, change a setting there and upgrade again.
+- The Archives and Audio & Video switches no longer turn off after going back to 1.0.3, saving a setting there and upgrading again.
 - Files whose type the app cannot upload are left alone and no longer cause a failure notification. A program or script named as a document is still reported.
 - A file an older version skipped as unsupported is uploaded before any After Upload action applies to it.
 - Retry on a skipped duplicate no longer lets the After Upload action move the kept original.

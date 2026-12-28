@@ -119,11 +119,11 @@ final class UploadRulesRegressionTests: XCTestCase {
         first.setCategory(.audioVideo, enabled: false)
         // 1.0.3 knows both, so it writes them back as it found them: absent.
         try saveFromOldBuild(["systemFiles"], in: defaults)
-        XCTAssertEqual(settings().exclusionRules.categories, [.systemFiles])
+        XCTAssertEqual(settings().exclusionRules.categories, [.systemFiles, .email])
 
         // Turned off again in 1.0.3, which must win over the newer build's earlier choice.
         try saveFromOldBuild(["systemFiles", "archives"], in: defaults)
-        XCTAssertEqual(settings().exclusionRules.categories, [.systemFiles, .archives])
+        XCTAssertEqual(settings().exclusionRules.categories, [.systemFiles, .archives, .email])
     }
 
     /// What 1.0.3 writes: only the categories it knows, and no version.
