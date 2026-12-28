@@ -37,7 +37,9 @@ final class SettingsAccessibilityLabelTests: XCTestCase {
         "Sources/PaperlessSyncCore/Views/CorrespondentSettingsView.swift",
         "Sources/PaperlessSyncCore/Views/SyncRulesView.swift",
         "Sources/PaperlessSyncCore/Views/Components/PostUploadActionSection.swift",
-        "Sources/PaperlessSyncCore/Views/Components/Exclusions/ExclusionRuleForm.swift"
+        "Sources/PaperlessSyncCore/Views/Components/Exclusions/ExclusionRuleForm.swift",
+        "Sources/PaperlessSyncCore/Views/Components/Exclusions/ExclusionCategoryList.swift",
+        "Sources/PaperlessSyncCore/Views/Components/Exclusions/ExclusionEditor.swift"
     ]
 
     /// Walks up from this test file's `#filePath` to the package root, mirroring

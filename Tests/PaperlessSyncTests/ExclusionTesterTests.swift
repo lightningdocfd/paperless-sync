@@ -8,14 +8,14 @@ import Testing
     private let root = "/Users/Test_User/Watch"
 
     @Test func compareBucketsFilesByRuleSetChange() {
-        let current = ExclusionRules(categories: [.archives])
+        let current = ExclusionRules(categories: [.wordProcessing])
         let proposed = ExclusionRules(categories: [.images])
-        let files = ["\(root)/a.zip", "\(root)/b.png", "\(root)/c.pdf", "\(root)/e.zip"]
+        let files = ["\(root)/a.docx", "\(root)/b.png", "\(root)/c.pdf", "\(root)/e.docx"]
         let result = ExclusionTester.compare(current: current, proposed: proposed, files: files, roots: [root])
         #expect(result.newlyExcluded.map(\.path) == ["\(root)/b.png"])
-        #expect(result.newlyIncluded.map(\.path) == ["\(root)/a.zip", "\(root)/e.zip"])
+        #expect(result.newlyIncluded.map(\.path) == ["\(root)/a.docx", "\(root)/e.docx"])
         #expect(result.newlyExcluded.first?.reason == .category(.images))
-        #expect(result.newlyIncluded.first?.reason == .category(.archives))
+        #expect(result.newlyIncluded.first?.reason == .category(.wordProcessing))
         #expect(result.stillExcluded.isEmpty)
         #expect(result.includedCount == 3)
     }

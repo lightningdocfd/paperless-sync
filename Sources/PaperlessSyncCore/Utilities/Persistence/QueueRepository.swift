@@ -24,16 +24,18 @@ final class QueueRepository: @unchecked Sendable {
         notifications.send()
     }
 
-    /// True when upserting `file` would only fill in a legacy NULL `file_mtime` on an unchanged
-    /// `done`/`skipped` row, which is bookkeeping rather than an added file.
-    private func isPureMtimeBackfill(db: OpaquePointer?, path: String, size: Int64) -> Bool {
+    /// True when upserting a file would only fill in a legacy NULL `file_mtime` on an unchanged
+    /// `done`/`skipped` row, which is bookkeeping rather than an added file. A reopened rule skip is added.
+    private func isPureMtimeBackfill(db: OpaquePointer?, path: String, size: Int64, status newStatus: QueueStatus) -> Bool {
         var stmt: OpaquePointer?
-        let sql = "SELECT status, file_size, file_mtime FROM queue WHERE file_path = ? LIMIT 1"
+        let sql = "SELECT status, file_size, file_mtime, skipped_reason FROM queue WHERE file_path = ? LIMIT 1"
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_text(stmt, 1, path, -1, DatabaseManager.SQLITE_TRANSIENT_PTR)
         guard sqlite3_step(stmt) == SQLITE_ROW, let statusPtr = sqlite3_column_text(stmt, 0) else { return false }
         let status = String(cString: statusPtr)
+        let reason = sqlite3_column_text(stmt, 3).map { String(cString: $0) }
+        if status == "skipped", newStatus != .skipped, ExclusionReason.isReopened(skippedReason: reason) { return false }
         return ["done", "skipped"].contains(status)
             && sqlite3_column_int64(stmt, 1) == size
             && sqlite3_column_type(stmt, 2) == SQLITE_NULL
@@ -44,7 +46,7 @@ final class QueueRepository: @unchecked Sendable {
     private func bindAndStepAddFilesWithStatus(
         stmt: OpaquePointer?, db: OpaquePointer?, file: ScannedFile, now: Double, updatedAt: Double
     ) throws -> Bool {
-        let backfillOnly = isPureMtimeBackfill(db: db, path: file.path, size: file.size)
+        let backfillOnly = isPureMtimeBackfill(db: db, path: file.path, size: file.size, status: file.status)
         sqlite3_reset(stmt)
         sqlite3_clear_bindings(stmt)
         sqlite3_bind_text(stmt, 1, file.path, -1, DatabaseManager.SQLITE_TRANSIENT_PTR)
@@ -116,47 +118,6 @@ final class QueueRepository: @unchecked Sendable {
         }
     }
 
-    /// The upsert `addFile` runs.
-    ///
-    /// Built once as a static rather than rebuilt per call: the `changed` predicate is
-    /// interpolated into eight `CASE` arms, and keeping them in one place is what stops an arm
-    /// from being updated without the others when the change-detection rule changes.
-    private static let upsertFileSQL: String = {
-        // Re-queue when file size OR mtime changes so same-size content replacements are detected.
-        //
-        // A NULL stored `file_mtime` is not "changed" on its own: legacy rows keep a NULL forever and
-        // would re-upload on every touch. `file_mtime` is refreshed outside this predicate, so a legacy
-        // NULL backfills silently on first touch.
-        let changed = """
-        (queue.file_size != excluded.file_size \
-        OR (queue.file_mtime IS NOT NULL AND excluded.file_mtime != 0 AND queue.file_mtime != excluded.file_mtime))
-        """
-        return """
-        INSERT INTO queue (file_path, created_at, updated_at, file_size, file_mtime, status, skipped_reason)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(file_path) DO UPDATE SET
-            updated_at = CASE WHEN \(changed) OR queue.status NOT IN ('done', 'skipped') THEN excluded.updated_at ELSE queue.updated_at END,
-            status = CASE WHEN \(changed) THEN excluded.status ELSE queue.status END,
-            file_size = CASE WHEN \(changed) THEN excluded.file_size ELSE queue.file_size END,
-            file_mtime = CASE WHEN excluded.file_mtime != 0 THEN excluded.file_mtime ELSE queue.file_mtime END,
-            file_hash = CASE WHEN \(changed) THEN NULL ELSE queue.file_hash END,
-            retries = CASE WHEN \(changed) THEN 0 ELSE queue.retries END,
-            last_error = CASE WHEN \(changed) THEN NULL ELSE queue.last_error END,
-            skipped_reason = CASE WHEN \(changed) THEN excluded.skipped_reason ELSE queue.skipped_reason END,
-            next_retry_at = CASE WHEN \(changed) THEN NULL ELSE queue.next_retry_at END,
-            task_id = CASE WHEN \(changed) THEN NULL ELSE queue.task_id END,
-            upload_attempted = CASE WHEN \(changed) THEN 0 ELSE queue.upload_attempted END,
-            uploaded_device = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_device END,
-            uploaded_inode = CASE WHEN \(changed) THEN NULL ELSE queue.uploaded_inode END,
-            document_id = CASE WHEN \(changed) THEN NULL ELSE queue.document_id END,
-            terminal = CASE WHEN \(changed) THEN 0 ELSE queue.terminal END,
-            hidden = CASE WHEN \(changed) THEN 0 ELSE queue.hidden END
-        WHERE queue.status NOT IN ('processing', 'awaiting_confirmation')
-          AND (queue.status NOT IN ('done', 'skipped') OR \(changed)
-               OR (queue.file_mtime IS NULL AND excluded.file_mtime != 0))
-        """
-    }()
-
     func addFile(
         _ path: String, fileSize: Int64 = 0, initialStatus: QueueStatus = .pending, skippedReason: String? = nil
     ) throws -> Bool {
@@ -173,7 +134,7 @@ final class QueueRepository: @unchecked Sendable {
             if count < Self.maxQueueSize { notifications.capacity.noteRoom() }
 
             return try dbManager.withTransaction(name: "add file") {
-                let backfillOnly = isPureMtimeBackfill(db: db, path: path, size: fileSize)
+                let backfillOnly = isPureMtimeBackfill(db: db, path: path, size: fileSize, status: initialStatus)
                 let sql = Self.upsertFileSQL
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }

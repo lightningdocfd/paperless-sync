@@ -17,7 +17,7 @@ enum ExclusionRulesMigration {
         var categories = Set<ExclusionCategory>()
         for category in ExclusionCategory.allCases {
             let preset = Set(category.legacyPresetPatterns.map { $0.lowercased() })
-            guard preset.isSubset(of: Set(remaining.map { $0.lowercased() })) else { continue }
+            guard !preset.isEmpty, preset.isSubset(of: Set(remaining.map { $0.lowercased() })) else { continue }
             categories.insert(category)
             remaining.removeAll { preset.contains($0.lowercased()) }
         }

@@ -51,9 +51,9 @@ enum UploadPreviewBuilder {
             outcomeReason = "File is missing and would fail immediately."
         } else if let reason = ExclusionEvaluator(
             rules: runtimeConfig.exclusionRules, watchRoots: runtimeConfig.watchPaths
-        ).reason(forPath: item.filePath) {
+        ).reason(forLocalFile: item.filePath) {
             outcome = .likelySkip
-            outcomeReason = "Excluded by rule: \(reason.displayText)."
+            outcomeReason = "\(ExclusionReason.skippedPrefix)\(reason.displayText)."
         } else if runtimeConfig.maxFileSizeBytes > 0 && item.fileSize > runtimeConfig.maxFileSizeBytes {
             outcome = .likelySkip
             outcomeReason = "File exceeds the configured upload size limit."

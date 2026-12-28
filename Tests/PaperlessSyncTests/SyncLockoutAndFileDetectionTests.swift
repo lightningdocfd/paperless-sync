@@ -74,14 +74,9 @@ final class SyncLockoutAndFileDetectionTests: XCTestCase {
     }
 
     func testMagicBytesTwoByteFilesDetected() throws {
-        let transport = PaperlessTransport(tokenStore: NoOp())
         let mz = FileManager.default.temporaryDirectory.appendingPathComponent("r2-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: mz) }
         try Data([0x4D, 0x5A]).write(to: mz)
-        XCTAssertEqual(try transport.detectMimeTypeFromMagicBytes(url: mz), "application/x-msdownload")
-    }
-
-    private struct NoOp: APITokenPersisting {
-        func persistAPIToken(_ token: String) async {}
+        XCTAssertEqual(UploadTypeDetector.verdict(for: mz), .executable(label: "Windows Executable"))
     }
 }

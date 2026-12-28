@@ -53,7 +53,7 @@ extension PaperlessTransportTests {
     }
 
     /// .pptx files (PowerPoint, OOXML) are whitelisted and must be accepted. PPTX is a ZIP
-    /// container like DOCX/XLSX above: `detectMimeTypeFromMagicBytes` has no ZIP signature check
+    /// container like DOCX/XLSX above: `UploadTypeDetector` has no ZIP signature check
     /// at all, so it returns nil for the "PK\x03\x04" header and `mimeType(for:)` must fall
     /// through past that to the UTType/extension-map path rather than treating "no magic-byte
     /// match" as a rejection.
@@ -113,7 +113,7 @@ extension PaperlessTransportTests {
     }
 
     /// A plain .zip must still be rejected after adding the ZIP-container office formats above:
-    /// "application/zip" was never added to the allowlist, and `detectMimeTypeFromMagicBytes`
+    /// "application/zip" was never added to the allowlist, and `UploadTypeDetector`
     /// still has no generic ZIP signature check that could resolve to it.
     func testMimeType_bareZip_isRejected() throws {
         let zipMagic: [UInt8] = [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00]
@@ -130,7 +130,7 @@ extension PaperlessTransportTests {
     /// A plain zip renamed to look like an office document is still admitted purely because the
     /// extension matches — this is a pre-existing limitation shared with .docx/.xlsx (there is no
     /// verification that the ZIP actually contains office XML parts), not something this change
-    /// widens: `detectMimeTypeFromMagicBytes` never gained a generic ZIP branch, so nothing new
+    /// widens: `UploadTypeDetector` never gained a generic ZIP branch, so nothing new
     /// classifies arbitrary ZIP content as an allowed type by content alone — only a name ending
     /// in .pptx/.odt/etc. gets in via the extension-map fallback, exactly as before for .docx.
     func testMimeType_zipRenamedToPptxIsAcceptedByExtensionFallback() throws {

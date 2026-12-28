@@ -73,7 +73,9 @@ extension SyncEngine {
         var skipped = 0
         var authFailed = 0
         var accepted = 0
-        let exclusions = ExclusionEvaluator(rules: syncCfg.exclusionRules, watchRoots: syncCfg.watchPaths)
+        // Read again: rules applied while the batch waited on the server cover it too.
+        let rules = await runtimeConfigProvider.currentSyncRuntimeConfig().exclusionRules
+        let exclusions = ExclusionEvaluator(rules: rules, watchRoots: syncCfg.watchPaths)
 
         await withTaskGroup(of: SyncItemResult.self) { group in
             for item in items {

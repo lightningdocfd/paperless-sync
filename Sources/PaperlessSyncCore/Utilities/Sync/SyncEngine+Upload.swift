@@ -124,8 +124,8 @@ extension SyncEngine {
     }
 
     private func skipExcluded(_ item: QueueItem, exclusions: ExclusionEvaluator) throws -> SyncItemResult? {
-        guard let rule = exclusions.reason(forPath: item.filePath) else { return nil }
-        let reason = "Excluded by rule: \(rule.displayText)"
+        guard let rule = exclusions.reason(forLocalFile: item.filePath) else { return nil }
+        let reason = ExclusionReason.skippedPrefix + rule.displayText
         Logger.info("Skipping excluded file: \(Logger.maskPath(item.filePath))", log: .sync)
         try syncRepo.setSkipped(id: item.id, reason: reason)
         return .skipped(reason)
