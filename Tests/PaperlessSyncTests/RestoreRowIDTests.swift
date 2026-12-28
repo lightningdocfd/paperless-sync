@@ -4,6 +4,7 @@ import SQLite3
 import XCTest
 
 @testable import PaperlessSyncCore
+@testable import PaperlessSyncShared
 
 /// Row ids belong to one database file: after a restore the same id can name a different upload, so
 /// nothing History held from before may still be usable.

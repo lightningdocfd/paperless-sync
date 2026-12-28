@@ -48,7 +48,7 @@ struct ExclusionScanFacts: Sendable {
     /// True when the queue could not be read, so uploaded files count as new.
     var lookupFailed = false
 
-    /// Reads the first bytes of each file, and looks up what the queue holds.
+    /// Looks up what the queue holds, and reads the first bytes of each file it does not already decide.
     static func gather(
         _ candidates: ExclusionCandidates, repository: any SyncRepositoryProtocol, limits: ExclusionScanLimits
     ) -> ExclusionScanFacts {
@@ -70,13 +70,14 @@ struct ExclusionScanFacts: Sendable {
         let size = Int64(info.st_size)
         let mtime = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
 
-        probes[path] = FileTypeProbe.probe(path: path)
+        // These two are decided by the queue alone, so the file is not opened: that is slow on a network volume.
         if row?.isUserExcluded == true { blocked[path] = "Excluded in History"; return }
+        let unchanged = row?.matches(size: size, mtime: mtime) == true
+        if unchanged, row?.isUploaded == true { uploaded.insert(path); return }
+
+        probes[path] = FileTypeProbe.probe(path: path)
         if let row, row.isWaiting { queued.insert(path) }
-        if let row, row.matches(size: size, mtime: mtime) {
-            if row.isUploaded { uploaded.insert(path); return }
-            if size > 0, let reason = row.closedReason { blocked[path] = reason; return }
-        }
+        if unchanged, size > 0, let reason = row?.closedReason { blocked[path] = reason; return }
         if let reason = Self.blocker(path, info: info, maxFileSizeBytes: limits.maxFileSizeBytes) { blocked[path] = reason }
         // A downloaded file that was a placeholder before keeps its old dates; the scan accepts it all the same.
         if let cutoff = limits.cutoff, newest < cutoff, row?.isClaimable != true, !DeferredPlaceholders.shared.contains(path) {
