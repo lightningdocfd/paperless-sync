@@ -99,6 +99,48 @@ struct UploadRulesPreviewTests {
         #expect(!facts.lookupFailed)
     }
 
+    @Test func filesWithADecidedOutcomeAreNotOpened() throws {
+        let dir = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let paths = ["done.pdf", "excluded.pdf", "new.pdf"].map { dir.appendingPathComponent($0).path }
+        let db = DatabaseManager(path: ":memory:")
+        try db.open()
+        defer { db.close() }
+        let repo = CompositeSyncRepository(dbManager: db)
+        for path in paths {
+            try Data("%PDF-1.7".utf8).write(to: URL(fileURLWithPath: path))
+        }
+        _ = try repo.addFile(paths[0], fileSize: 8)
+        _ = try repo.addFile(paths[1], fileSize: 8, initialStatus: .skipped, skippedReason: "Duplicate")
+        let ids = Dictionary(uniqueKeysWithValues: try repo.getHistory(limit: 10).map { ($0.filePath, $0.id) })
+        try repo.setStatus(id: #require(ids[paths[0]]), status: .done, error: nil, nextRetry: nil, incrementRetry: false)
+        _ = try repo.excludeFromUploads(ids: [#require(ids[paths[1]])])
+
+        let facts = ExclusionScanFacts.gather(
+            ExclusionCandidates(files: paths), repository: repo, limits: ExclusionScanLimits())
+
+        #expect(facts.uploaded == [paths[0]])
+        #expect(facts.blocked == [paths[1]: "Excluded in History"])
+        #expect(Set(facts.probes.keys) == [paths[2]], "only the undecided file is read")
+    }
+
+    @MainActor @Test func aSymlinkedWatchFolderListsPathsRelativeToIt() async throws {
+        let dir = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let target = dir.appendingPathComponent("target")
+        try FileManager.default.createDirectory(at: target.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: target.appendingPathComponent("sub/photo.jpg"))
+        let link = dir.appendingPathComponent("Inbox")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let model = ExclusionTestModel(roots: [link.path], current: ExclusionRules())
+
+        model.scan(draft: ExclusionRules(categories: [.images]))
+        for _ in 0..<200 where model.phase != .done { try await Task.sleep(for: .milliseconds(25)) }
+
+        let entry = try #require(model.comparison?.newlyExcluded.first)
+        #expect(ExclusionPathList.displayPath(entry.path, roots: model.roots) == "Inbox/sub/photo.jpg")
+    }
+
     // MARK: - Draft
 
     @MainActor @Test func unappliedEditsSurviveRulesSavedElsewhere() {

@@ -71,6 +71,8 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 - **Preview Upload** shows exactly which tags, correspondent and server a file would get, before it goes
 - Stats for queue age, retries and server reachability
 - Notifications for failures that need your attention
+- An optional Dock icon (**Show in Dock**, off by default) that opens the main window, for when the menu
+  bar icon is hidden
 - Start at login, database backup and restore, and a diagnostics export for bug reports
 
 **Private by design**
@@ -108,7 +110,8 @@ To install it into `/Applications` (it asks for your password so the app can be 
 
 Then:
 
-1. Click the Paperless Sync icon in the menu bar and open **Settings**.
+1. Click the Paperless Sync icon in the menu bar and open **Settings**. To keep an icon in the Dock as
+   well, turn on **Show in Dock** under **Connection → Startup**.
 2. On **Connection**, enter your Paperless-ngx address and API token, then press **Test Connection**.
 3. On **Sync Rules**, add the folders to watch.
 4. Drop a file into one of them and watch it appear under **History**.
