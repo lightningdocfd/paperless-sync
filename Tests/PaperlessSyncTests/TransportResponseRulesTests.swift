@@ -116,8 +116,8 @@ struct TransportResponseRulesTests {
         let url = try tempFile("memo.rtf", contents: "{\\rtf1 hello}")
         let transport = PaperlessTransport(tokenStore: RulesTokenStore())
         let mime = try transport.mimeType(for: url)
-        #expect(PaperlessTransport.allowedMIMETypes.contains(mime))
-        #expect(PaperlessTransport.allowedMIMETypes.contains("text/rtf"))
+        #expect(UploadType.allowedMIMETypes.contains(mime))
+        #expect(UploadType.allowedMIMETypes.contains("text/rtf"))
     }
 
     @Test func configDescriptionOmitsUrlCredentials() {

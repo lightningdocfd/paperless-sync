@@ -15,13 +15,44 @@ protocol ExclusionRulesEditing: AnyObject {
 
 extension SyncSettings: ExclusionRulesEditing {}
 
-/// An editable copy of the rules that is applied only when the user confirms.
+/// An editable copy of the rules that is applied only when the user confirms. `SyncSettings` owns the one the
+/// What to Upload pane edits, so changes that are not applied yet survive leaving the pane.
 @MainActor
 @Observable
 final class ExclusionDraft: ExclusionRulesEditing {
     var exclusionRules: ExclusionRules
+    /// The saved rules the edits started from.
+    @ObservationIgnored private var base: ExclusionRules
 
-    init(_ rules: ExclusionRules) { exclusionRules = rules }
+    init(_ rules: ExclusionRules) {
+        exclusionRules = rules
+        base = rules
+    }
+
+    /// Carries the edits over to rules that were just saved, here or from somewhere else.
+    func rebase(onto saved: ExclusionRules) {
+        var merged = saved
+        for category in exclusionRules.categories.symmetricDifference(base.categories) {
+            if exclusionRules.categories.contains(category) {
+                merged.categories.insert(category)
+            } else {
+                merged.categories.remove(category)
+            }
+        }
+        let removed = Set(base.customRules.map(\.id)).subtracting(exclusionRules.customRules.map(\.id))
+        merged.customRules.removeAll { removed.contains($0.id) }
+        for rule in exclusionRules.customRules where !base.customRules.contains(rule) {
+            if let index = merged.customRules.firstIndex(where: { $0.id == rule.id }) {
+                merged.customRules[index] = rule
+            } else if !merged.customRules.contains(where: {
+                $0.kind == rule.kind && $0.value.caseInsensitiveCompare(rule.value) == .orderedSame
+            }) {
+                merged.customRules.append(rule)
+            }
+        }
+        base = saved
+        exclusionRules = merged
+    }
 
     func setCategory(_ category: ExclusionCategory, enabled: Bool) {
         if enabled { exclusionRules.categories.insert(category) } else { exclusionRules.categories.remove(category) }

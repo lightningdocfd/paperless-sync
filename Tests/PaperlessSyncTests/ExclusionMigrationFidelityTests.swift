@@ -36,9 +36,10 @@ struct ExclusionMigrationFidelityTests {
         #expect(rule?.needsReview == false)
     }
 
-    @Test(arguments: ["scan.tif", "song.part", "pkg.tgz"])
+    /// "Other Types" is left out because skipping every unknown extension is what it is for.
+    @Test(arguments: ["song.part", "pkg.tgz"])
     func categoriesDoNotExcludeMoreThanTheOldPresets(_ name: String) {
-        let rules = ExclusionRules(categories: Set(ExclusionCategory.allCases))
+        let rules = ExclusionRules(categories: Set(ExclusionCategory.allCases).subtracting([.otherTypes]))
         #expect(!ExclusionEvaluator(rules: rules, watchRoots: [Self.root]).shouldExclude(path: "\(Self.root)/\(name)"))
     }
 
@@ -54,7 +55,7 @@ struct ExclusionMigrationFidelityTests {
                         {"id":"\(UUID().uuidString)","kind":"regex","value":"x","needsReview":false}]}
         """
         let rules = try JSONDecoder().decode(ExclusionRules.self, from: Data(json.utf8))
-        #expect(rules.categories == [.archives])
+        #expect(rules.categories == [.archives, .audioVideo, .email])
         #expect(rules.customRules.map(\.value) == ["bak"])
     }
 

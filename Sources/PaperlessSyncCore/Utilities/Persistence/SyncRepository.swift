@@ -238,6 +238,39 @@ struct DoneFileIdentity: Sendable, Equatable {
     let mtime: Double?
 }
 
+/// What the queue holds for one file, as the preview of the upload rules needs it.
+struct QueuedFileState: Sendable, Equatable {
+    let status: QueueStatus
+    let identity: DoneFileIdentity
+    var skippedReason: String?
+    /// True once automatic retries have ended.
+    var isTerminal = false
+    /// True when the file was sent at least once, so the server may hold it.
+    var wasSent = false
+    /// Excluded in History, so no rule change uploads it.
+    var isUserExcluded = false
+
+    var isWaiting: Bool { status == .pending && !wasSent }
+
+    var isUploaded: Bool {
+        status == .done || status == .awaitingConfirmation || (status == .skipped && skippedReason == "History Cleared")
+    }
+
+    /// Why an unchanged file stays where it is whatever the rules say; nil when a scan can queue it.
+    var closedReason: String? {
+        switch status {
+        case .failed: return isTerminal ? "Failed before, see History" : nil
+        case .skipped: return ExclusionReason.isReopened(skippedReason: skippedReason) ? nil : "Skipped before, see History"
+        default: return nil
+        }
+    }
+
+    /// The scanner's test for an unchanged file: the same size, and the same time when both are known.
+    func matches(size: Int64, mtime: Double) -> Bool {
+        identity.size == size && identity.mtime.map { abs($0 - mtime) < 0.001 } ?? true
+    }
+}
+
 protocol SyncRepositoryProtocol: Sendable {
     var notifications: DatabaseNotification { get }
 
@@ -295,6 +328,8 @@ protocol SyncRepositoryProtocol: Sendable {
 
     // History & Stats
     func getDoneFilesLookup() throws -> [String: DoneFileIdentity]
+    /// Every row's state by path, hidden rows included.
+    func getQueuedFileStates() throws -> [String: QueuedFileState]
     func getHistory(limit: Int) throws -> [QueueItem]
     /// Newest rows including hidden ones, used only to learn names to mask in diagnostics.
     func getHistoryIncludingHidden(limit: Int) throws -> [QueueItem]
@@ -313,6 +348,7 @@ protocol SyncRepositoryProtocol: Sendable {
 }
 
 extension SyncRepositoryProtocol {
+    func getQueuedFileStates() throws -> [String: QueuedFileState] { [:] }
     func getHistoryIncludingHidden(limit: Int) throws -> [QueueItem] { try getHistory(limit: limit) }
     func markUploadAttempted(id: Int64, device: Int64?, inode: Int64?) throws {}
     func excludeFromUploads(ids: [Int64]) throws -> Int { 0 }

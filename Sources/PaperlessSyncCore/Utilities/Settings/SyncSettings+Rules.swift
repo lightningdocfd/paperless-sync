@@ -46,19 +46,46 @@ extension SyncSettings {
     static func loadExclusionRules(from defaults: UserDefaults) -> (rules: ExclusionRules, needsWrite: Bool) {
         if let data = defaults.data(forKey: Keys.exclusionRules) {
             do {
-                return (try JSONDecoder().decode(ExclusionRules.self, from: data), false)
+                let rules = try JSONDecoder().decode(ExclusionRules.self, from: data)
+                if let restored = restoringNewCategories(to: rules, stored: data, from: defaults) { return (restored, true) }
+                return (rules, false)
             } catch {
                 Logger.error("Stored exclusion rules are unreadable; using legacy patterns, not overwriting: \(error)", log: .general)
-                return (ExclusionRulesMigration.migrate(legacyPatterns: defaults.stringArray(forKey: Keys.excludePatterns)), false)
+                return (migratedRules(from: defaults), false)
             }
         }
-        let legacy = defaults.stringArray(forKey: Keys.excludePatterns)
-        return (ExclusionRulesMigration.migrate(legacyPatterns: legacy), true)
+        return (migratedRules(from: defaults), true)
+    }
+
+    /// Categories 1.0.3 does not know.
+    private static let newCategories: Set<ExclusionCategory> = [
+        .pdf, .wordProcessing, .spreadsheets, .presentations, .text, .otherTypes, .email
+    ]
+
+    /// `rules` with the saved choices for the new categories, when an older build rewrote the stored blob; else nil.
+    private static func restoringNewCategories(
+        to rules: ExclusionRules, stored: Data, from defaults: UserDefaults
+    ) -> ExclusionRules? {
+        struct Stamp: Decodable { let version: Int? }
+        guard (try? JSONDecoder().decode(Stamp.self, from: stored))?.version == nil,
+              let saved = defaults.stringArray(forKey: Keys.exclusionRulesNewCategories) else { return nil }
+        var restored = rules
+        restored.categories.subtract(newCategories)
+        restored.categories.formUnion(saved.compactMap(ExclusionCategory.init(rawValue:)))
+        return restored
+    }
+
+    private static func migratedRules(from defaults: UserDefaults) -> ExclusionRules {
+        var rules = ExclusionRulesMigration.migrate(legacyPatterns: defaults.stringArray(forKey: Keys.excludePatterns))
+        rules.categories.formUnion(ExclusionRules.notSupportedYet)
+        return rules
     }
 
     static func storeExclusionRules(_ rules: ExclusionRules, in defaults: UserDefaults) {
         do {
             defaults.set(try JSONEncoder().encode(rules), forKey: Keys.exclusionRules)
+            let skippedNew = rules.categories.intersection(newCategories).map(\.rawValue).sorted()
+            defaults.set(skippedNew, forKey: Keys.exclusionRulesNewCategories)
         } catch {
             Logger.error("Failed to persist exclusion rules: \(error)", log: .general)
         }

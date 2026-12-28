@@ -32,6 +32,7 @@ struct ExclusionEvaluator: Sendable {
     private let specificFolders: [SuffixRule]
     private let patterns: [PatternRule]
     private let nameContains: [SuffixRule]
+    let skippedCategories: Set<ExclusionCategory>
 
     init(rules: ExclusionRules, watchRoots: [String]) {
         var rootSet = Set<String>()
@@ -53,6 +54,7 @@ struct ExclusionEvaluator: Sendable {
         specificFolders = builder.folderPaths
         patterns = builder.globs
         nameContains = builder.contains
+        skippedCategories = rules.categories
     }
 
     /// Accumulates the lookup tables; categories are added before custom rules so they win ties.
@@ -119,8 +121,13 @@ struct ExclusionEvaluator: Sendable {
         reason(forPath: path) != nil
     }
 
-    /// nil means the path is not excluded.
-    func reason(forPath path: String) -> ExclusionReason? {
+    /// For a folder: its name says nothing about the types inside, so the file-type switches never hide it.
+    func shouldExcludeDirectory(path: String) -> Bool {
+        reason(forPath: path, isDirectory: true) != nil
+    }
+
+    /// nil means the path is not excluded. Looks at the path only; see `reason(forLocalFile:)` for the contents.
+    func reason(forPath path: String, isDirectory: Bool = false) -> ExclusionReason? {
         let lower = Self.normalizedPath(path)
         let (relative, components) = split(lower)
         guard let filename = components.last else { return nil }
@@ -133,12 +140,15 @@ struct ExclusionEvaluator: Sendable {
             if let reason = folderNames[component] { return reason }
         }
         if let reason = specificFolderReason(lower) { return reason }
-        if let reason = extensionReason(filename) { return reason }
+        if let reason = extensionReason(filename), !(isDirectory && reason.isFileType) { return reason }
 
         for rule in patterns where matches(rule, filename: filename, relative: relative, absolute: lower) {
             return rule.reason
         }
         for rule in nameContains where filename.contains(rule.value) { return rule.reason }
+        if !isDirectory, skippedCategories.contains(.otherTypes), UploadType.category(forFilename: filename) == nil {
+            return .category(.otherTypes)
+        }
         return nil
     }
 

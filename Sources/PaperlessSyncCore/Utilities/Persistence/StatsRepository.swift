@@ -36,6 +36,35 @@ final class StatsRepository: @unchecked Sendable {
         }
     }
 
+    func getQueuedFileStates() throws -> [String: QueuedFileState] {
+        try dbManager.sync { db in
+            let sql = """
+            SELECT file_path, status, file_size, file_mtime, skipped_reason, terminal,
+                   upload_attempted != 0 OR task_id IS NOT NULL, user_excluded
+            FROM queue
+            """
+            var stmt: OpaquePointer?
+            if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
+            defer { sqlite3_finalize(stmt) }
+
+            let rows: [(String, QueuedFileState)?] = try DatabaseManager.collectRows(stmt) { stmt in
+                guard let path = DatabaseManager.columnString(stmt, 0) else { return nil }
+                let mtime: Double? = sqlite3_column_type(stmt, 3) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, 3)
+                return (path, QueuedFileState(
+                    status: QueueStatus(rawValue: DatabaseManager.columnString(stmt, 1) ?? "") ?? .unknown,
+                    identity: DoneFileIdentity(size: sqlite3_column_int64(stmt, 2), mtime: mtime),
+                    skippedReason: DatabaseManager.columnString(stmt, 4),
+                    isTerminal: sqlite3_column_int(stmt, 5) != 0,
+                    wasSent: sqlite3_column_int(stmt, 6) != 0,
+                    isUserExcluded: sqlite3_column_int(stmt, 7) != 0
+                ))
+            }
+            var states: [String: QueuedFileState] = [:]
+            for case let (path, state)? in rows { states[path] = state }
+            return states
+        }
+    }
+
     func getHistory(limit: Int = 50, includeHidden: Bool = false) throws -> [QueueItem] {
         try dbManager.sync { db in
             let sql = """

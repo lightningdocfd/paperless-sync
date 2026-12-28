@@ -1,38 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import SwiftUI
 
-/// Edits a draft copy of the rules, previews its effect on real files, and applies it on confirmation.
+/// Shows what the pane's draft would do to the files in the watch folders, lets the user adjust it, and applies it.
 struct ExclusionTestSheet: View {
     let settings: SyncSettings
+    let draft: ExclusionDraft
     @Environment(\.dismiss) private var dismiss
-    @State private var draft: ExclusionDraft
     @State private var model: ExclusionTestModel
 
-    init(settings: SyncSettings) {
+    init(settings: SyncSettings, fileMonitor: FileMonitor) {
         self.settings = settings
-        _draft = State(initialValue: ExclusionDraft(settings.exclusionRules))
-        _model = State(initialValue: ExclusionTestModel(roots: settings.watchPaths, current: settings.exclusionRules))
+        draft = settings.exclusionDraft
+        let repository = fileMonitor.syncRepo
+        let limits = ExclusionScanLimits(
+            cutoff: fileMonitor.lastScanThreshold ?? ExistingFilesPolicy.threshold(lastRunTime: settings.lastRunTime),
+            maxFileSizeBytes: settings.maxFileSizeBytes)
+        _model = State(initialValue: ExclusionTestModel(
+            roots: settings.watchPaths, current: settings.exclusionRules,
+            gatherFacts: { ExclusionScanFacts.gather($0, repository: repository, limits: limits) }))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Test Exclusions").font(.headline)
-                    Text("Changes here are a draft. Nothing is applied until you choose Apply.")
+                    Text("Preview Changes").font(.headline)
+                    Text("Nothing changes until you choose Apply.")
                         .font(.caption).foregroundStyle(.secondary)
-                    ExclusionEditor(editor: draft)
+                    ExclusionScanView(model: model, draft: draft.exclusionRules)
                     Divider()
                     ExclusionPathCheckView(rules: draft.exclusionRules, roots: model.roots)
                     Divider()
-                    ExclusionScanView(model: model, draft: draft.exclusionRules)
+                    ExclusionEditor(editor: draft)
                 }
                 .padding(16)
             }
             Divider()
             HStack {
                 Spacer()
-                Button("Cancel") { model.cancelScan(); dismiss() }
+                Button("Close") { dismiss() }
                 Button("Apply") {
                     settings.replaceExclusionRules(draft.exclusionRules)
                     dismiss()
@@ -43,6 +49,7 @@ struct ExclusionTestSheet: View {
             .padding(12)
         }
         .frame(width: 620, height: 640)
+        .onAppear { if !model.roots.isEmpty { model.scan(draft: draft.exclusionRules) } }
         .onDisappear { model.cancelScan() }
         .onChange(of: draft.exclusionRules) { _, rules in model.draftChanged(rules) }
     }

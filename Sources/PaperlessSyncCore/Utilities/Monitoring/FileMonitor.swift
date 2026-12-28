@@ -122,8 +122,12 @@ class FileMonitor {
         )
     }
 
+    /// The cutoff of the scan that starting, or restarting after a rule change, runs.
+    private(set) var lastScanThreshold: Date?
+
     func startMonitoring(scanThreshold: Date? = nil) {
         stopMonitoring()
+        if let scanThreshold { lastScanThreshold = scanThreshold }
 
         let paths = Self.canonicalRoots(syncSettings.watchPaths)
         guard !paths.isEmpty else {
@@ -151,9 +155,7 @@ class FileMonitor {
         Logger.info("Triggering scan of watched folders (Threshold: \(String(describing: scanThreshold)))...", log: .fileMonitor)
 
         // Capture values into local variables for the Task closure to capture
-        let pathsToScan = validPaths
         let currentExclusions = ExclusionEvaluator(rules: capturedRules, watchRoots: validPaths)
-        let currentThreshold = scanThreshold
 
         // Cancel previous scan if any
         scanTask?.cancel()
@@ -164,7 +166,7 @@ class FileMonitor {
         let allRootsValid = validPaths.count == paths.count
         scanTask = Task {
             let allSucceeded = await withTaskGroup(of: Bool.self) { group in
-                for path in pathsToScan {
+                for path in validPaths {
                     group.addTask {
                         if Task.isCancelled { return false }
                         let url = URL(fileURLWithPath: path)
@@ -172,7 +174,7 @@ class FileMonitor {
                             path: url,
                             exclusions: currentExclusions,
                             initialStatus: initialStatus,
-                            threshold: currentThreshold,
+                            threshold: scanThreshold,
                             repository: repo,
                             bypassDebounce: true,
                             enableLocalHashDedup: hashDedup
@@ -350,7 +352,7 @@ class FileMonitor {
             }
             if FileMonitor.directoryEventNeedsScan(isDirectory: isDir, flags: flags) {
                 if !FileMonitor.pathHasHiddenComponent(path, watchRoots: context.watchRoots),
-                    !FileMonitor.pathIsSymbolicLink(path), !context.exclusions.shouldExclude(path: path) {
+                    !FileMonitor.pathIsSymbolicLink(path), !context.exclusions.shouldExcludeDirectory(path: path) {
                     context.scanSubtree(path)
                 }
                 continue

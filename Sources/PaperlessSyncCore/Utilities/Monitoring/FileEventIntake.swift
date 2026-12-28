@@ -312,6 +312,12 @@ actor FileEventIntake {
             if event.exclusions.shouldExclude(path: event.path) { markResolved(event.path); continue }
             let observation = placeholders.observe(event.path)
             if isUndownloadedPlaceholder(observation, event.path) { pendingDeferrals.append(event); continue }
+            if let reason = event.exclusions.typeReason(for: event.exclusions.probe(path: event.path)) {
+                // A switched-off kind stays deferred, so turning it on picks the file up despite its old dates.
+                if reason == .unsupportedType { placeholders.accountedFor(event.path, observation) }
+                markResolved(event.path)
+                continue
+            }
 
             trackFile(event, size: current.size, observation: observation)
         }
