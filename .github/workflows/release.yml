@@ -62,11 +62,13 @@ jobs:
           subject-path: |
             build/PaperlessSync-${{ github.ref_name }}.zip
 
+      # --verify-tag refuses to create a tag; assets attach before the release is published.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          files: |
-            build/PaperlessSync-${{ github.ref_name }}.zip
-            build/PaperlessSync-${{ github.ref_name }}.zip.sha256
-            build/PaperlessSync-${{ github.ref_name }}.dSYM.zip
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --verify-tag --generate-notes \
+            "build/PaperlessSync-${TAG}.zip" \
+            "build/PaperlessSync-${TAG}.zip.sha256" \
+            "build/PaperlessSync-${TAG}.dSYM.zip"
