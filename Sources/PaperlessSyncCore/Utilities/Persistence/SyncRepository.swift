@@ -157,7 +157,7 @@ struct DatabaseNotification: @unchecked Sendable {
         guard capacity.isFull else { return }
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
-        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM queue", -1, &stmt, nil) == SQLITE_OK,
+        guard sqlite3_prepare_v2(db, QueueRepository.capacityCountSQL, -1, &stmt, nil) == SQLITE_OK,
               sqlite3_step(stmt) == SQLITE_ROW,
               Int(sqlite3_column_int64(stmt, 0)) < QueueRepository.maxQueueSize else { return }
         let handler = capacity.endFullState()

@@ -31,15 +31,17 @@ extension QueueRepository {
     /// `skipped`, unless an engine write that was already under way landed on it; then its outcome stands and only
     /// the flag is lifted.
     ///
-    /// A row that was skipped, not failed, did not put its content on the server (a rejected duplicate, for one), so
-    /// its upload evidence goes: a checksum match must not count as its own upload and move or trash the original.
+    /// A rule or size skip says nothing about an earlier send, so its evidence stays and the server is asked by checksum
+    /// before sending again. Any other skip (a rejected duplicate, for one) drops it: a match must not count as this
+    /// row's own upload and move or trash the original.
     /// An empty file goes back to plain skipped, since the server rejects one; it queues once it has content.
     private static let allowSQL = """
         UPDATE queue
         SET user_excluded = 0,
             status = CASE WHEN status IN ('done', 'processing', 'awaiting_confirmation') OR skipped_reason = 'Empty file'
                 THEN status ELSE 'pending' END,
-            upload_attempted = CASE WHEN skipped_reason IS NOT NULL AND task_id IS NULL THEN 0 ELSE upload_attempted END,
+            upload_attempted = CASE WHEN task_id IS NULL AND skipped_reason NOT LIKE 'Excluded by rule: %'
+                AND skipped_reason NOT LIKE 'File size %' THEN 0 ELSE upload_attempted END,
             terminal = 0, retries = 0, last_error = NULL, next_retry_at = NULL, hidden = 0,
             skipped_reason = CASE WHEN skipped_reason = 'Empty file' THEN skipped_reason END,
             updated_at = ?2
@@ -47,7 +49,10 @@ extension QueueRepository {
         """
 
     func excludeFromUploads(ids: [Int64]) throws -> Int {
-        try updateExclusion(Self.excludeSQL, ids: ids, bindsUpdatedAt: false)
+        let changed = try updateExclusion(Self.excludeSQL, ids: ids, bindsUpdatedAt: false)
+        // Excluded rows take no queue space, so a full queue may have room again.
+        if changed > 0 { try dbManager.sync { notifications.reconcileCapacity(db: $0) } }
+        return changed
     }
 
     func allowUploads(ids: [Int64]) throws -> Int {

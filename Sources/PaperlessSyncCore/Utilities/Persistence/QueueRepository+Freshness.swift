@@ -100,6 +100,19 @@ extension QueueRepository {
         }
     }
 
+    /// Rows counted against `maxQueueSize`: all but the files the user excluded.
+    static let capacityCountSQL = """
+    SELECT (SELECT COUNT(*) FROM queue) - (SELECT COUNT(*) FROM queue WHERE user_excluded = 1)
+    """
+
+    func capacityCount(db: OpaquePointer?) throws -> Int {
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(db, Self.capacityCountSQL, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { throw DatabaseError.executionFailed }
+        return Int(sqlite3_column_int(stmt, 0))
+    }
+
     /// A full queue still updates paths it already holds; only new paths consume `remainingSpace`.
     func filesToAdd(
         db: OpaquePointer?, files: [ScannedFile], remainingSpace: Int

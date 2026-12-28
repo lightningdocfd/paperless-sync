@@ -56,7 +56,9 @@ extension SyncEngine {
                 )
             }
 
-            if let skipped = try skipIfIneligible(item, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions) {
+            if let skipped = try skipIfIneligible(
+                item, watchPaths: watchPaths, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions
+            ) {
                 return skipped
             }
 
@@ -99,10 +101,12 @@ extension SyncEngine {
         item.taskID?.isEmpty == false || item.uploadAttempted
     }
 
-    /// Skips a row an exclusion rule or the size limit rules out; a settled row is judged later by `skipIfIneligibleAfterResume`.
+    /// Skips a symlink, or a row an exclusion rule or the size limit rules out; `skipIfIneligibleAfterResume` judges
+    /// a settled row against the rules later.
     private func skipIfIneligible(
-        _ item: QueueItem, maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
+        _ item: QueueItem, watchPaths: [String], maxFileSizeBytes: Int64, exclusions: ExclusionEvaluator
     ) throws -> SyncItemResult? {
+        if let skipped = try skipSymlink(item, watchPaths: watchPaths) { return skipped }
         guard !isSettledRow(item) else { return nil }
         return try skipByRule(item, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions)
     }
@@ -139,6 +143,29 @@ extension SyncEngine {
             return .skipped(reason)
         }
         return nil
+    }
+
+    /// Scans and file events never queue a symlink, so one met here replaced the file or a folder after it was queued.
+    private func skipSymlink(_ item: QueueItem, watchPaths: [String]) throws -> SyncItemResult? {
+        guard Self.reachesThroughSymlink(item.filePath, watchPaths: watchPaths) else { return nil }
+        let reason = "Symbolic link; not uploaded"
+        Logger.info("Skipping symbolic link: \(Logger.maskPath(item.filePath))", log: .sync)
+        try syncRepo.setSkipped(id: item.id, reason: reason)
+        return .skipped(reason)
+    }
+
+    /// True when the file, or a folder between it and its watch root, is a symlink. The root itself may be one.
+    private static func reachesThroughSymlink(_ path: String, watchPaths: [String]) -> Bool {
+        let root = (watchPaths + FileMonitor.canonicalRoots(watchPaths))
+            .map { URL(fileURLWithPath: $0).path }
+            .filter { path.hasPrefix($0 + "/") }
+            .max { $0.count < $1.count }
+        var current = path
+        repeat {
+            if FileMonitor.pathIsSymbolicLink(current) { return true }
+            current = (current as NSString).deletingLastPathComponent
+        } while root.map { current.count > $0.count } ?? false
+        return false
     }
 
     /// While an outage hold is active, returns the row to `pending` until the hold ends without touching the network or a retry.
@@ -347,6 +374,8 @@ extension SyncEngine {
         )
 
         if let drifted = try deferIfIdentityDrifted(item) { return drifted }
+        // Checked again here: hashing and server lookups leave time for the file to be swapped.
+        if let skipped = try skipSymlink(item, watchPaths: watchPaths) { return skipped }
 
         // Capture pre-upload stat so a mid-upload write is detectable.
         let preUploadAttrs = try? FileManager.default.attributesOfItem(atPath: item.filePath)

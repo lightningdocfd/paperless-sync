@@ -76,7 +76,7 @@ final class QueueRepository: @unchecked Sendable {
 
     func addFilesWithStatus(_ files: [ScannedFile], bypassDebounce: Bool = false) throws -> Int {
         try dbManager.sync { db in
-            let currentCount = try countInternal(db: db, status: nil)
+            let currentCount = try capacityCount(db: db)
             let (toAdd, refusedPaths) = try filesToAdd(db: db, files: files, remainingSpace: max(0, Self.maxQueueSize - currentCount))
             let refused = files.count - toAdd.count
             if refused > 0 {
@@ -168,7 +168,7 @@ final class QueueRepository: @unchecked Sendable {
             .map { $0.timeIntervalSince1970 } ?? 0.0
 
         return try dbManager.sync { db in
-            let count = try countInternal(db: db, status: nil)
+            let count = try capacityCount(db: db)
             if count >= Self.maxQueueSize, try !pathExists(db: db, path: path) {
                 noteCapacityRefusal(count: 1)
                 throw DatabaseError.queueFull(refused: 1, refusedPaths: [path])
