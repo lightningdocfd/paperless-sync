@@ -359,7 +359,7 @@ class AppController {
                         lastUploadAt: lastUploadAt, excluded: excluded)
                 }.value
 
-                guard !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled, let self, !self.uiOrchestrator.isSwappingDatabase else { return }
 
                 self.recentUploads = snapshot.uploads
                 self.uiOrchestrator.lastUploadAt = snapshot.lastUploadAt

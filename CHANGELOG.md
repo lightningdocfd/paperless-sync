@@ -6,6 +6,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 - The Archives and Audio & Video switches no longer turn off after going back to 1.0.3, saving a setting there and upgrading again.
 - Preview Changes no longer reads files that are already uploaded or excluded in History, and lists paths relative to a watch folder that is a symbolic link.
+- Restoring a backup clears the History selection and list, so an action cannot land on a different file that has the same row id in the backup.
 
 ## 1.1.0 - 2026-12-28
 
