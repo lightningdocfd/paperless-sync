@@ -4,6 +4,9 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
+- **Settings → About** shows the version, license, source, privacy and reporting links.
+- **Check for Updates** compares with the latest GitHub release when you press it. Nothing is downloaded or installed.
+- The app bundle and each release include the license.
 - **Show in Dock** (Connection settings, off by default) adds a Dock icon that opens the main window, for Macs where the menu bar icon is not visible.
 - The Archives and Audio & Video switches no longer turn off after going back to 1.0.3, saving a setting there and upgrading again.
 - Preview Changes no longer reads files that are already uploaded or excluded in History, and lists paths relative to a watch folder that is a symbolic link.

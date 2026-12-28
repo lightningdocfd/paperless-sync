@@ -31,6 +31,12 @@ jobs:
             exit 1
           fi
 
+      # Before the tests and the build, so a release without a changelog entry fails fast.
+      - name: Changelog section for this version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: ./scripts/changelog-section.sh "${TAG#v}" > "$RUNNER_TEMP/changelog.md"
+
       - name: Toolchain
         run: |
           xcodebuild -version
@@ -68,7 +74,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --verify-tag --generate-notes \
+          {
+            cat "$RUNNER_TEMP/changelog.md"
+            echo
+            echo "Licensed under GPL-3.0-only, without warranty; LICENSE is inside the app and attached below."
+            echo "Source code for this build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${TAG} (also in the source archives below)."
+            echo "The app is ad-hoc signed and not notarized."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md" LICENSE \
             "build/PaperlessSync-${TAG}.zip" \
             "build/PaperlessSync-${TAG}.zip.sha256" \
             "build/PaperlessSync-${TAG}.dSYM.zip"

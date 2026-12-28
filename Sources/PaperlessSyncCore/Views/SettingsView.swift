@@ -11,6 +11,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case correspondents = "Correspondents"
     case power = "Power Saving"
     case advanced = "Advanced"
+    case about = "About"
 
     var id: String { rawValue }
 
@@ -22,6 +23,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .correspondents: return "person.text.rectangle"
         case .power: return "bolt.batteryblock"
         case .advanced: return "slider.horizontal.3"
+        case .about: return "info.circle"
         }
     }
 }
@@ -75,6 +77,8 @@ struct SettingsView: View {
             PowerSettingsView(settings: dependencies.powerSettings, power: dependencies.power)
         case .advanced:
             AdvancedSettingsView(settings: dependencies.syncSettings, db: dependencies.db, controller: dependencies.controller)
+        case .about:
+            AboutSettingsView()
         }
     }
 }
