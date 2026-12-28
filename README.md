@@ -75,21 +75,24 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 
 **Private by design**
 - Credentials live in the macOS Keychain, never in plain preference files
-- Your documents go only to the server you configure. There is no telemetry and no third-party service
+- Your documents go only to the server you configure. There is no telemetry; the only other service contacted is GitHub, for update checks you start
 - Diagnostics exports redact file names, folder names and server addresses
+- **Settings → About → Check for Updates** asks GitHub for the latest release, only when you press it.
+  GitHub sees your IP address; no account, file or settings data is sent. Nothing is downloaded or installed
 
 ## Getting started
 
 Each [release](https://github.com/lightningdocfd/paperless-sync/releases) has a zipped app with a SHA-256
-checksum. It is ad-hoc signed and not notarized, so macOS Gatekeeper will block the first launch:
-right-click the app and choose Open, or build it yourself from source as below. The executable is
+checksum. It is ad-hoc signed and not notarized, so macOS Gatekeeper will block the first launch.
+Try to open it once, then choose **Open Anyway** in System Settings → Privacy & Security, or build it
+yourself from source as below. The executable is
 stripped of local symbols; each release also ships a `.dSYM.zip` for reading crash reports.
 
 **You need:** a Mac running macOS 15 or later, Xcode 16 or later (or its command-line tools), and a
 Paperless-ngx server with an API token (create one under your profile in Paperless-ngx).
 
 ```bash
-git clone <this repository's URL>
+git clone https://github.com/lightningdocfd/paperless-sync.git
 cd paperless-sync
 ./scripts/build-app.sh
 open "build/Paperless Sync.app"
@@ -171,5 +174,7 @@ one.
 
 Paperless Sync is licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`); see [LICENSE](LICENSE). Copyright (C) Paperless Sync contributors.
+The app and each release carry a copy of the license. The source for a release is the tag of the same
+name. See [docs/distribution.md](docs/distribution.md) for signing, export and trademark notes.
 
 The app icon (`Sources/PaperlessSyncCore/Resources/icon.png`) is AI-generated artwork.

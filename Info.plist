@@ -12,6 +12,8 @@
     <string>1.1.0</string>
     <key>CFBundleShortVersionString</key>
     <string>1.1.0</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © Paperless Sync contributors. GPL-3.0-only.</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>

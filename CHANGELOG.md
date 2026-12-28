@@ -2,6 +2,12 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- **Settings → About** shows the version, license, source, privacy and reporting links.
+- **Check for Updates** compares with the latest GitHub release when you press it. Nothing is downloaded or installed.
+- The app bundle and each release include the license.
+
 ## 1.1.0 - 2026-12-28
 
 - **What to Upload** replaces the Exclusions pane: one switch per kind of file, presets, and a preview of which files would start or stop uploading. Changes take effect when you choose Apply, and are kept until then if you leave the pane. Existing exclusions are kept.

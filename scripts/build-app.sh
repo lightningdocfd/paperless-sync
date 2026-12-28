@@ -88,6 +88,8 @@ dsymutil "${BINARY}" -o "${PROJECT_DIR}/build/${EXECUTABLE_NAME}.dSYM" || { echo
 strip -x "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}"
 cp "${PROJECT_DIR}/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
 cp "${PROJECT_DIR}/Sources/PaperlessSyncCore/Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+# GPL-3.0 section 4: every copy of the program carries the license. About > View License reads this file.
+cp "${PROJECT_DIR}/LICENSE" "${APP_BUNDLE}/Contents/Resources/LICENSE"
 echo -n "APPL????" > "${APP_BUNDLE}/Contents/PkgInfo"
 
 echo "▸ Stripping quarantine attributes..."

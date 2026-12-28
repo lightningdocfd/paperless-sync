@@ -68,7 +68,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --verify-tag --generate-notes \
+          notes="Licensed under GPL-3.0-only, without warranty; LICENSE is inside the app and attached below.
+          Source code for this build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${TAG} (also in the source archives below).
+          The app is ad-hoc signed and not notarized."
+          gh release create "$TAG" --verify-tag --generate-notes --notes "$notes" LICENSE \
             "build/PaperlessSync-${TAG}.zip" \
             "build/PaperlessSync-${TAG}.zip.sha256" \
             "build/PaperlessSync-${TAG}.dSYM.zip"

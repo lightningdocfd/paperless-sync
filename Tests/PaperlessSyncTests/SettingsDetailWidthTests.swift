@@ -151,7 +151,8 @@ final class SettingsDetailWidthTests: XCTestCase {
             "Sources/PaperlessSyncCore/Views/NotificationSettingsView.swift",
             "Sources/PaperlessSyncCore/Views/CorrespondentSettingsView.swift",
             "Sources/PaperlessSyncCore/Views/PowerSettingsView.swift",
-            "Sources/PaperlessSyncCore/Views/AdvancedSettingsView.swift"
+            "Sources/PaperlessSyncCore/Views/AdvancedSettingsView.swift",
+            "Sources/PaperlessSyncCore/Views/AboutSettingsView.swift"
         ]
         for page in pages {
             let source = try sourceText(page)
