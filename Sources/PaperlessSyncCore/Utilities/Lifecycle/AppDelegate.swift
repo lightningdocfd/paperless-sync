@@ -52,12 +52,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Logger.fault("CRITICAL: AppDelegate.controllerProvider not set during bootstrap. App cannot start.", log: .general)
             return
         }
-        statusMenuManager = StatusMenuManager(controller: controllerProvider())
+        let controller = controllerProvider()
+        controller.generalSettings.applyDockVisibility()
+        statusMenuManager = StatusMenuManager(controller: controller)
         
         if let alert = Self.pendingAlert {
             alert()
             Self.pendingAlert = nil
         }
+    }
+
+    /// A click on the Dock icon opens the main window on the tab last shown. Without the Dock icon,
+    /// AppKit's own handling is left as it was. Returning `false` tells AppKit not to open anything itself.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard let controller = Self.controllerProvider?(), controller.generalSettings.showInDock else { return true }
+        controller.openWindow(tab: controller.uiOrchestrator.selectedTab)
+        return false
     }
 
     /// Without this, quitting was fire-and-forget: StatusMenuManager called

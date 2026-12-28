@@ -527,6 +527,9 @@ private struct StartupSection: View {
             SettingsRow("Show Menu Bar Badge") {
                 Toggle("Show Menu Bar Badge", isOn: $general.showMenuBarBadge)
             }
+            SettingsRow("Show in Dock") {
+                Toggle("Show in Dock", isOn: $general.showInDock)
+            }
         }
     }
 }
