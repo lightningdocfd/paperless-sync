@@ -47,7 +47,8 @@ extension DatabaseManager {
             document_id INTEGER,
             upload_attempted INTEGER NOT NULL DEFAULT 0,
             uploaded_device INTEGER,
-            uploaded_inode INTEGER
+            uploaded_inode INTEGER,
+            user_excluded INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_status ON queue(status);
         CREATE INDEX IF NOT EXISTS idx_next_retry ON queue(next_retry_at);
@@ -102,6 +103,11 @@ extension DatabaseManager {
             sql: "CREATE INDEX IF NOT EXISTS idx_file_hash ON queue(file_hash);",
             operation: "create idx_file_hash index"
         )
+        // Same ordering reason. Partial, so listing and counting excluded files stays cheap on a full queue.
+        try execute(
+            sql: "CREATE INDEX IF NOT EXISTS idx_user_excluded ON queue(user_excluded) WHERE user_excluded = 1;",
+            operation: "create idx_user_excluded index"
+        )
 
         // v9 replaces "Clear History" rewriting status/skipped_reason with a `hidden` flag so
         // dedup and confirmation tracking survive clearing. Legacy rows that were archived under
@@ -132,7 +138,7 @@ extension DatabaseManager {
 
         // A database already at the current version only gets the idempotent repair above.
         guard currentVersion < Self.currentSchemaVersion else { return }
-        try execute(sql: "PRAGMA user_version = 13;", operation: "set schema version 13")
+        try execute(sql: "PRAGMA user_version = 14;", operation: "set schema version 14")
     }
 
     /// One column added to `queue` by a migration.
@@ -170,7 +176,8 @@ extension DatabaseManager {
             ColumnAddition(column: "document_id", type: "INTEGER"),
             ColumnAddition(column: "upload_attempted", type: "INTEGER NOT NULL DEFAULT 0"),
             ColumnAddition(column: "uploaded_device", type: "INTEGER"),
-            ColumnAddition(column: "uploaded_inode", type: "INTEGER")
+            ColumnAddition(column: "uploaded_inode", type: "INTEGER"),
+            ColumnAddition(column: "user_excluded", type: "INTEGER NOT NULL DEFAULT 0")
         ]
 
         for addition in additions where !columns.contains(addition.column) {

@@ -250,8 +250,9 @@ extension QueueRepository {
                 let sql = """
                 UPDATE queue
                 SET status = 'pending', terminal = 0, document_id = NULL, retries = 0, last_error = NULL,
-                    next_retry_at = NULL, hidden = 0, skipped_reason = NULL, updated_at = ?
-                WHERE id = ? AND status IN ('failed', 'skipped')
+                    next_retry_at = NULL, hidden = 0, skipped_reason = NULL, updated_at = ?,
+                    upload_attempted = \(Self.keptEvidenceSQL)
+                WHERE id = ? AND status IN ('failed', 'skipped') AND user_excluded = 0
                 """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }

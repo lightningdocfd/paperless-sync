@@ -267,6 +267,7 @@ enum ExclusionReason: Equatable, Sendable {
     static func isReopened(skippedReason: String?) -> Bool {
         guard let skippedReason else { return false }
         return skippedReason.hasPrefix(skippedPrefix) || skippedReason.hasPrefix(oldUnsupportedPrefix)
+            || skippedReason == QueueRepository.symlinkSkipReason
     }
 
     /// True when a file-type switch, not a rule about names or folders, is the reason.

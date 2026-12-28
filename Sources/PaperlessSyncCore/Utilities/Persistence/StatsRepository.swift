@@ -40,7 +40,7 @@ final class StatsRepository: @unchecked Sendable {
         try dbManager.sync { db in
             let sql = """
             SELECT file_path, status, file_size, file_mtime, skipped_reason, terminal,
-                   upload_attempted != 0 OR task_id IS NOT NULL
+                   upload_attempted != 0 OR task_id IS NOT NULL, user_excluded
             FROM queue
             """
             var stmt: OpaquePointer?
@@ -55,7 +55,8 @@ final class StatsRepository: @unchecked Sendable {
                     identity: DoneFileIdentity(size: sqlite3_column_int64(stmt, 2), mtime: mtime),
                     skippedReason: DatabaseManager.columnString(stmt, 4),
                     isTerminal: sqlite3_column_int(stmt, 5) != 0,
-                    wasSent: sqlite3_column_int(stmt, 6) != 0
+                    wasSent: sqlite3_column_int(stmt, 6) != 0,
+                    isUserExcluded: sqlite3_column_int(stmt, 7) != 0
                 ))
             }
             var states: [String: QueuedFileState] = [:]
@@ -69,7 +70,7 @@ final class StatsRepository: @unchecked Sendable {
             let sql = """
             SELECT id, file_path, status, retries, last_error, next_retry_at, created_at, updated_at,
                    file_size, skipped_reason, file_hash, task_id, file_mtime, document_id, upload_attempted,
-                   uploaded_device, uploaded_inode
+                   uploaded_device, uploaded_inode, user_excluded
             FROM queue \(includeHidden ? "" : "WHERE hidden = 0") ORDER BY updated_at DESC LIMIT ?
             """
             var stmt: OpaquePointer?
@@ -293,8 +294,10 @@ final class StatsRepository: @unchecked Sendable {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "clear all hashes") {
                 // In-flight rows keep their hash: an awaiting_confirmation row without a task id
-                // settles by checksum, and a processing row is mid-upload.
-                guard sqlite3_exec(db, "DELETE FROM queue WHERE status IN ('done', 'skipped')", nil, nil, nil) == SQLITE_OK,
+                // settles by checksum, and a processing row is mid-upload. A file the user excluded keeps its
+                // row, which is what holds the exclusion.
+                let deleteSql = "DELETE FROM queue WHERE \(Self.prunableRows)"
+                guard sqlite3_exec(db, deleteSql, nil, nil, nil) == SQLITE_OK,
                     sqlite3_exec(
                         db, "UPDATE queue SET file_hash = NULL WHERE status NOT IN ('processing', 'awaiting_confirmation')",
                         nil, nil, nil

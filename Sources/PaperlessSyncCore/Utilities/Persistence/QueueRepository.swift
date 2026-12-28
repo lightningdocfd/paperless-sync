@@ -78,7 +78,7 @@ final class QueueRepository: @unchecked Sendable {
 
     func addFilesWithStatus(_ files: [ScannedFile], bypassDebounce: Bool = false) throws -> Int {
         try dbManager.sync { db in
-            let currentCount = try countInternal(db: db, status: nil)
+            let currentCount = try capacityCount(db: db)
             let (toAdd, refusedPaths) = try filesToAdd(db: db, files: files, remainingSpace: max(0, Self.maxQueueSize - currentCount))
             let refused = files.count - toAdd.count
             if refused > 0 {
@@ -126,7 +126,7 @@ final class QueueRepository: @unchecked Sendable {
             .map { $0.timeIntervalSince1970 } ?? 0.0
 
         return try dbManager.sync { db in
-            let count = try countInternal(db: db, status: nil)
+            let count = try capacityCount(db: db)
             if count >= Self.maxQueueSize, try !pathExists(db: db, path: path) {
                 noteCapacityRefusal(count: 1)
                 throw DatabaseError.queueFull(refused: 1, refusedPaths: [path])
@@ -189,9 +189,9 @@ final class QueueRepository: @unchecked Sendable {
                 SET status = 'processing', hidden = 0, claimed_at = ?, updated_at = ?
                 WHERE id IN (
                     SELECT id FROM queue
-                    WHERE (status = 'pending' AND next_retry_at IS NULL AND updated_at <= ?)
+                    WHERE user_excluded = 0 AND ((status = 'pending' AND next_retry_at IS NULL AND updated_at <= ?)
                        OR (status = 'pending' AND next_retry_at IS NOT NULL AND next_retry_at <= ? AND retries <= ?)
-                       OR (status = 'failed' AND terminal = 0 AND (next_retry_at IS NULL OR next_retry_at <= ?))
+                       OR (status = 'failed' AND terminal = 0 AND (next_retry_at IS NULL OR next_retry_at <= ?)))
                     ORDER BY created_at ASC
                     LIMIT ?
                 )

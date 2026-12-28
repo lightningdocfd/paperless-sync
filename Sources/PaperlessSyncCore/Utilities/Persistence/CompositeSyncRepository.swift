@@ -73,6 +73,15 @@ final class CompositeSyncRepository: SyncRepositoryProtocol {
     func retryItem(id: Int64) throws {
         try queue.retryItem(id: id)
     }
+    func excludeFromUploads(ids: [Int64]) throws -> Int {
+        try queue.excludeFromUploads(ids: ids)
+    }
+    func allowUploads(ids: [Int64]) throws -> Int {
+        try queue.allowUploads(ids: ids)
+    }
+    func getExcludedUploads() throws -> [QueueItem] {
+        try queue.getExcludedUploads()
+    }
     func fetchAwaitingConfirmation(limit: Int) throws -> [QueueItem] {
         try queue.fetchAwaitingConfirmation(limit: limit)
     }

@@ -353,9 +353,10 @@ class AppController {
                     let failed = try syncRepo.count(status: .failed)
                     let awaiting = try syncRepo.count(status: .awaitingConfirmation)
                     let lastUploadAt = try? syncRepo.getStats().lastSuccessfulUploadAt
+                    let excluded = try syncRepo.getExcludedUploads()
                     return RefreshSnapshot(
                         uploads: uploads, pending: pending, failed: failed, awaiting: awaiting,
-                        lastUploadAt: lastUploadAt)
+                        lastUploadAt: lastUploadAt, excluded: excluded)
                 }.value
 
                 guard !Task.isCancelled, let self else { return }
@@ -365,6 +366,7 @@ class AppController {
                 self.uiOrchestrator.pendingCount = snapshot.pending
                 self.uiOrchestrator.failedCount = snapshot.failed
                 self.uiOrchestrator.awaitingConfirmationCount = snapshot.awaiting
+                self.uiOrchestrator.excludedUploads = snapshot.excluded
                 self.uiOrchestrator.queueFull = self.syncRepo.notifications.capacity.isFull
                 Logger.trace(
                     "AppController.refreshTask: Updates Applied (Pending: \(snapshot.pending), Failed: \(snapshot.failed))"
@@ -384,16 +386,6 @@ class AppController {
             Logger.trace("AppController.syncNow: Calling forceSync")
             await syncEngine.forceSync()
             Logger.trace("AppController.syncNow: Finished")
-        }
-    }
-
-    func retry(id: Int64) {
-        do {
-            try syncRepo.retryItem(id: id)
-            refreshState()
-            syncNow()
-        } catch {
-            Logger.error("Failed to retry item \(id): \(error)", log: .database)
         }
     }
 
@@ -498,6 +490,18 @@ extension AppController {
     nonisolated static let defaultShutdownAndWaitTimeoutSeconds: TimeInterval = 10
 }
 
+extension AppController {
+    func retry(id: Int64) {
+        do {
+            try syncRepo.retryItem(id: id)
+            refreshState()
+            syncNow()
+        } catch {
+            Logger.error("Failed to retry item \(id): \(error)", log: .database)
+        }
+    }
+}
+
 /// The fields `AppController.refreshState()` reads from the database in one batch, off the main actor.
 private struct RefreshSnapshot: Sendable {
     let uploads: [QueueItem]
@@ -505,4 +509,5 @@ private struct RefreshSnapshot: Sendable {
     let failed: Int
     let awaiting: Int
     let lastUploadAt: Date?
+    let excluded: [QueueItem]
 }

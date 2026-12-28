@@ -18,6 +18,7 @@ enum HistoryFilterSort {
             result = result.filter { item in
                 item.filePath.localizedCaseInsensitiveContains(searchText) ||
                 ((item.filePath as NSString).lastPathComponent).localizedCaseInsensitiveContains(searchText) ||
+                HistoryView.labelForStatus(item).localizedCaseInsensitiveContains(searchText) ||
                 item.status.rawValue.localizedCaseInsensitiveContains(searchText)
             }
         }

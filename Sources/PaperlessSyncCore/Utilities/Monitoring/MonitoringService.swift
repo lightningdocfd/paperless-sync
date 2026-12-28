@@ -68,6 +68,14 @@ actor MonitoringService {
         try syncRepo.deleteUploads(ids: ids)
     }
     
+    func excludeFromUploads(ids: [Int64]) throws -> Int {
+        try syncRepo.excludeFromUploads(ids: ids)
+    }
+
+    func allowUploads(ids: [Int64]) throws -> Int {
+        try syncRepo.allowUploads(ids: ids)
+    }
+
     func preview(for item: QueueItem) async throws -> UploadPreview {
         let provider = DefaultSyncRuntimeConfigProvider(
             dependencies: SyncRuntimeConfigProviderDependencies(

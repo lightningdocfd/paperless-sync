@@ -71,22 +71,26 @@ struct ExclusionScanFacts: Sendable {
         let mtime = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
 
         probes[path] = FileTypeProbe.probe(path: path)
+        if row?.isUserExcluded == true { blocked[path] = "Excluded in History"; return }
         if let row, row.isWaiting { queued.insert(path) }
         if let row, row.matches(size: size, mtime: mtime) {
             if row.isUploaded { uploaded.insert(path); return }
             if size > 0, let reason = row.closedReason { blocked[path] = reason; return }
         }
-        if FileMaterialization.isDataless(flags: info.st_flags) {
-            blocked[path] = "Not downloaded from the cloud yet"
-        } else if size == 0 {
-            blocked[path] = "Empty"
-        } else if limits.maxFileSizeBytes > 0, size > limits.maxFileSizeBytes {
-            blocked[path] = "Over the size limit"
-        }
+        if let reason = Self.blocker(path, info: info, maxFileSizeBytes: limits.maxFileSizeBytes) { blocked[path] = reason }
         // A downloaded file that was a placeholder before keeps its old dates; the scan accepts it all the same.
-        if let cutoff = limits.cutoff, newest < cutoff, row?.status != .pending, !DeferredPlaceholders.shared.contains(path) {
+        if let cutoff = limits.cutoff, newest < cutoff, row?.isClaimable != true, !DeferredPlaceholders.shared.contains(path) {
             older.insert(path)
         }
+    }
+
+    /// Why a scan would leave this file where it is whatever the rules say; nil when it would take it.
+    private static func blocker(_ path: String, info: stat, maxFileSizeBytes: Int64) -> String? {
+        if access(path, R_OK) != 0 { return "Not readable" }
+        if FileMaterialization.isDataless(flags: info.st_flags) { return "Not downloaded from the cloud yet" }
+        if info.st_size == 0 { return "Empty" }
+        if maxFileSizeBytes > 0, Int64(info.st_size) > maxFileSizeBytes { return "Over the size limit" }
+        return nil
     }
 
     func probe(_ path: String) -> FileTypeProbe {

@@ -60,15 +60,19 @@ struct UIPolishTests {
         let repo = MockQueueRepository()
         repo.existingHashes.insert(hash)
 
-        func item(_ status: QueueStatus) -> QueueItem {
+        func item(_ status: QueueStatus, excluded: Bool = false) -> QueueItem {
             QueueItem(
                 id: 1, filePath: file.path, status: status, retries: 0, lastError: nil, nextRetryAt: nil,
-                createdAt: 0, updatedAt: 0, fileSize: 8, skippedReason: nil, fileHash: hash)
+                createdAt: 0, updatedAt: 0, fileSize: 8, skippedReason: nil, fileHash: hash, isExcluded: excluded)
         }
         let done = try await UploadPreviewBuilder.build(for: item(.done), runtimeConfig: Self.config(), syncRepo: repo)
         #expect(done.outcome == .ready)
         let pending = try await UploadPreviewBuilder.build(for: item(.pending), runtimeConfig: Self.config(), syncRepo: repo)
         #expect(pending.outcome == .likelySkip)
+        let excluded = try await UploadPreviewBuilder.build(
+            for: item(.skipped, excluded: true), runtimeConfig: Self.config(), syncRepo: repo)
+        #expect(excluded.outcome == .likelySkip)
+        #expect(excluded.outcomeReason == "You excluded this file from uploads in History.")
     }
 
     private static func config() -> SyncRuntimeConfig {

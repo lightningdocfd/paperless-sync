@@ -107,7 +107,7 @@ final class UploadAttemptedPersistenceTests: XCTestCase {
         XCTAssertTrue(try row(repo, "/tmp/parked.pdf").uploadAttempted)
         XCTAssertTrue(try row(repo, "/tmp/retried.pdf").uploadAttempted)
         XCTAssertFalse(try row(repo, "/tmp/interrupted.pdf").uploadAttempted, "a v11 processing row may not have reached the POST")
-        XCTAssertEqual(DatabaseManager.currentSchemaVersion, 13)
+        XCTAssertEqual(try XCTUnwrap(db).readSchemaVersion(), DatabaseManager.currentSchemaVersion)
     }
 
     func testMarkUploadAttemptedStoresTheFileIdentityAndEveryClearPathDropsIt() throws {
@@ -146,7 +146,7 @@ final class UploadAttemptedPersistenceTests: XCTestCase {
         XCTAssertEqual(try row(repo, "/tmp/first.pdf").uploadedInode, 1)
     }
 
-    func testV12DatabaseMigratesToV13WithNullIdentityColumns() throws {
+    func testV12DatabaseMigratesWithNullIdentityColumns() throws {
         let seed = DatabaseManager(path: dbPath)
         try seed.open()
         let seedRepo = CompositeSyncRepository(dbManager: seed)
@@ -164,6 +164,6 @@ final class UploadAttemptedPersistenceTests: XCTestCase {
         XCTAssertTrue(old.uploadAttempted)
         XCTAssertNil(old.uploadedDevice)
         XCTAssertNil(old.uploadedInode)
-        XCTAssertEqual(try XCTUnwrap(db).readSchemaVersion(), 13)
+        XCTAssertEqual(try XCTUnwrap(db).readSchemaVersion(), DatabaseManager.currentSchemaVersion)
     }
 }
