@@ -91,26 +91,45 @@ final class UploadRulesRegressionTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         func settings() -> SyncSettings { SyncSettings(permissionManager: PermissionManager(), defaults: defaults) }
-        // What 1.0.3 writes: only the categories it knows, and no version.
-        func saveFromOldBuild(_ categories: [String]) {
-            let json = #"{"categories":[\#(categories.map { "\"\($0)\"" }.joined(separator: ","))],"customRules":[]}"#
-            defaults.set(Data(json.utf8), forKey: SyncSettings.Keys.exclusionRules)
-        }
-
         let first = settings()
         first.setCategory(.pdf, enabled: true)
         first.setCategory(.otherTypes, enabled: true)
         first.setCategory(.email, enabled: false)
-        saveFromOldBuild(["images"])
+        try saveFromOldBuild(["images", "archives", "audioVideo"], in: defaults)
 
         let upgraded = settings()
         XCTAssertEqual(upgraded.exclusionRules.categories, [.images, .archives, .audioVideo, .pdf, .otherTypes])
 
         upgraded.setCategory(.pdf, enabled: false)
         XCTAssertFalse(settings().exclusionRules.categories.contains(.pdf))
-        saveFromOldBuild([])
+        try saveFromOldBuild(["archives", "audioVideo"], in: defaults)
         XCTAssertFalse(settings().exclusionRules.categories.contains(.pdf), "turning PDF back on did not stick")
         XCTAssertTrue(settings().exclusionRules.categories.contains(.otherTypes))
+    }
+
+    @MainActor
+    func testArchivesAndAudioVideoKeepTheirSwitchesThroughAnOlderBuild() throws {
+        let suite = "com.paperlesssync.macos.tests.roundtrip.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func settings() -> SyncSettings { SyncSettings(permissionManager: PermissionManager(), defaults: defaults) }
+
+        let first = settings()
+        first.setCategory(.archives, enabled: false)
+        first.setCategory(.audioVideo, enabled: false)
+        // 1.0.3 knows both, so it writes them back as it found them: absent.
+        try saveFromOldBuild(["systemFiles"], in: defaults)
+        XCTAssertEqual(settings().exclusionRules.categories, [.systemFiles, .email])
+
+        // Turned off again in 1.0.3, which must win over the newer build's earlier choice.
+        try saveFromOldBuild(["systemFiles", "archives"], in: defaults)
+        XCTAssertEqual(settings().exclusionRules.categories, [.systemFiles, .archives, .email])
+    }
+
+    /// What 1.0.3 writes: only the categories it knows, and no version.
+    private func saveFromOldBuild(_ categories: [String], in defaults: UserDefaults) throws {
+        let blob: [String: Any] = ["categories": categories, "customRules": [Any]()]
+        defaults.set(try JSONSerialization.data(withJSONObject: blob), forKey: SyncSettings.Keys.exclusionRules)
     }
 
     // MARK: - Rules applied while a batch waits
