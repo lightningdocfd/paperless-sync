@@ -5,6 +5,12 @@ No publicly known vulnerability (CVE) has been reported in any release.
 ## Unreleased
 
 - **Show in Dock** (Connection settings, off by default) adds a Dock icon that opens the main window, for Macs where the menu bar icon is not visible.
+- The Archives and Audio & Video switches no longer turn off after going back to 1.0.3, saving a setting there and upgrading again.
+- Preview Changes no longer reads files that are already uploaded or excluded in History, and lists paths relative to a watch folder that is a symbolic link.
+- Restoring a backup clears the History selection and list, so an action cannot land on a different file that has the same row id in the backup.
+
+## 1.1.0 - 2026-12-28
+
 - **What to Upload** replaces the Exclusions pane: one switch per kind of file, presets, and a preview of which files would start or stop uploading. Changes take effect when you choose Apply, and are kept until then if you leave the pane. Existing exclusions are kept.
 - Markdown, CSV, BMP and HEIC files are uploaded. If you watch a folder that holds code or notes, its `.md` and `.csv` files are now picked up; turn off Text & Markdown or Spreadsheets to keep them out. The After Upload action applies to these files too, so with Move to Trash or an archive folder the originals are moved once the server has them.
 - A file with a missing or unusual extension follows the switch for what its contents are, so a scan saved without `.pdf` or `.tiff` is still uploaded. Turn off Other Types to skip these files.

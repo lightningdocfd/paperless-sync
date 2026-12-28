@@ -62,14 +62,16 @@ extension SyncSettings {
         .pdf, .wordProcessing, .spreadsheets, .presentations, .text, .otherTypes, .email
     ]
 
-    /// `rules` with the saved choices for the new categories, when an older build rewrote the stored blob; else nil.
+    /// `rules` as an older build rewrote them, with the saved choices for the new categories; else nil.
+    /// Starts from the stored list, not the decoded one, which switches off types the older build left on.
     private static func restoringNewCategories(
         to rules: ExclusionRules, stored: Data, from defaults: UserDefaults
     ) -> ExclusionRules? {
-        struct Stamp: Decodable { let version: Int? }
-        guard (try? JSONDecoder().decode(Stamp.self, from: stored))?.version == nil,
+        struct Stamp: Decodable { let version: Int?, categories: [String]? }
+        guard let stamp = try? JSONDecoder().decode(Stamp.self, from: stored), stamp.version == nil,
               let saved = defaults.stringArray(forKey: Keys.exclusionRulesNewCategories) else { return nil }
         var restored = rules
+        restored.categories = Set((stamp.categories ?? []).compactMap(ExclusionCategory.init(rawValue:)))
         restored.categories.subtract(newCategories)
         restored.categories.formUnion(saved.compactMap(ExclusionCategory.init(rawValue:)))
         return restored

@@ -3,7 +3,6 @@ import SwiftUI
 
 struct HistoryView: View {
     let controller: AppController
-    @State var selectedIds = Set<QueueItem.ID>()
     @State var showClearConfirm = false
     @State var clearMode: ClearMode = .all
     @State var searchText = ""
@@ -27,6 +26,11 @@ struct HistoryView: View {
 
     init(controller: AppController) {
         self.controller = controller
+    }
+
+    var selectedIds: Set<QueueItem.ID> {
+        get { controller.uiOrchestrator.historySelection }
+        nonmutating set { controller.uiOrchestrator.historySelection = newValue }
     }
 
     /// A document chosen for the server-side preview sheet.

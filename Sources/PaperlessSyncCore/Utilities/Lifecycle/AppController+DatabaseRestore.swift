@@ -61,12 +61,18 @@ extension AppController {
     private func swapDatabase(from url: URL) async throws {
         guard await syncEngine.activeUploads.isEmpty else { throw RestoreQuiesceError.uploadsInFlight }
         let db = self.db
+        recentUploads = []
+        uiOrchestrator.dropHistoryRowIDs()
+        uiOrchestrator.isSwappingDatabase = true
+        defer { uiOrchestrator.isSwappingDatabase = false }
         do {
             try await Task.detached(priority: .userInitiated) { try db.restoreDatabase(from: url) }.value
         } catch {
-            if !db.isOpen { noteDatabaseUnavailable(error) }
+            uiOrchestrator.isSwappingDatabase = false
+            if db.isOpen { refreshState() } else { noteDatabaseUnavailable(error) }
             throw error
         }
+        uiOrchestrator.isSwappingDatabase = false
         await syncEngine.databaseReplaced()
         databaseDidReopen()
     }
