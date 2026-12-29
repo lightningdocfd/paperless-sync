@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- A file is no longer uploaded only because macOS treats its extension as another name for a supported type, so a Graphviz `.dot` file is not sent as a Word document. This applies to `.dot`, `.xlt`, `.pot`, `.pps` and the like; they upload only when their contents are a type that is on. `.text` files are still uploaded as plain text.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.

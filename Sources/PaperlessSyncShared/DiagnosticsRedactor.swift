@@ -104,7 +104,7 @@ package struct DiagnosticsRedactor: Sendable {
         pattern: #""([^"\n]{1,200})"|\x{201C}([^\x{201D}\n]{1,200})\x{201D}"#
             + #"|(?<![\p{L}\p{N}])'([^'\n]{1,200})'(?![\p{L}\p{N}])|\x{2018}([^\x{2019}\n]{1,200})\x{2019}"#)
     private static let knownExtensions = [
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff",
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff", "text",
         "heic", "bmp", "webp", "md", "markdown", "pages", "numbers", "key", "odt", "ods", "odp", "zip", "eml", "msg",
         "html", "htm", "xml", "json", "log"
     ]

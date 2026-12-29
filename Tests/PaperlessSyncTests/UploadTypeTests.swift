@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 
 @testable import PaperlessSyncCore
 import PaperlessSyncShared
@@ -41,7 +42,7 @@ struct UploadTypeTests {
     }
 
     @Test(arguments: [("a.md", "text/plain"), ("a.markdown", "text/plain"), ("a.csv", "text/csv"),
-                      ("a.heic", "image/heic"), ("a.bmp", "image/bmp"), ("A.PDF", "application/pdf")])
+                      ("a.heic", "image/heic"), ("a.text", "text/plain"), ("a.bmp", "image/bmp"), ("A.PDF", "application/pdf")])
     func newAndUppercaseExtensionsMapToTheTypePaperlessReads(name: String, mime: String) {
         #expect(UploadTypeDetector.verdict(for: URL(fileURLWithPath: "/nonexistent/\(name)")) == .supported(mimeType: mime))
     }
@@ -49,6 +50,14 @@ struct UploadTypeTests {
     @Test(arguments: ["zip", "mp4", "eml", "json", "js", "epub", "pages"])
     func typesPaperlessSyncCannotSendAreRefused(_ ext: String) {
         #expect(UploadTypeDetector.verdict(for: URL(fileURLWithPath: "/nonexistent/a.\(ext)")) == .unsupported)
+    }
+
+    /// macOS maps each of these to a type on the allowlist, but no switch lists them.
+    @Test(arguments: ["dot", "xlt", "xlw", "pot", "pps", "jpe"])
+    func anExtensionAliasAloneDoesNotAdmitAFile(_ ext: String) {
+        #expect(UTType(filenameExtension: ext)?.preferredMIMEType.map(UploadType.allowedMIMETypes.contains) == true)
+        let verdict = UploadTypeDetector.verdict(header: Array("digraph g {}".utf8), pathExtension: ext)
+        #expect(verdict == .unsupported)
     }
 
     @Test(arguments: ["md", "csv"])
