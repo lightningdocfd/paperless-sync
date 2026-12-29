@@ -213,6 +213,8 @@ struct FileScanner: FileScannerProtocol {
         var succeeded = true
         let startTime = Date()
         let maxHashTime: TimeInterval = 10.0 // Don't spend more than 10s hashing during scan
+        // Only a scan with a cutoff needs folder arrivals, and those are always over a watch root.
+        let enrolled = threshold == nil ? .distantPast : enrolledAt(path.path)
         
         // Fast path: Load all 'done' files into memory once (Path -> Size)
         let context = ScanContext(
@@ -220,7 +222,7 @@ struct FileScanner: FileScannerProtocol {
             exclusions: exclusions,
             repository: repository,
             initialStatus: initialStatus,
-            threshold: threshold,
+            threshold: threshold.map { WatchRootEnrollment.bounded($0, enrolled: enrolled) },
             startTime: startTime,
             maxHashTime: maxHashTime,
             enableLocalHashDedup: enableLocalHashDedup
@@ -239,8 +241,7 @@ struct FileScanner: FileScannerProtocol {
         }
 
         var fileBatch: [ScannedFile] = []
-        // Only a scan with a cutoff needs folder arrivals, and those are always over a watch root.
-        var folders = FolderArrivals(since: threshold == nil ? .distantPast : enrolledAt(path.path))
+        var folders = FolderArrivals(since: enrolled)
         let batchSize = 100
 
         while let fileURL = enumerator.nextObject() as? URL {

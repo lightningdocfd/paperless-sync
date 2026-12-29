@@ -65,9 +65,9 @@ extension AppController {
         uiOrchestrator.dropHistoryRowIDs()
         uiOrchestrator.isSwappingDatabase = true
         defer { uiOrchestrator.isSwappingDatabase = false }
-        let newestRestoredRow: Date?
+        let restoredUpTo: Date?
         do {
-            newestRestoredRow = try await Task.detached(priority: .userInitiated) { try db.restoreDatabase(from: url) }.value
+            restoredUpTo = try await Task.detached(priority: .userInitiated) { try db.restoreDatabase(from: url) }.value
         } catch {
             uiOrchestrator.isSwappingDatabase = false
             if db.isOpen { refreshState() } else { noteDatabaseUnavailable(error) }
@@ -75,18 +75,22 @@ extension AppController {
         }
         uiOrchestrator.isSwappingDatabase = false
         await syncEngine.databaseReplaced()
-        rescanAfterRestore(newestRestoredRow: newestRestoredRow)
+        rescanAfterRestore(restoredUpTo: restoredUpTo)
         databaseDidReopen()
     }
 
-    /// Files recorded after the backup have no row in it, so the watch folders are scanned again from its newest row.
-    private func rescanAfterRestore(newestRestoredRow: Date?) {
-        if let newestRestoredRow {
-            // The margin covers files that arrived shortly before the newest row but were recorded after the backup.
-            sessionThreshold = min(sessionThreshold, newestRestoredRow.addingTimeInterval(-Self.restoreRescanMargin))
+    /// Files recorded after the backup have no row in it, so the watch folders are scanned again from where it ends.
+    private func rescanAfterRestore(restoredUpTo: Date?) {
+        // The margin covers files that arrived shortly before the newest row but were recorded after the backup.
+        if let cutoff = restoredUpTo?.addingTimeInterval(-Self.restoreRescanMargin), cutoff < sessionThreshold {
+            // Scans go no further back than a folder's enrollment, so files skipped when it was added stay skipped.
+            WatchRootEnrollment.noteRestore(lowering: sessionThreshold, roots: syncSettings.watchPaths)
+            sessionThreshold = cutoff
         }
-        // A quit before the rescan finishes must leave the next launch with the same cutoff.
-        if syncSettings.lastRunTime > sessionThreshold { syncSettings.lastRunTime = sessionThreshold }
+        // A quit before the rescan finishes must leave the next launch with the same cutoff, also on a first run.
+        if syncSettings.lastRunTime == .distantPast || syncSettings.lastRunTime > sessionThreshold {
+            syncSettings.lastRunTime = sessionThreshold
+        }
         // A monitor that has not started yet picks the cutoff up when it does.
         guard !hasShutDown, lastRestartedConfig != nil else { return }
         monitor.startMonitoring(scanThreshold: sessionThreshold)

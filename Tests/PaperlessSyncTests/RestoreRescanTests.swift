@@ -21,31 +21,20 @@ final class RestoreRescanTests: XCTestCase {
 
     override func tearDown() async throws {
         SyncSettings(permissionManager: PermissionManager()).lastRunTime = savedLastRunTime
+        SettingsStore.defaults.removeObject(forKey: "restoreRescanPriorCutoff")
         try? FileManager.default.removeItem(at: scratch)
     }
 
     func testRestoreQueuesAFileTheBackupDoesNotKnow() async throws {
-        let file = scratch.appendingPathComponent("watch/lost.pdf")
-        try Data("%PDF-1.4 lost".utf8).write(to: file)
-        // The cutoff is after the file, so only the restore can bring it back.
-        let settings = SyncSettings(permissionManager: PermissionManager())
-        settings.lastRunTime = Date().addingTimeInterval(60)
-        let controller = IsolatedRuntime.makeController()
-        defer { controller.shutdown() }
-        XCTAssertTrue(controller.syncSettings.addWatchPath(scratch.appendingPathComponent("watch")))
-        defer { controller.syncSettings.watchPaths.forEach { path in
-            if path.contains(scratch.lastPathComponent) { controller.syncSettings.removeWatchPath(path) }
-        } }
-        controller.scheduleMonitorRestart(
-            for: WatchConfig(paths: controller.syncSettings.watchPaths, excludes: ExclusionRules().matchingKey))
-        for _ in 0..<500 where !controller.monitor.isRunning { try await Task.sleep(for: .milliseconds(10)) }
-        await controller.monitor.waitForScanForTesting()
+        try makeFile("watch/lost.pdf")
+        let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
+        defer { stop(controller) }
+        // The folder was watched before the backup, and the cutoff is after the file.
+        backdateEnrollment(of: "watch")
         XCTAssertEqual(try queuedCount(controller.db), 0, "the premise: the startup scan skips the file")
         let recorded = Date().addingTimeInterval(-3600)
-        let backup = try makeBackup(createdAt: recorded)
 
-        try await controller.restoreDatabase(from: backup)
-        await controller.monitor.waitForScanForTesting()
+        try await restore(controller, from: try makeBackup(createdAt: recorded))
 
         XCTAssertEqual(try queuedCount(controller.db), 1)
         let cutoff = try XCTUnwrap(controller.monitor.lastScanThreshold)
@@ -53,17 +42,85 @@ final class RestoreRescanTests: XCTestCase {
         XCTAssertEqual(controller.syncSettings.lastRunTime.timeIntervalSince1970, cutoff.timeIntervalSince1970, accuracy: 1)
     }
 
-    func testRestoreOfAnEmptyQueueKeepsTheSessionCutoff() async throws {
+    func testRestoreLeavesFilesSkippedWhenTheirFolderWasAdded() async throws {
+        try makeFile("watch/lost.pdf")
+        let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
+        defer { stop(controller) }
+
+        try await restore(controller, from: try makeBackup(createdAt: Date().addingTimeInterval(-3600)))
+        XCTAssertEqual(try queuedCount(controller.db), 0, "the restore rescan")
+
+        controller.monitor.startMonitoring(scanThreshold: controller.sessionThreshold)
+        await controller.monitor.waitForScanForTesting()
+        XCTAssertEqual(try queuedCount(controller.db), 0, "a later monitor restart")
+
+        let relaunched = IsolatedRuntime.makeControllerKeepingRestoreBound()
+        defer { relaunched.shutdown() }
+        XCTAssertLessThan(relaunched.sessionThreshold, Date().addingTimeInterval(-3600), "the premise: the cutoff stayed lowered")
+        relaunched.monitor.startMonitoring(scanThreshold: relaunched.sessionThreshold)
+        await relaunched.monitor.waitForScanForTesting()
+        XCTAssertEqual(try queuedCount(relaunched.db), 0, "the next launch")
+    }
+
+    func testRestoreOnAFirstRunSavesTheEarlierCutoff() async throws {
+        SyncSettings(permissionManager: PermissionManager()).lastRunTime = .distantPast
         let controller = IsolatedRuntime.makeController()
         defer { controller.shutdown() }
-        let cutoff = controller.sessionThreshold
+        let recorded = Date().addingTimeInterval(-3600)
 
-        try await controller.restoreDatabase(from: try makeBackup(createdAt: nil))
+        try await controller.restoreDatabase(from: try makeBackup(createdAt: recorded))
 
-        XCTAssertEqual(controller.sessionThreshold, cutoff)
+        XCTAssertEqual(
+            controller.syncSettings.lastRunTime.timeIntervalSince1970, recorded.timeIntervalSince1970 - 300, accuracy: 1)
+    }
+
+    func testRestoreOfAnEmptyQueueUsesTheBackupFileDate() async throws {
+        SyncSettings(permissionManager: PermissionManager()).lastRunTime = Date()
+        let controller = IsolatedRuntime.makeController()
+        defer { controller.shutdown() }
+        let written = Date().addingTimeInterval(-3600)
+        let backup = try makeBackup(createdAt: nil)
+        try FileManager.default.setAttributes([.modificationDate: written], ofItemAtPath: backup.path)
+
+        try await controller.restoreDatabase(from: backup)
+
+        XCTAssertEqual(controller.sessionThreshold.timeIntervalSince1970, written.timeIntervalSince1970 - 300, accuracy: 1)
     }
 
     // MARK: - Helpers
+
+    private func makeFile(_ name: String) throws {
+        try Data("%PDF-1.4 lost".utf8).write(to: scratch.appendingPathComponent(name))
+    }
+
+    /// A controller watching a newly added "watch" folder, with its startup scan finished.
+    private func watchingController(lastRunTime: Date) async throws -> AppController {
+        SyncSettings(permissionManager: PermissionManager()).lastRunTime = lastRunTime
+        let controller = IsolatedRuntime.makeController()
+        XCTAssertTrue(controller.syncSettings.addWatchPath(scratch.appendingPathComponent("watch")))
+        controller.scheduleMonitorRestart(
+            for: WatchConfig(paths: controller.syncSettings.watchPaths, excludes: ExclusionRules().matchingKey))
+        for _ in 0..<500 where !controller.monitor.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        await controller.monitor.waitForScanForTesting()
+        return controller
+    }
+
+    private func stop(_ controller: AppController) {
+        for path in controller.syncSettings.watchPaths where path.contains(scratch.lastPathComponent) {
+            controller.syncSettings.removeWatchPath(path)
+        }
+        controller.shutdown()
+    }
+
+    private func backdateEnrollment(of folder: String) {
+        let root = FileMonitor.canonicalRoots([scratch.appendingPathComponent(folder).path])[0]
+        SettingsStore.defaults.set(Date().addingTimeInterval(-86_400), forKey: "watchRootEnrolledAt." + root)
+    }
+
+    private func restore(_ controller: AppController, from backup: URL) async throws {
+        try await controller.restoreDatabase(from: backup)
+        await controller.monitor.waitForScanForTesting()
+    }
 
     private func queuedCount(_ manager: DatabaseManager) throws -> Int {
         try manager.sync { handle in

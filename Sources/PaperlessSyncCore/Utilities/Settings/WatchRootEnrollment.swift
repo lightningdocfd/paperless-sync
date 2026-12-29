@@ -29,6 +29,21 @@ enum WatchRootEnrollment {
         return date
     }
 
+    private static let priorCutoffKey = "restoreRescanPriorCutoff"
+
+    /// Remembers the cutoff a restore is about to lower, after recording each root's enrollment while `lastRunTime` is intact.
+    static func noteRestore(lowering cutoff: Date, roots: [String], defaults: UserDefaults = SettingsStore.defaults) {
+        for root in roots { _ = date(for: root, defaults: defaults) }
+        let noted = defaults.object(forKey: priorCutoffKey) as? Date ?? .distantPast
+        defaults.set(max(noted, cutoff), forKey: priorCutoffKey)
+    }
+
+    /// `cutoff` for a root first watched at `enrolled`: a restore lowers it no further back than that enrollment.
+    static func bounded(_ cutoff: Date, enrolled: Date, defaults: UserDefaults = SettingsStore.defaults) -> Date {
+        guard let prior = defaults.object(forKey: priorCutoffKey) as? Date else { return cutoff }
+        return max(cutoff, min(prior, enrolled))
+    }
+
     /// Records that `root` is being watched from now, unless it already is.
     static func enroll(_ root: String, defaults: UserDefaults = SettingsStore.defaults) {
         let key = key(root)

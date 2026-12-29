@@ -253,9 +253,10 @@ struct SyncRulesView: View {
             let counter = Task.detached(priority: .utility) {
                 let roots = FileMonitor.canonicalRoots([path])
                 let evaluator = ExclusionEvaluator(rules: rules, watchRoots: roots)
+                let enrolled = WatchRootEnrollment.date(for: path)
                 return ExistingFilesPolicy.countSkippedFiles(
-                    in: roots.first ?? path, exclusions: evaluator, olderThan: threshold,
-                    foldersSince: WatchRootEnrollment.date(for: path))
+                    in: roots.first ?? path, exclusions: evaluator,
+                    olderThan: WatchRootEnrollment.bounded(threshold, enrolled: enrolled), foldersSince: enrolled)
             }
             let count = await withTaskCancellationHandler { await counter.value } onCancel: { counter.cancel() }
             countTasks[path] = nil

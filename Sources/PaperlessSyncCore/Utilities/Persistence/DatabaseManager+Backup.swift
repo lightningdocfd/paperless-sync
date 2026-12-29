@@ -98,13 +98,14 @@ extension DatabaseManager {
         }
     }
 
-    /// Returns when the newest queue row in the restored file was recorded, or nil for an empty queue.
+    /// Returns when the restored file's newest queue row was recorded; for an empty queue, when the backup file was written.
     @discardableResult
     func restoreDatabase(from sourceUrl: URL) throws -> Date? {
         try rejectLiveDatabaseSource(sourceUrl)
         try Self.validateBackupFileForRestore(at: sourceUrl)
 
         let fm = FileManager.default
+        let backupWritten = (try? fm.attributesOfItem(atPath: sourceUrl.resolvingSymlinksInPath().path))?[.modificationDate] as? Date
         let token = UUID().uuidString
         let stagedPath = dbPath + ".restore-staged-" + token
         let rollbackPath = dbPath + ".restore-rollback-" + token
@@ -170,7 +171,7 @@ extension DatabaseManager {
             }
 
             keepReplacedDatabase(rollbackPath: rollbackPath, suffixes: movedAside)
-            return newestQueueRowDateLocked()
+            return newestQueueRowDateLocked() ?? backupWritten
         }
     }
 
