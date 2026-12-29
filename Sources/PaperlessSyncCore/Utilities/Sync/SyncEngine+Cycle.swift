@@ -71,7 +71,8 @@ extension SyncEngine {
     /// Claims the next batch and readies dedup for it. Claims nothing while paused, and never a removed folder's file.
     func claimBatchUnlessPaused(syncCfg: SyncRuntimeConfig) async throws -> [QueueItem] {
         // Before the pause check, so late rows leave the queue even while paused.
-        syncCfg.removedFolders.dropQueuedUploads(from: syncRepo)
+        // Read now: syncCfg predates the confirmation polls, and a removed folder may have been added back since.
+        await runtimeConfigProvider.currentSyncRuntimeConfig().removedFolders.dropQueuedUploads(from: syncRepo)
         if await isPausedNow() { return [] }
         let items = try syncRepo.claimNextPendingBatch(
             debounce: syncCfg.debounceInterval,

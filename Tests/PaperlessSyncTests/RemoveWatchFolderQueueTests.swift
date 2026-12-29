@@ -176,6 +176,21 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         XCTAssertEqual(try remainingPaths(), [])
     }
 
+    func testAStaleCycleConfigDoesNotDropAFolderAddedBack() async throws {
+        let folder = try makeFolder()
+        let settings = try makeSettings(watching: [folder.path])
+        settings.removeWatchPath(folder.path, queue: repo)
+        let stale = await SettingsConfigProvider(settings: settings).currentSyncRuntimeConfig()
+        XCTAssertTrue(settings.addWatchPath(folder))
+        defer { settings.permissionManager.removeBookmark(for: folder.path) }
+        try add(folder.path + "/a.pdf")
+        let engine = makeEngine(settings, client: MockUploadClient())
+
+        _ = try await engine.claimBatchUnlessPaused(syncCfg: stale)
+
+        XCTAssertEqual(try remainingPaths(), [folder.path + "/a.pdf"])
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("remove-folder-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
