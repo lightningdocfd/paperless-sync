@@ -157,4 +157,38 @@ final class MonitorResyncCutoffTests: XCTestCase {
         monitor.startMonitoring(scanThreshold: cutoff)
         XCTAssertFalse(repo.notifications.capacity.wasRefused(refused))
     }
+
+    /// An unmounted watch folder keeps its refused files; removing it forgets them.
+    func testAnUnavailableWatchFolderKeepsItsRefusedFiles() async throws {
+        let made = try await fixture(maxRows: QueueRepository.maxQueueSize)
+        let (monitor, repo, cutoff) = (made.monitor, made.repo, made.cutoff)
+        defer { monitor.stopMonitoring() }
+        await monitor.forceScan(watchPaths: [dir.path])
+        let refused = dir.appendingPathComponent("old_0.pdf").path
+
+        made.permissions.accessibleFolders = []
+        made.permissions.unavailableFolders = [dir.path]
+        monitor.startMonitoring(scanThreshold: cutoff)
+        XCTAssertTrue(repo.notifications.capacity.wasRefused(refused))
+
+        made.settings.removeWatchPath(dir.path)
+        monitor.startMonitoring(scanThreshold: cutoff)
+        XCTAssertFalse(repo.notifications.capacity.wasRefused(refused))
+    }
+
+    /// A rescan after the last watch folder is removed walks nothing.
+    func testRescanAfterRemovingTheLastWatchFolderQueuesNothing() async throws {
+        let made = try await fixture()
+        let (monitor, repo, cutoff) = (made.monitor, made.repo, made.cutoff)
+        defer { monitor.stopMonitoring() }
+        monitor.startMonitoring(scanThreshold: cutoff)
+        await monitor.waitForScanForTesting()
+
+        made.settings.removeWatchPath(dir.path)
+        monitor.startMonitoring(scanThreshold: cutoff)
+        monitor.requestResyncAfterDroppedEvents()
+        try Data("%PDF-1.4 new".utf8).write(to: dir.appendingPathComponent("new.pdf"))
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(try repo.count(status: .pending), 0)
+    }
 }

@@ -319,7 +319,11 @@ class AppController {
         let syncSettings = self.syncSettings
         observationTokens.append(
             observeChanges(
-                emitInitial: true, { WatchConfig(paths: syncSettings.watchPaths, excludes: syncSettings.exclusionRules.matchingKey) },
+                emitInitial: true, {
+                    WatchConfig(
+                        paths: syncSettings.watchPaths, excludes: syncSettings.exclusionRules.matchingKey,
+                        unavailable: syncSettings.unavailableWatchPaths)
+                },
                 onChange: { [weak self] config in self?.scheduleMonitorRestart(for: config) }))
     }
 

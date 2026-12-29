@@ -120,10 +120,13 @@ class FileMonitor {
 
     func startMonitoring(scanThreshold: Date? = nil) {
         stopMonitoring()
+        // Cleared before the early returns, so a later rescan never walks a removed folder.
+        capturedWatchPaths = []
         if let scanThreshold { lastScanThreshold = scanThreshold }
 
         let paths = Self.canonicalRoots(syncSettings.watchPaths)
-        syncRepo.notifications.capacity.forgetRefused(outside: paths)
+        // An unavailable folder is still watched, so its refused files are kept for its return.
+        syncRepo.notifications.capacity.forgetRefused(outside: paths + Self.canonicalRoots(syncSettings.unavailableWatchPaths))
         guard !paths.isEmpty else {
             Logger.info("No watch paths configured", log: .fileMonitor)
             onScanCompletionChanged?(true)
