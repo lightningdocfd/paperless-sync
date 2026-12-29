@@ -2,7 +2,7 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
-## Unreleased
+## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.
 - **Settings → About** shows the version, license, source, privacy and reporting links.
