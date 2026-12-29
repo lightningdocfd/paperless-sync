@@ -67,9 +67,17 @@ extension AppController {
         uiOrchestrator.dropHistoryRowIDs()
         uiOrchestrator.isSwappingDatabase = true
         defer { uiOrchestrator.isSwappingDatabase = false }
-        let restoredUpTo: Date?
         do {
-            restoredUpTo = try await Task.detached(priority: .userInitiated) { try db.restoreDatabase(from: url) }.value
+            // The cutoff is saved before the swap, so a quit or crash once the backup is in place still rescans.
+            let staged = try await Task.detached(priority: .userInitiated) { try db.stageRestore(from: url) }.value
+            let cutoff = lowerCutoff(restoredUpTo: staged.restoredUpTo)
+            do {
+                try await Task.detached(priority: .userInitiated) { try db.installRestore(staged) }.value
+            } catch {
+                cutoff.undo()
+                throw error
+            }
+            sessionThreshold = cutoff.threshold
         } catch {
             uiOrchestrator.isSwappingDatabase = false
             if db.isOpen { refreshState() } else { noteDatabaseUnavailable(error) }
@@ -77,22 +85,33 @@ extension AppController {
         }
         uiOrchestrator.isSwappingDatabase = false
         await syncEngine.databaseReplaced()
-        rescanAfterRestore(restoredUpTo: restoredUpTo)
+        rescanAfterRestore()
         databaseDidReopen()
     }
 
-    /// Files recorded after the backup have no row in it, so the watch folders are scanned again from where it ends.
-    private func rescanAfterRestore(restoredUpTo: Date?) {
+    /// Saves the cutoff the rescan needs, which is where the backup ends if that is earlier than this session's.
+    private func lowerCutoff(restoredUpTo: Date?) -> (threshold: Date, undo: () -> Void) {
+        var threshold = sessionThreshold
+        var forget: () -> Void = {}
         // The margin covers files that arrived shortly before the newest row but were recorded after the backup.
-        if let cutoff = restoredUpTo?.addingTimeInterval(-Self.restoreRescanMargin), cutoff < sessionThreshold {
+        if let cutoff = restoredUpTo?.addingTimeInterval(-Self.restoreRescanMargin), cutoff < threshold {
             // Scans go no further back than a folder's enrollment, so files skipped when it was added stay skipped.
-            WatchRootEnrollment.noteRestore(lowering: sessionThreshold, roots: syncSettings.watchPaths)
-            sessionThreshold = cutoff
+            forget = WatchRootEnrollment.noteRestore(lowering: threshold, roots: syncSettings.watchPaths)
+            threshold = cutoff
         }
         // A quit before the rescan finishes must leave the next launch with the same cutoff, also on a first run.
-        if syncSettings.lastRunTime == .distantPast || syncSettings.lastRunTime > sessionThreshold {
-            syncSettings.lastRunTime = sessionThreshold
-        }
+        let previous = syncSettings.lastRunTime
+        if previous == .distantPast || previous > threshold { syncSettings.lastRunTime = threshold }
+        return (threshold, { [self] in
+            forget()
+            syncSettings.lastRunTime = previous
+            // A quit during the failed swap has already passed, so record what it would have recorded.
+            if hasShutDown { lifecycleCoordinator.recordRunTime() }
+        })
+    }
+
+    /// Files recorded after the backup have no row in it, so the watch folders are scanned again from where it ends.
+    private func rescanAfterRestore() {
         // After a quit no rescan runs, so `lastRunTime` stays held.
         guard !hasShutDown else { return }
         // A monitor that has not started yet picks the cutoff up when it does.

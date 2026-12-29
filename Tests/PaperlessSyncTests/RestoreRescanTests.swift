@@ -59,6 +59,81 @@ final class RestoreRescanTests: XCTestCase {
             controller.syncSettings.lastRunTime.timeIntervalSince1970, recorded.timeIntervalSince1970 - 300, accuracy: 1)
     }
 
+    func testQuitWhileTheSwapIsRunningLeavesTheLoweredCutoffSaved() async throws {
+        let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
+        defer { stop(controller) }
+        forgetUnavailableFolders(controller)
+        let recorded = Date().addingTimeInterval(-3600)
+        let backup = try makeBackup(createdAt: recorded)
+        let swapped = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        // Stops the restore right after the backup is in place, which is as far as it gets before the process exits.
+        controller.db.fileMoveOverride = { @Sendable from, to in
+            try FileManager.default.moveItem(atPath: from, toPath: to)
+            guard from.contains(".restore-staged-") else { return }
+            swapped.signal()
+            _ = resume.wait(timeout: .now() + 30)
+        }
+        defer { controller.db.fileMoveOverride = nil }
+        let restore = Task { try await controller.restoreDatabase(from: backup) }
+        try await waitFor(swapped)
+
+        await controller.shutdownAndWait(timeout: .seconds(1))
+
+        let saved = SyncSettings(permissionManager: PermissionManager()).lastRunTime
+        resume.signal()
+        try await restore.value
+        XCTAssertEqual(saved.timeIntervalSince1970, recorded.timeIntervalSince1970 - 300, accuracy: 1)
+    }
+
+    func testFailedSwapPutsTheCutoffBack() async throws {
+        let lastRun = Date().addingTimeInterval(60)
+        let controller = try await watchingController(lastRunTime: lastRun)
+        defer { stop(controller) }
+        let threshold = controller.sessionThreshold
+        controller.db.fileMoveOverride = { @Sendable from, to in
+            if from.contains(".restore-staged-") { throw CocoaError(.fileWriteNoPermission) }
+            try FileManager.default.moveItem(atPath: from, toPath: to)
+        }
+        defer { controller.db.fileMoveOverride = nil }
+
+        do {
+            try await controller.restoreDatabase(from: try makeBackup(createdAt: Date().addingTimeInterval(-3600)))
+            XCTFail("the swap must fail")
+        } catch {}
+
+        XCTAssertEqual(SyncSettings(permissionManager: PermissionManager()).lastRunTime, lastRun)
+        XCTAssertEqual(controller.sessionThreshold, threshold)
+        XCTAssertNil(SettingsStore.defaults.object(forKey: "restoreRescanPriorCutoff"))
+    }
+
+    func testQuitDuringAFailingSwapOnAFirstRunStillRecordsARunTime() async throws {
+        SyncSettings(permissionManager: PermissionManager()).lastRunTime = .distantPast
+        let controller = IsolatedRuntime.makeController()
+        defer { controller.shutdown() }
+        let swapping = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        controller.db.fileMoveOverride = { @Sendable from, to in
+            if from.contains(".restore-staged-") {
+                swapping.signal()
+                _ = resume.wait(timeout: .now() + 30)
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            try FileManager.default.moveItem(atPath: from, toPath: to)
+        }
+        defer { controller.db.fileMoveOverride = nil }
+        let backup = try makeBackup(createdAt: Date().addingTimeInterval(-3600))
+        let restore = Task { try await controller.restoreDatabase(from: backup) }
+        try await waitFor(swapping)
+
+        await controller.shutdownAndWait(timeout: .seconds(1))
+        resume.signal()
+        _ = await restore.result
+
+        let saved = SyncSettings(permissionManager: PermissionManager()).lastRunTime
+        XCTAssertEqual(saved.timeIntervalSinceNow, 0, accuracy: 30, "as a quit without a restore would leave it")
+    }
+
     func testRunTimeAdvancesAgainAfterARestoreRescanOrAFailedRestore() async throws {
         let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
         defer { stop(controller) }
@@ -165,6 +240,19 @@ final class RestoreRescanTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private nonisolated static func isSignalled(_ semaphore: DispatchSemaphore) -> Bool {
+        semaphore.wait(timeout: .now()) == .success
+    }
+
+    private func waitFor(_ semaphore: DispatchSemaphore) async throws {
+        var signalled = false
+        for _ in 0..<1000 where !signalled {
+            try await Task.sleep(for: .milliseconds(10))
+            signalled = Self.isSignalled(semaphore)
+        }
+        XCTAssertTrue(signalled)
+    }
 
     private func makeFile(_ name: String) throws {
         try Data("%PDF-1.4 lost".utf8).write(to: scratch.appendingPathComponent(name))
