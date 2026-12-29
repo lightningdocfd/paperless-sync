@@ -104,7 +104,7 @@ class AppController {
     let uiOrchestrator: UIOrchestrator
     /// Fetches document previews for History; nil in tests that build no network client.
     let paperlessClient: PaperlessClient?
-    private let lifecycleCoordinator: LifecycleCoordinator
+    let lifecycleCoordinator: LifecycleCoordinator
     private let runtimeCoordinator: AppControllerRuntimeCoordinator
     /// Notices a sync loop that should be cycling but silently isn't. See `LivenessWatchdog`.
     /// Optional (like `syncTask`/`shutdownTask` above) purely for initialization ordering: its

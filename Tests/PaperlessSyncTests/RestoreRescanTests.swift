@@ -42,6 +42,45 @@ final class RestoreRescanTests: XCTestCase {
         XCTAssertEqual(controller.syncSettings.lastRunTime.timeIntervalSince1970, cutoff.timeIntervalSince1970, accuracy: 1)
     }
 
+    func testQuitDuringARestoreKeepsTheCutoffForTheNextLaunch() async throws {
+        let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
+        defer { stop(controller) }
+        let recorded = Date().addingTimeInterval(-3600)
+        let backup = try makeBackup(createdAt: recorded)
+
+        forgetUnavailableFolders(controller)
+
+        // The restore finishes after the quit, then the shutdown records the run time.
+        await controller.shutdownAndWait()
+        try await controller.restoreDatabase(from: backup)
+        controller.handleAppTermination()
+
+        XCTAssertEqual(
+            controller.syncSettings.lastRunTime.timeIntervalSince1970, recorded.timeIntervalSince1970 - 300, accuracy: 1)
+    }
+
+    func testRunTimeAdvancesAgainAfterARestoreRescanOrAFailedRestore() async throws {
+        let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
+        defer { stop(controller) }
+        forgetUnavailableFolders(controller)
+        for succeeds in [true, false] {
+            let backup = succeeds
+                ? try makeBackup(createdAt: Date().addingTimeInterval(-3600))
+                : scratch.appendingPathComponent("missing.db")
+            do {
+                try await restore(controller, from: backup)
+                XCTAssertTrue(succeeds)
+            } catch {
+                XCTAssertFalse(succeeds, "\(error)")
+            }
+            controller.syncSettings.lastRunTime = .distantPast.addingTimeInterval(1)
+
+            controller.lifecycleCoordinator.recordRunTime()
+
+            XCTAssertEqual(controller.syncSettings.lastRunTime.timeIntervalSinceNow, -5, accuracy: 2, "succeeds: \(succeeds)")
+        }
+    }
+
     func testRestoreLeavesFilesSkippedWhenTheirFolderWasAdded() async throws {
         try makeFile("watch/lost.pdf")
         let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
@@ -153,6 +192,11 @@ final class RestoreRescanTests: XCTestCase {
     private func backdateEnrollment(of folder: String) {
         let root = FileMonitor.canonicalRoots([scratch.appendingPathComponent(folder).path])[0]
         SettingsStore.defaults.set(Date().addingTimeInterval(-86_400), forKey: "watchRootEnrolledAt." + root)
+    }
+
+    /// Folders other tests deleted would keep `lastRunTime` from advancing for an unrelated reason.
+    private func forgetUnavailableFolders(_ controller: AppController) {
+        controller.syncSettings.permissionManager.unavailableFolders = []
     }
 
     private func restore(_ controller: AppController, from backup: URL) async throws {

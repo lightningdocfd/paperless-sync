@@ -48,10 +48,12 @@ extension AppController {
         isRestoring = true
         defer { isRestoring = false }
         let startupOwnsEngine = !databaseDependentWorkStarted
+        lifecycleCoordinator.restoreAwaitingRescan = true
         await syncEngine.shutdown()
         do {
             try await swapDatabase(from: url)
         } catch {
+            lifecycleCoordinator.restoreAwaitingRescan = false
             await restartEngineAfterRestore(startupOwnsEngine: startupOwnsEngine)
             throw error
         }
@@ -91,9 +93,12 @@ extension AppController {
         if syncSettings.lastRunTime == .distantPast || syncSettings.lastRunTime > sessionThreshold {
             syncSettings.lastRunTime = sessionThreshold
         }
+        // After a quit no rescan runs, so `lastRunTime` stays held.
+        guard !hasShutDown else { return }
         // A monitor that has not started yet picks the cutoff up when it does.
-        guard !hasShutDown, lastRestartedConfig != nil else { return }
-        monitor.startMonitoring(scanThreshold: sessionThreshold)
+        if lastRestartedConfig != nil { monitor.startMonitoring(scanThreshold: sessionThreshold) }
+        // The scan's completion state takes over from the hold.
+        lifecycleCoordinator.restoreAwaitingRescan = false
     }
 
     private static let restoreRescanMargin: TimeInterval = 300
