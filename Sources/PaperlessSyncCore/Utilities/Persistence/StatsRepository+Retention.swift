@@ -155,3 +155,17 @@ extension StatsRepository {
         try deleteSafeToPruneCandidates(candidates: candidates, logSuffix: "beyond the \(limit)-item cap", beforeDelete: beforeDelete)
     }
 }
+
+extension StatsRepository {
+    /// Removes the terminal failures, or only `id`. An excluded one is hidden instead: its row holds the exclusion.
+    static func removeTerminalFailures(_ db: OpaquePointer?, id: Int64? = nil) throws {
+        let match = "status = 'failed' AND terminal = 1 AND (?1 IS NULL OR id = ?1)"
+        let statements = [
+            "UPDATE queue SET hidden = 1 WHERE \(match) AND user_excluded = 1",
+            "DELETE FROM queue WHERE \(match) AND user_excluded = 0"
+        ]
+        for sql in statements {
+            try stepOnce(db, sql) { if let id { sqlite3_bind_int64($0, 1, id) } }
+        }
+    }
+}

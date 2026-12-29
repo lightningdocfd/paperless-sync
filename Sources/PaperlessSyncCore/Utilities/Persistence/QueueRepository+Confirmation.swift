@@ -272,7 +272,7 @@ extension QueueRepository {
                 UPDATE queue
                 SET status = 'pending', terminal = 0, document_id = NULL, retries = 0, last_error = NULL,
                     next_retry_at = NULL, updated_at = ?
-                WHERE status IN ('failed', 'pending')
+                WHERE status IN ('failed', 'pending') AND user_excluded = 0
                 """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }

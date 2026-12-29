@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- Clearing History, deleting failed uploads or retrying all failures no longer touches the row of a file excluded from uploads, so an upload that fails just after you exclude its file cannot undo the exclusion.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.
