@@ -104,13 +104,16 @@ package struct DiagnosticsRedactor: Sendable {
     private static let extensionRegex = try? NSRegularExpression(
         pattern: #"\.([A-Za-z][A-Za-z0-9]{0,7})(?=$|[\s:;,)\]"\x{201D}]|['\x{2019}](?![A-Za-z]))"#)
     private static let tokenRegex = try? NSRegularExpression(
-        pattern: #"\b(?:file|folder|host|url|name|sha256)-[0-9a-f]{6}(?:\.[A-Za-z0-9]{1,8})?(?![A-Za-z0-9])"#)
+        pattern: #"\b(?:file|folder|host|url|name)-[0-9a-f]{6}(?:\.[A-Za-z0-9]{1,8})?(?![A-Za-z0-9])"#)
     // Quoted text in double, curly-double, single or curly-single quotes; a single quote beside a letter is an apostrophe.
     private static let quotedRegex = try? NSRegularExpression(
         pattern: #""([^"\n]{1,200})"|\x{201C}([^\x{201D}\n]{1,200})\x{201D}"#
             + #"|(?<![\p{L}\p{N}])'([^'\n]{1,200})'(?![\p{L}\p{N}])|\x{2018}([^\x{2019}\n]{1,200})\x{2019}"#)
     // A SHA-256 in hex: a certificate fingerprint can be looked up in Certificate Transparency logs.
-    private static let digestRegex = try? NSRegularExpression(pattern: #"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
+    // It may also start right after a token, whose last character is hex.
+    private static let digestRegex = try? NSRegularExpression(
+        pattern: #"(?:(?<![0-9A-Fa-f])|(?<=(?:file|folder|host|url|name)-[0-9a-f]{6}))"#
+            + #"[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
     private static let knownExtensions = [
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff",
         "heic", "bmp", "webp", "md", "markdown", "pages", "numbers", "key", "odt", "ods", "odp", "zip", "eml", "msg",
@@ -127,7 +130,7 @@ package struct DiagnosticsRedactor: Sendable {
         out = replaceURLs(in: out)
         out = replaceHostPorts(in: out)
         for pattern in knownHostPatterns {
-            let digests = Self.digestRanges(in: out)
+            let digests = protectedDigests(in: out)
             out = replaceMatches(of: pattern, in: out) { match, source in
                 if Self.isInside(match.range, digests) { return source.substring(with: match.range) }
                 return hostToken(Self.hostPart(source.substring(with: match.range)))
@@ -140,9 +143,19 @@ package struct DiagnosticsRedactor: Sendable {
         return replaceDigests(in: replaceBareFilenames(in: out))
     }
 
-    private static func digestRanges(in text: String) -> [NSRange] {
+    /// The digests no known host or name runs partway into; a cut digest is never hashed, so it protects nothing.
+    private func protectedDigests(in text: String) -> [NSRange] {
         let full = NSRange(location: 0, length: (text as NSString).length)
-        return digestRegex?.matches(in: text, range: full).map(\.range) ?? []
+        let digests = Self.digestRegex?.matches(in: text, range: full).map(\.range) ?? []
+        guard !digests.isEmpty else { return [] }
+        let known = (knownHostPatterns + [knownNamePattern].compactMap { $0 })
+            .flatMap { $0.matches(in: text, range: full).map(\.range) }
+        return digests.filter { digest in
+            !known.contains { match in
+                let shared = NSIntersectionRange(digest, match).length
+                return shared > 0 && shared < match.length
+            }
+        }
     }
 
     /// True for a match that would cut a piece out of a digest and leave the rest readable.
@@ -168,7 +181,7 @@ package struct DiagnosticsRedactor: Sendable {
         guard let pattern = knownNamePattern, let tokens = Self.tokenRegex else { return text }
         let full = NSRange(location: 0, length: (text as NSString).length)
         let tokenRanges = tokens.matches(in: text, range: full).map(\.range)
-        let digests = Self.digestRanges(in: text)
+        let digests = protectedDigests(in: text)
         return replaceMatches(of: pattern, in: text) { match, source in
             let shown = source.substring(with: match.range)
             if Self.isInside(match.range, digests)

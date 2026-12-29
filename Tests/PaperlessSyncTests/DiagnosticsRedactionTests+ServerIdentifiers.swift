@@ -44,6 +44,37 @@ extension DiagnosticsRedactionTests {
         }
     }
 
+    func testNamesThatLookLikeADigestTokenAreStillHashed() {
+        let redactor = DiagnosticsRedactor(knownNames: ["sha256-1a2b3c.pdf"])
+
+        for input in ["Could not move sha256-1a2b3c.pdf now", "\"sha256-1a2b3c\"", "\"sha256-1a2b3c.Smith\""] {
+            let shown = redactor.text(input)
+            XCTAssertFalse(shown.contains("1a2b3c"), shown)
+            XCTAssertFalse(shown.contains("Smith"), shown)
+        }
+    }
+
+    func testADigestRightAfterAKnownNameOrHostIsStillHashed() {
+        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
+        let redactor = DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["Smith", "001"])
+
+        for input in ["Smith\(digest)", "xSmith\(digest)", "nas\(digest)"] {
+            let shown = redactor.text(input)
+            XCTAssertFalse(shown.contains("9f3c"), shown)
+            XCTAssertFalse(shown.contains("c3d4"), shown)
+        }
+    }
+
+    func testANameRunningIntoADigestDoesNotShieldTheNamesInsideIt() {
+        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
+        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["invoice 9f", "001"])
+
+        let shown = redactor.text("Could not move invoice \(digest) now")
+
+        XCTAssertFalse(shown.contains("001"), shown)
+        XCTAssertFalse(shown.contains("a1b2"), shown)
+    }
+
     func testPathHoldingADigestGetsTheSameTokenAsItsFilePath() {
         let path = "/Users/x/Scans/scan_\(String(repeating: "a1b2c3d4", count: 8)).pdf"
         let redactor = DiagnosticsRedactor()
