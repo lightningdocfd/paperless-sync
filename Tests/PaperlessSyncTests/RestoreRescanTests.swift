@@ -87,6 +87,32 @@ final class RestoreRescanTests: XCTestCase {
         XCTAssertEqual(controller.sessionThreshold.timeIntervalSince1970, written.timeIntervalSince1970 - 300, accuracy: 1)
     }
 
+    func testPreviewMarksFilesTheRestoreBoundSkipsAsOlder() async throws {
+        try makeFile("watch/lost.pdf")
+        let root = FileMonitor.canonicalRoots([scratch.appendingPathComponent("watch").path])[0]
+        let now = Date()
+        // The restore lowered the cutoff; the folder was added after the file arrived.
+        WatchRootEnrollment.noteRestore(lowering: now.addingTimeInterval(7200), roots: [])
+        let limits = ExclusionScanLimits(cutoff: now.addingTimeInterval(-86_400))
+        let db = DatabaseManager(path: ":memory:")
+        try db.open()
+        defer { db.close() }
+        let repository = CompositeSyncRepository(dbManager: db)
+
+        let later = await ExclusionTester.candidateFiles(roots: [root], enrolledAt: { _ in now.addingTimeInterval(3600) })
+        let path = try XCTUnwrap(later.files.first)
+        XCTAssertEqual(ExclusionScanFacts.gather(later, repository: repository, limits: limits).older, [path])
+
+        // An overlapping folder added before the file arrived takes it, whatever the other one decides.
+        let inner = root + "/."
+        for roots in [[root, inner], [inner, root]] {
+            let both = await ExclusionTester.candidateFiles(
+                roots: roots, enrolledAt: { now.addingTimeInterval($0 == root ? 3600 : -3600) })
+            XCTAssertEqual(both.files.count, 1)
+            XCTAssertEqual(ExclusionScanFacts.gather(both, repository: repository, limits: limits).older, [])
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeFile(_ name: String) throws {

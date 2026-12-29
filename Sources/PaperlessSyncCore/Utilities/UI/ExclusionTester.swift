@@ -77,7 +77,10 @@ enum ExclusionTester {
                 at: URL(fileURLWithPath: root, isDirectory: true), includingPropertiesForKeys: Array(keys),
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
-            var folders = FolderArrivals(since: enrolledAt(root))
+            let enrolled = enrolledAt(root)
+            var folders = FolderArrivals(since: enrolled)
+            // Below this, a scan of this root leaves a file alone even after a restore lowered the cutoff.
+            let floor = WatchRootEnrollment.bounded(.distantPast, enrolled: enrolled)
             while let item = enumerator.nextObject() as? URL {
                 visited += 1
                 if visited % 500 == 0 {
@@ -90,7 +93,7 @@ enum ExclusionTester {
                 guard values?.isSymbolicLink != true, values?.isRegularFile == true else { continue }
                 let dates = [values?.contentModificationDate, values?.creationDate, values?.addedToDirectoryDate]
                 let newest = dates.compactMap { $0 }.reduce(folders.arrival(above: enumerator.level), max)
-                guard found.add(item.path, newest: newest, limit: limit) else { return found }
+                guard found.add(item.path, newest: newest < floor ? .distantPast : newest, limit: limit) else { return found }
             }
         }
         return found
