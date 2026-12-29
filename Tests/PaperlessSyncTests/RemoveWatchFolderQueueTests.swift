@@ -103,9 +103,10 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         let scan = Task { await monitor.forceScan(watchPaths: [folder.path]) }
         await scanner.waitUntilScanning()
         let removal = monitor.removeWatchFolder(folder.path)
+        // The removal's own drop finishes first, so only the post-scan drop can clear late rows.
+        await removal.value
         scanner.release()
         await scan.value
-        await removal.value
 
         XCTAssertEqual(try remainingPaths(), [])
     }
@@ -120,9 +121,10 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
 
         await scanner.waitUntilScanning()
         let removal = monitor.removeWatchFolder(folder.path)
+        // The removal's own drop finishes first, so only the post-scan drop can clear late rows.
+        await removal.value
         scanner.release()
         await monitor.waitForScanForTesting()
-        await removal.value
 
         XCTAssertEqual(try remainingPaths(), [])
     }
