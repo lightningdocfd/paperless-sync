@@ -197,7 +197,7 @@ final class AppControllerLifecycleTests: XCTestCase {
 
     @MainActor
     func testSyncSettingsPersistAndClampAfterInit() {
-        let suite = "com.paperlesssync.macos.tests.persist-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("persist")
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = SyncSettings(permissionManager: PermissionManager(), defaults: defaults)

@@ -168,7 +168,7 @@ final class UploadTypePipelineTests: XCTestCase {
     /// Fails if a new folder is judged by the file-type switches: its name has no known extension.
     @MainActor
     func testAFolderCreatedWhileOtherTypesIsOffIsScanned() async throws {
-        let suite = "upload-types-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("upload-types")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let permissions = PermissionManager(defaults: defaults)

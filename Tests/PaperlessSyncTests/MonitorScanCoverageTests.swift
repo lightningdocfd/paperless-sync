@@ -13,7 +13,7 @@ struct MonitorScanCoverageTests {
     }
 
     private func isolatedSettings() -> SyncSettings {
-        let suite = "audit-r3-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("audit-r3")
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defaults.removePersistentDomain(forName: suite)
         return SyncSettings(permissionManager: PermissionManager(defaults: defaults), defaults: defaults)
