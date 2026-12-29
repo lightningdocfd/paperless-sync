@@ -40,7 +40,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         Set(try repo.getHistoryIncludingHidden(limit: 100).map(\.filePath))
     }
 
-    func testRemovingAFolderDropsOnlyItsNeverSentFiles() throws {
+    func testRemovingAFolderDropsOnlyItsNeverSentFiles() async throws {
         let root = "/nonexistent-ps/docs"
         let settings = try makeSettings(watching: [root, root + "/kept"])
         for name in ["pending", "failed", "sent", "task", "excluded"] { try add("\(root)/\(name).pdf") }
@@ -56,7 +56,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         // An engine write already under way can leave a flagged row pending.
         try repo.setStatus(id: excluded, status: .pending, error: nil, nextRetry: nil, incrementRetry: false)
 
-        settings.removeWatchPath(root, queue: repo)
+        await settings.removeWatchPath(root, queue: repo).value
 
         XCTAssertEqual(try remainingPaths(), [
             root + "/sent.pdf", root + "/task.pdf", root + "/excluded.pdf",
@@ -64,10 +64,10 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         ])
     }
 
-    func testAddingARemovedFolderAgainStopsDroppingItsFiles() throws {
+    func testAddingARemovedFolderAgainStopsDroppingItsFiles() async throws {
         let folder = try makeFolder()
         let settings = try makeSettings(watching: [folder.path])
-        settings.removeWatchPath(folder.path, queue: repo)
+        await settings.removeWatchPath(folder.path, queue: repo).value
         XCTAssertFalse(settings.removedFolders.roots.isEmpty)
 
         XCTAssertTrue(settings.addWatchPath(folder))
@@ -76,7 +76,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         XCTAssertTrue(settings.removedFolders.roots.isEmpty)
     }
 
-    func testAnUnavailableFolderBehindASymlinkIsMatchedByItsResolvedPath() throws {
+    func testAnUnavailableFolderBehindASymlinkIsMatchedByItsResolvedPath() async throws {
         let base = try makeFolder()
         let real = base.appendingPathComponent("real")
         try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
@@ -86,7 +86,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         let settings = try makeSettings(watching: [])
         try add(resolved + "/gone/a.pdf")
 
-        settings.removeWatchPath(alias.path + "/gone", queue: repo)
+        await settings.removeWatchPath(alias.path + "/gone", queue: repo).value
 
         XCTAssertEqual(try remainingPaths(), [])
     }
@@ -99,9 +99,10 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
 
         let scan = Task { await monitor.forceScan(watchPaths: [folder.path]) }
         await scanner.waitUntilScanning()
-        monitor.removeWatchFolder(folder.path)
+        let removal = monitor.removeWatchFolder(folder.path)
         scanner.release()
         await scan.value
+        await removal.value
 
         XCTAssertEqual(try remainingPaths(), [])
     }
@@ -115,9 +116,10 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         defer { monitor.stopMonitoring() }
 
         await scanner.waitUntilScanning()
-        monitor.removeWatchFolder(folder.path)
+        let removal = monitor.removeWatchFolder(folder.path)
         scanner.release()
         await monitor.waitForScanForTesting()
+        await removal.value
 
         XCTAssertEqual(try remainingPaths(), [])
     }
@@ -130,11 +132,12 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
 
         let scan = monitor.uploadExistingFiles(in: folder.path)
         await scanner.waitUntilScanning()
-        monitor.removeWatchFolder(folder.path)
+        let removal = monitor.removeWatchFolder(folder.path)
 
         XCTAssertTrue(scan.isCancelled)
         scanner.release()
         await scan.value
+        await removal.value
         XCTAssertEqual(try remainingPaths(), [])
     }
 
@@ -146,7 +149,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         try add(file.path)
         let items = try repo.claimNextPendingBatch(debounce: -1, maxRetries: 3, limit: 10)
         XCTAssertEqual(items.count, 1)
-        settings.removeWatchPath(folder.path, queue: repo)
+        await settings.removeWatchPath(folder.path, queue: repo).value
         XCTAssertEqual(try remainingPaths(), [file.path])
         let uploader = MockUploadClient()
         let engine = makeEngine(settings, client: uploader)
@@ -165,7 +168,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         let settings = try makeSettings(watching: [root])
         try add(root + "/a.pdf")
         let items = try repo.claimNextPendingBatch(debounce: -1, maxRetries: 3, limit: 10)
-        settings.removeWatchPath(root, queue: repo)
+        await settings.removeWatchPath(root, queue: repo).value
         try repo.releaseClaims(ids: items.map(\.id), settledFor: 60)
         let engine = makeEngine(settings, client: MockUploadClient())
         let config = await SettingsConfigProvider(settings: settings).currentSyncRuntimeConfig()
@@ -179,7 +182,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
     func testAStaleCycleConfigDoesNotDropAFolderAddedBack() async throws {
         let folder = try makeFolder()
         let settings = try makeSettings(watching: [folder.path])
-        settings.removeWatchPath(folder.path, queue: repo)
+        await settings.removeWatchPath(folder.path, queue: repo).value
         let stale = await SettingsConfigProvider(settings: settings).currentSyncRuntimeConfig()
         XCTAssertTrue(settings.addWatchPath(folder))
         defer { settings.permissionManager.removeBookmark(for: folder.path) }
@@ -189,6 +192,58 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         _ = try await engine.claimBatchUnlessPaused(syncCfg: stale)
 
         XCTAssertEqual(try remainingPaths(), [folder.path + "/a.pdf"])
+    }
+
+    func testReadingRemovedFoldersResolvesNoKeptFolder() async throws {
+        let (alias, real) = try makeAliasedFolder()
+        let settings = try makeSettings(watching: [alias.path])
+        await settings.removeWatchPath("/nonexistent-ps/gone", queue: repo).value
+
+        // Other suites' saved folders may be listed too.
+        let keeping = settings.removedFolders.keeping
+        XCTAssertTrue(keeping.contains(alias.path))
+        XCTAssertFalse(keeping.contains(real.path))
+    }
+
+    func testKeptFoldersAreResolvedOffTheMainThread() async {
+        let folders = RemovedFolders(roots: ["/a"], keeping: ["/a/b"])
+
+        let resolved = await folders.resolvingKeptFolders { pthread_main_np() == 0 ? $0 + "-off-main" : $0 }
+
+        XCTAssertEqual(resolved.keeping, ["/a/b", "/a/b-off-main"])
+    }
+
+    func testAKeptFolderWatchedThroughASymlinkKeepsItsFilesAtTheNextClaim() async throws {
+        let (alias, real) = try makeAliasedFolder()
+        let settings = try makeSettings(watching: [alias.path])
+        let file = real.path + "/a.pdf"
+        await settings.removeWatchPath(real.deletingLastPathComponent().path, queue: repo).value
+        try add(file)
+        let engine = makeEngine(settings, client: MockUploadClient())
+
+        _ = try await engine.claimBatchUnlessPaused(syncCfg: makeTestRuntimeConfig())
+
+        XCTAssertEqual(try remainingPaths(), [file])
+    }
+
+    func testAFolderChangeWhileResolvingTakesANewSnapshot() async {
+        let calls = Counter()
+
+        let folders = await RemovedFolders.current {
+            await calls.next() == 1 ? RemovedFolders(roots: ["/a"]) : RemovedFolders()
+        }
+
+        XCTAssertEqual(folders, RemovedFolders())
+    }
+
+    /// A folder and a symlink to it, the folder given by its resolved path.
+    private func makeAliasedFolder() throws -> (alias: URL, real: URL) {
+        let base = URL(fileURLWithPath: WatchRootEnrollment.canonical(try makeFolder().path))
+        let real = base.appendingPathComponent("real")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let alias = base.appendingPathComponent("alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
+        return (alias, real)
     }
 
     private func makeFolder() throws -> URL {
@@ -209,6 +264,15 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
             client: client, syncRepo: repo, cacheRepo: MockQueueRepository(), isOpenProvider: { true },
             notifier: MockNotifier(), runtimeConfigProvider: SettingsConfigProvider(settings: settings),
             progressReporter: MockProgressReporter())
+    }
+}
+
+private actor Counter {
+    private var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
     }
 }
 

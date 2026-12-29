@@ -68,11 +68,17 @@ extension SyncEngine {
         return isPauseRequested || pausedByManager
     }
 
+    private func removedFoldersNow() async -> RemovedFolders {
+        await RemovedFolders.current { [runtimeConfigProvider] in
+            await runtimeConfigProvider.currentSyncRuntimeConfig().removedFolders
+        }
+    }
+
     /// Claims the next batch and readies dedup for it. Claims nothing while paused, and never a removed folder's file.
     func claimBatchUnlessPaused(syncCfg: SyncRuntimeConfig) async throws -> [QueueItem] {
         // Before the pause check, so late rows leave the queue even while paused.
         // Read now: syncCfg predates the confirmation polls, and a removed folder may have been added back since.
-        await runtimeConfigProvider.currentSyncRuntimeConfig().removedFolders.dropQueuedUploads(from: syncRepo)
+        await removedFoldersNow().dropQueuedUploads(from: syncRepo)
         if await isPausedNow() { return [] }
         let items = try syncRepo.claimNextPendingBatch(
             debounce: syncCfg.debounceInterval,
@@ -109,6 +115,8 @@ extension SyncEngine {
         let latest = await runtimeConfigProvider.currentSyncRuntimeConfig()
         let rules = latest.exclusionRules
         let exclusions = ExclusionEvaluator(rules: rules, watchRoots: syncCfg.watchPaths)
+        // Before the pause check, so resolving folders adds no wait between that check and the uploads.
+        let removed = await removedFoldersNow()
 
         // Last check before any upload starts: Pause may have arrived since the claim, so hand the files back.
         if await isPausedNow() {
@@ -116,7 +124,6 @@ extension SyncEngine {
             return BatchResult(success: 0, failed: 0, skipped: 0, authFailed: 0, accepted: 0)
         }
 
-        let removed = latest.removedFolders
         let cancelled = items.filter { removed.covers($0.filePath) && $0.taskID?.isEmpty != false && !$0.uploadAttempted }
         if !cancelled.isEmpty {
             releaseUnstarted(cancelled, debounce: syncCfg.debounceInterval)

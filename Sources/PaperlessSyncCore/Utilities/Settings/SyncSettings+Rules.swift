@@ -39,18 +39,25 @@ extension SyncSettings {
     }
 
     /// Stops watching `path` and drops its queued files that were never sent; files on disk are not touched.
-    func removeWatchPath(_ path: String, queue: any SyncRepositoryProtocol) {
+    /// The returned task finishes once those files have left the queue.
+    @discardableResult
+    func removeWatchPath(_ path: String, queue: any SyncRepositoryProtocol) -> Task<Void, Never> {
         // Resolved before the bookmark goes, and kept: a late scan or a released claim can bring rows back.
         setRemovedRoots(removedRoots.union(Self.spellings(of: path)))
         WatchRootEnrollment.forget(path)
         permissionManager.removeBookmark(for: path)
-        removedFolders.dropQueuedUploads(from: queue)
+        return Task { await resolvedRemovedFolders().dropQueuedUploads(from: queue) }
     }
 
+    func resolvedRemovedFolders() async -> RemovedFolders {
+        await RemovedFolders.current { await self.removedFolders }
+    }
+
+    /// Makes no file-system calls: the sync engine reads it on the main actor every cycle.
     var removedFolders: RemovedFolders {
         let roots = removedRoots
         guard !roots.isEmpty else { return RemovedFolders() }
-        let keeping = (watchPaths + unavailableWatchPaths).flatMap(Self.spellings)
+        let keeping = watchPaths + unavailableWatchPaths
         return RemovedFolders(roots: roots.sorted(), keeping: keeping)
     }
 

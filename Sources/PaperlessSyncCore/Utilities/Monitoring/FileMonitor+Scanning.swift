@@ -41,7 +41,7 @@ extension FileMonitor {
         }
 
         // A folder removed during the scan was still queued by it.
-        syncSettings.removedFolders.dropQueuedUploads(from: repo)
+        await syncSettings.resolvedRemovedFolders().dropQueuedUploads(from: repo)
 
         Logger.info("Force scan completed", log: .fileMonitor)
     }
@@ -56,8 +56,9 @@ extension FileMonitor {
     }
 
     /// Stops the folder's upload scan, stops watching it and drops its queued files that were never sent.
-    func removeWatchFolder(_ path: String) {
+    @discardableResult
+    func removeWatchFolder(_ path: String) -> Task<Void, Never> {
         uploadScans.removeValue(forKey: path)?.cancel()
-        syncSettings.removeWatchPath(path, queue: syncRepo)
+        return syncSettings.removeWatchPath(path, queue: syncRepo)
     }
 }

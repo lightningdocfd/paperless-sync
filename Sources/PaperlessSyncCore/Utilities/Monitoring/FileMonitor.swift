@@ -185,7 +185,7 @@ class FileMonitor {
                 return all
             }
             // A folder removed during the scan was still queued by it.
-            self.syncSettings.removedFolders.dropQueuedUploads(from: repo)
+            await self.syncSettings.resolvedRemovedFolders().dropQueuedUploads(from: repo)
             // A dead stream leaves later events unseen, so only a running stream lets the scan certify coverage.
             if allSucceeded, allRootsValid, !Task.isCancelled, self.isRunning { self.onScanCompletionChanged?(true) }
         }
