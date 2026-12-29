@@ -43,6 +43,8 @@ class SyncSettings: SettingsBase, SyncSettingsProtocol {
     }
 
     let permissionManager: PermissionManager
+    /// Advanced whenever the removed folders change.
+    @ObservationIgnored let removedFoldersRevision = RemovedFoldersRevision()
     static let currentConfigSchemaVersion = 1
 
     /// The accessible watch folders as paths, always derived from the permission manager.

@@ -75,11 +75,12 @@ extension SyncEngine {
     }
 
     /// Hands back and drops the claimed files of removed folders that were never sent; returns their ids.
-    func cancelRemoved(_ items: [QueueItem], in removed: RemovedFolders, debounce: Double) -> Set<Int64> {
+    func cancelRemoved(_ items: [QueueItem], in removed: RemovedFolders, debounce: Double) async -> Set<Int64> {
         let cancelled = items.filter { removed.covers($0.filePath) && $0.taskID?.isEmpty != false && !$0.uploadAttempted }
         guard !cancelled.isEmpty else { return [] }
         releaseUnstarted(cancelled, debounce: debounce)
-        removed.dropQueuedUploads(from: syncRepo)
+        // A stale snapshot deletes nothing; the released rows are checked again when next claimed.
+        await removed.dropQueuedUploads(from: syncRepo)
         return Set(cancelled.map(\.id))
     }
 
@@ -124,7 +125,7 @@ extension SyncEngine {
         // Before the pause check, so resolving folders adds no wait between that check and the uploads.
         // Read now: a removed folder may have been added back since syncCfg was taken.
         let removed = await removedFoldersNow()
-        let cancelledIDs = cancelRemoved(items, in: removed, debounce: syncCfg.debounceInterval)
+        let cancelledIDs = await cancelRemoved(items, in: removed, debounce: syncCfg.debounceInterval)
 
         // Last check before any upload starts: Pause may have arrived since the claim, so hand the files back.
         if await isPausedNow() {

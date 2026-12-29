@@ -20,7 +20,9 @@ extension FileMonitor {
         // Refresh permissions
         self.permissionManager.restoreBookmarks()
 
-        let paths = Self.canonicalRoots(watchPaths ?? syncSettings.watchPaths)
+        // A resync's captured paths can still list a removed folder; scanning it would refill a full queue forever.
+        let removed = await syncSettings.resolvedRemovedFolders()
+        let paths = Self.canonicalRoots(watchPaths ?? syncSettings.watchPaths).filter { !removed.covers($0 + "/") }
         let exclusions = ExclusionEvaluator(rules: rules ?? syncSettings.exclusionRules, watchRoots: paths)
 
         Logger.info("Force scan started for \(paths.count) paths", log: .fileMonitor)
@@ -48,7 +50,7 @@ extension FileMonitor {
         }
 
         // A folder removed during the scan was still queued by it.
-        await syncSettings.resolvedRemovedFolders().dropQueuedUploads(from: repo)
+        await syncSettings.dropRemovedUploads(from: repo)
 
         Logger.info("Force scan completed", log: .fileMonitor)
     }

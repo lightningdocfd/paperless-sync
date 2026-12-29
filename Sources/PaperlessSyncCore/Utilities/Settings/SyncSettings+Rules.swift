@@ -50,7 +50,12 @@ extension SyncSettings {
         defaults.set(resolvedSpellings.filter { $0.key != path }, forKey: Keys.watchPathSpellings)
         WatchRootEnrollment.forget(path)
         permissionManager.removeBookmark(for: path)
-        return Task { await resolvedRemovedFolders().dropQueuedUploads(from: queue) }
+        return Task { await dropRemovedUploads(from: queue) }
+    }
+
+    /// Drops the removed folders' queued files, starting over if the folders change meanwhile.
+    func dropRemovedUploads(from queue: any SyncRepositoryProtocol) async {
+        while !(await resolvedRemovedFolders().dropQueuedUploads(from: queue)) {}
     }
 
     func resolvedRemovedFolders() async -> RemovedFolders {
@@ -64,13 +69,14 @@ extension SyncSettings {
         let watched = watchPaths + unavailableWatchPaths
         let recorded = resolvedSpellings
         let keeping = watched + watched.flatMap { recorded[$0] ?? [] }
-        return RemovedFolders(roots: roots.sorted(), keeping: keeping)
+        return RemovedFolders(roots: roots.sorted(), keeping: keeping, revision: removedFoldersRevision)
     }
 
     private var removedRoots: Set<String> { Set(defaults.stringArray(forKey: Keys.removedWatchRoots) ?? []) }
 
     private func setRemovedRoots(_ roots: Set<String>) {
         defaults.set(roots.sorted(), forKey: Keys.removedWatchRoots)
+        removedFoldersRevision.advance()
     }
 
     /// Remembers where each folder really is, since a link to it that breaks can no longer be followed.

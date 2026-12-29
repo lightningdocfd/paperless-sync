@@ -122,6 +122,8 @@ class FileMonitor {
 
     func startMonitoring(scanThreshold: Date? = nil) {
         stopMonitoring()
+        // A later resync must not scan folders this start no longer watches.
+        capturedWatchPaths = []
         if let scanThreshold { lastScanThreshold = scanThreshold }
 
         syncSettings.recordResolvedSpellings(of: syncSettings.watchPaths)
@@ -179,7 +181,7 @@ class FileMonitor {
                 return all
             }
             // A folder removed during the scan was still queued by it.
-            await self.syncSettings.resolvedRemovedFolders().dropQueuedUploads(from: repo)
+            await self.syncSettings.dropRemovedUploads(from: repo)
             // A dead stream leaves later events unseen, so only a running stream lets the scan certify coverage.
             if allSucceeded, allRootsValid, !Task.isCancelled, self.isRunning { self.onScanCompletionChanged?(true) }
         }

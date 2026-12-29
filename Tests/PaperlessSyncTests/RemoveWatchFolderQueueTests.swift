@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import os
 import XCTest
 
 @testable import PaperlessSyncCore
@@ -402,6 +403,88 @@ extension RemoveWatchFolderQueueTests {
         let real = target.appendingPathComponent("Inbox")
         try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
         return (parent.appendingPathComponent("Inbox"), real)
+    }
+}
+
+extension RemoveWatchFolderQueueTests {
+    func testRemovalDropsQueuedFilesOffTheMainThread() async throws {
+        let settings = try makeSettings(watching: ["/nonexistent-ps/thread"])
+        let spy = MockQueueRepository()
+
+        await settings.removeWatchPath("/nonexistent-ps/thread", queue: spy).value
+
+        XCTAssertEqual(spy.neverSentDeletesOnMainThread, [false])
+    }
+
+    func testASnapshotTakenBeforeAFolderWasAddedBackDropsNothing() async throws {
+        let folder = try makeFolder()
+        let settings = try makeSettings(watching: [folder.path])
+        await settings.removeWatchPath(folder.path, queue: repo).value
+        let stale = settings.removedFolders
+        XCTAssertTrue(settings.addWatchPath(folder))
+        defer { settings.permissionManager.removeBookmark(for: folder.path) }
+        try add(folder.path + "/a.pdf")
+
+        let dropped = await stale.dropQueuedUploads(from: repo)
+
+        XCTAssertFalse(dropped)
+        XCTAssertEqual(try remainingPaths(), [folder.path + "/a.pdf"])
+    }
+
+    func testAResyncAfterRemovingTheLastFolderScansNothing() async throws {
+        try await assertNoResyncScan { monitor, folder in
+            await monitor.removeWatchFolder(folder).value
+            monitor.startMonitoring()
+        }
+    }
+
+    func testAResyncWhileMonitoringIsStoppedSkipsARemovedFolder() async throws {
+        try await assertNoResyncScan { monitor, folder in
+            monitor.stopMonitoring()
+            await monitor.removeWatchFolder(folder).value
+        }
+    }
+
+    func testARestartWithNoFoldersForgetsTheOldOnes() async throws {
+        // Dropped without a removal record, so only the restart can forget it.
+        try await assertNoResyncScan { monitor, folder in
+            monitor.permissionManager.removeBookmark(for: folder)
+            monitor.startMonitoring()
+        }
+    }
+
+    /// Starts monitoring one folder, runs `change`, then checks that a resync scans nothing more.
+    private func assertNoResyncScan(
+        after change: (FileMonitor, String) async -> Void, line: UInt = #line
+    ) async throws {
+        let folder = try makeFolder()
+        let settings = try makeSettings(watching: [folder.path])
+        let scanner = CountingScanner()
+        let monitor = makeMonitor(settings, scanner: scanner)
+        monitor.resyncDelay = .zero
+        monitor.startMonitoring()
+        defer { monitor.stopMonitoring() }
+        await monitor.waitForScanForTesting()
+        XCTAssertEqual(scanner.scans, 1, line: line)
+
+        await change(monitor, folder.path)
+        monitor.requestResyncAfterDroppedEvents()
+        try await Task.sleep(for: .milliseconds(300))
+
+        XCTAssertEqual(scanner.scans, 1, line: line)
+    }
+}
+
+private final class CountingScanner: FileScannerProtocol {
+    private let count = OSAllocatedUnfairLock(initialState: 0)
+    var scans: Int { count.withLock { $0 } }
+
+    // swiftlint:disable:next function_parameter_count
+    func scanDirectory(
+        path: URL, exclusions: ExclusionEvaluator, initialStatus: QueueStatus, threshold: Date?,
+        repository: any SyncRepositoryProtocol, bypassDebounce: Bool, enableLocalHashDedup: Bool
+    ) async {
+        count.withLock { $0 += 1 }
     }
 }
 

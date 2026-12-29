@@ -33,8 +33,15 @@ final class MockQueueRepository: @unchecked Sendable, SyncRepositoryProtocol, Ca
         var addFileHook: (@Sendable () -> Void)?
         var deferrals: [DeferralRecord] = []
         var resetExpiredLeasesCalls: [Double] = []
+        var neverSentDeletesOnMainThread: [Bool] = []
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
+
+    var neverSentDeletesOnMainThread: [Bool] { state.withLock { $0.neverSentDeletesOnMainThread } }
+    func deleteNeverSent(where matches: (String) -> Bool) throws {
+        let onMain = pthread_main_np() != 0
+        state.withLock { $0.neverSentDeletesOnMainThread.append(onMain) }
+    }
 
     var isOpen: Bool {
         get { state.withLock { $0.isOpen } }

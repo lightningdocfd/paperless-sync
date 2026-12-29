@@ -149,7 +149,7 @@ extension SyncEngine {
     private func skipIfFolderRemoved(_ item: QueueItem) async -> SyncItemResult? {
         guard !isSettledRow(item) else { return nil }
         let removed = await removedFoldersNow()
-        return cancelRemoved([item], in: removed, debounce: 0).isEmpty ? nil : .skipped("Watch folder removed")
+        return await cancelRemoved([item], in: removed, debounce: 0).isEmpty ? nil : .skipped("Watch folder removed")
     }
 
     /// Scans and file events never queue a symlink, so one met here replaced the file or a folder after it was queued.
