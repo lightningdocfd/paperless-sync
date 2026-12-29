@@ -4,7 +4,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- **Allow Self-Signed Certificates** now applies to the Primary URL only. The Secondary URL needs a certificate macOS trusts, or one that matches the pinned fingerprint if pinning is on.
+- **Allow Self-Signed Certificates** now applies to the Primary URL only, and only when it starts with `https://`. The Secondary URL needs a certificate macOS trusts, or one that matches the pinned fingerprint if pinning is on.
 
 ## 1.1.1 - 2026-12-28
 

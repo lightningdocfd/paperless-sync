@@ -56,7 +56,7 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 
 **Reliable uploading**
 - Token or username and password sign-in, an optional second server address for when you are away
-  from home, custom headers, self-signed certificate support (Primary URL only) and certificate pinning (by certificate or public-key fingerprint)
+  from home, custom headers, self-signed certificate support (`https://` Primary URL only) and certificate pinning (by certificate or public-key fingerprint)
 - Automatic retry with back-off, and a circuit breaker that stops hammering a server that is down
 - When the server is simply unreachable, uploads wait quietly instead of counting as failures
 - Optional post-upload action: keep the original, move it to an archive folder, or move it to the Trash

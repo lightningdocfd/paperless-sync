@@ -255,7 +255,7 @@ func testPaperlessConnection(
 ///
 /// Behaviour matrix:
 /// - `pinnedSHA256` non-empty  → compare leaf-cert and public-key SHA-256; cancel if neither matches.
-/// - `selfSignedURL` host/port → accept any certificate via `useCredential`; other hosts are validated.
+/// - `selfSignedURL` (https only) host/port → accept any certificate; other hosts are validated.
 /// - neither set               → fall through to system validation.
 ///
 /// Also refuses cross-origin redirects. This delegate backs the session that carries every
@@ -274,7 +274,7 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
 
     /// True when the challenge comes from the one host and port allowed to present any certificate.
     private func allowsSelfSigned(_ space: URLProtectionSpace) -> Bool {
-        guard let url = selfSignedURL, let host = url.host else { return false }
+        guard let url = selfSignedURL, url.scheme?.lowercased() == "https", let host = url.host else { return false }
         return space.host.caseInsensitiveCompare(host) == .orderedSame && space.port == url.port ?? 443
     }
 

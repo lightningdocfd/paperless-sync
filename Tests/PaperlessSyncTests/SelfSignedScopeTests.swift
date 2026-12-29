@@ -32,14 +32,16 @@ struct SelfSignedScopeTests {
         func cancel(_ challenge: URLAuthenticationChallenge) {}
     }
 
-    private func disposition(host: String, port: Int) throws -> URLSession.AuthChallengeDisposition? {
+    private func disposition(
+        host: String, port: Int, primary: String = "https://Paperless.lan:8443/docs"
+    ) throws -> URLSession.AuthChallengeDisposition? {
         let cert = try #require(SecCertificateCreateWithData(nil, Self.certificate as CFData))
         var trust: SecTrust?
         SecTrustCreateWithCertificates(cert, SecPolicyCreateBasicX509(), &trust)
         let challenge = URLAuthenticationChallenge(
             protectionSpace: Space(host: host, port: port, trust: try #require(trust)),
             proposedCredential: nil, previousFailureCount: 0, failureResponse: nil, error: nil, sender: Sender())
-        let delegate = PinningSessionDelegate(pinnedSHA256: "", selfSignedURL: URL(string: "https://Paperless.lan:8443/docs"))
+        let delegate = PinningSessionDelegate(pinnedSHA256: "", selfSignedURL: URL(string: primary))
         var result: URLSession.AuthChallengeDisposition?
         delegate.urlSession(.shared, didReceive: challenge) { disposition, _ in result = disposition }
         return result
@@ -52,6 +54,15 @@ struct SelfSignedScopeTests {
     @Test(arguments: [("paperless.example.com", 8443), ("paperless.lan", 443)])
     func otherAddressesAreValidatedBySystem(host: String, port: Int) throws {
         #expect(try disposition(host: host, port: port) == .performDefaultHandling)
+    }
+
+    @Test(arguments: [("http://paperless.lan", 443), ("http://paperless.lan:8443", 8443)])
+    func httpPrimaryGrantsNoException(primary: String, port: Int) throws {
+        #expect(try disposition(host: "paperless.lan", port: port, primary: primary) == .performDefaultHandling)
+    }
+
+    @Test func primarySchemeAndDefaultPortAreRecognised() throws {
+        #expect(try disposition(host: "paperless.lan", port: 443, primary: "HTTPS://paperless.lan") == .useCredential)
     }
 
     @Test @MainActor func selfSignedURLFollowsPrimaryAndToggle() {

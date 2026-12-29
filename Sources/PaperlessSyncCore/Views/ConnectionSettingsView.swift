@@ -339,7 +339,7 @@ private struct TLSSection: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
                     Text("""
-                    Accepts any certificate presented at the Primary URL, including one an attacker \
+                    Accepts any certificate presented at an https:// Primary URL, including one an attacker \
                     controls. Only enable this for a server you trust on a network you control. \
                     The Secondary URL is not affected.
                     """)
