@@ -328,7 +328,15 @@ enum SyncRouting {
         guard !normalizedPattern.isEmpty else { return false }
 
         if normalizedPattern.contains("*") || normalizedPattern.contains("?") {
-            return fnmatch(normalizedPattern, value, FNM_CASEFOLD) == 0
+            // Same bounds and Unicode folding as exclusion patterns; an unsafe pattern matches nothing.
+            let glob = ExclusionEvaluator.collapsingStarRuns(normalizedPattern)
+            guard ExclusionEvaluator.validationError(forPattern: glob) == nil,
+                  ExclusionEvaluator.storedStarCountError(glob) == nil else { return false }
+            return fnmatch(
+                glob.lowercased().precomposedStringWithCanonicalMapping,
+                value.lowercased().precomposedStringWithCanonicalMapping,
+                FNM_CASEFOLD
+            ) == 0
         }
 
         return value.localizedCaseInsensitiveContains(normalizedPattern)
