@@ -42,6 +42,10 @@ extension DiagnosticsRedactionTests {
 
     func testCustomHeaderNamesAreNotExported() throws {
         let harness = try makeHarness()
+        defer {
+            harness.connectionSettings.primaryHeaders = [:]
+            harness.connectionSettings.secondaryHeaders = [:]
+        }
         harness.connectionSettings.primaryHeaders = ["X-Acmecorp-Gate": "value"]
         harness.connectionSettings.secondaryHeaders = ["X-Initech-Key": "value"]
 
