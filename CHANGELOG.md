@@ -4,7 +4,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- Tag, correspondent and document type patterns with `*` or `?` now match accented file names however the accents are encoded (for example, files copied from a network share), and ignore the case of accented letters. A pattern with more than 64 `*` or longer than 1,024 characters now matches nothing.
+- Tag, correspondent and document type patterns with `*` or `?` that contain accented letters, such as `Café*`, now match accented file names (before, a typed `Café*` matched none of them), and ignore the case of accented letters. An unaccented letter before a wildcard no longer matches its accented form: `Cafe*` no longer matches `Café-invoice.pdf`, so use `Café*`, or `Caf*` for both. A pattern with more than 64 `*` or longer than 1,024 characters now matches nothing.
 
 ## 1.1.1 - 2026-12-28
 

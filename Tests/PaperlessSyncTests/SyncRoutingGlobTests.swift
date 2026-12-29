@@ -28,6 +28,13 @@ final class SyncRoutingGlobTests: XCTestCase {
         XCTAssertEqual(decide(pattern: "Jalapen\u{0303}o*", fileName: "Jalape\u{00F1}o-invoice.pdf"), matched)
     }
 
+    func testUnaccentedLetterBeforeWildcardDoesNotMatchAccentedName() {
+        for fileName in ["Caf\u{00E9}-invoice.pdf", "Cafe\u{0301}-invoice.pdf"] {
+            XCTAssertEqual(decide(pattern: "Cafe*", fileName: fileName), unmatched)
+            XCTAssertEqual(decide(pattern: "Caf*", fileName: fileName), matched)
+        }
+    }
+
     func testGlobIgnoresCaseOfAccentedLetters() {
         XCTAssertEqual(decide(pattern: "CAF\u{00C9}*", fileName: "caf\u{00E9}-invoice.pdf"), matched)
     }
