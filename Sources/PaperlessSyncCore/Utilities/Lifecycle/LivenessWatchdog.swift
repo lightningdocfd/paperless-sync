@@ -107,9 +107,6 @@ actor LivenessWatchdog {
     /// tests can drive it deterministically with an injected clock instead of waiting on real
     /// time.
     func checkOnce() async {
-        let asleep = timeAsleep()
-        let slept = max(0, asleep - lastTimeAsleep)
-        lastTimeAsleep = asleep
         let supposedToRun = await isSupposedToRun()
         guard !stopped, !Task.isCancelled else { return }
         guard supposedToRun else {
@@ -124,6 +121,10 @@ actor LivenessWatchdog {
 
         let lastStart = await lastCycleStart()
         guard !stopped, !Task.isCancelled else { return }
+        // Sampled after the last await, so a sleep while this tick was suspended is counted.
+        let asleep = timeAsleep()
+        let slept = max(0, asleep - lastTimeAsleep)
+        lastTimeAsleep = asleep
         var reference = max(lastStart ?? createdAt, supposedToRunSince)
         if slept > 0 {
             // Move the reference past the sleep, so only silence while awake counts.

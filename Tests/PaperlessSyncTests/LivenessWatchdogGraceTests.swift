@@ -116,4 +116,42 @@ struct LivenessWatchdogGraceTests {
         #expect(await recorder.transitions == [true])
         #expect(await recorder.restarts == 1)
     }
+
+    /// The Mac can sleep while a tick is suspended at either await.
+    @Test(arguments: [true, false])
+    func sleepDuringASuspendedTickDoesNotCountAsSilence(sleepsInLastCycleStart: Bool) async {
+        let clock = Box(Date(timeIntervalSince1970: 1_000_000))
+        let asleep = Box<TimeInterval>(0)
+        let recorder = Recorder()
+        let sleepOnce: @Sendable () -> Void = {
+            guard asleep.value == 0 else { return }
+            clock.advance(10_000)
+            asleep.value = 10_000
+        }
+        let watchdog = LivenessWatchdog(
+            staleThreshold: 100,
+            now: { clock.value },
+            timeAsleep: { asleep.value },
+            lastCycleStart: {
+                if sleepsInLastCycleStart { sleepOnce() }
+                return nil
+            },
+            isSupposedToRun: {
+                if !sleepsInLastCycleStart { sleepOnce() }
+                return true
+            },
+            setStalled: { value in await recorder.stalled(value) },
+            attemptRestart: { await recorder.restart() }
+        )
+
+        clock.advance(60)
+        await watchdog.checkOnce()
+        #expect(await recorder.transitions.isEmpty, "sleep in mid-tick must not count as stall time")
+        #expect(await recorder.restarts == 0)
+
+        // The sleep is counted once: 60s awake before it plus 45s after it trips the watchdog.
+        clock.advance(45)
+        await watchdog.checkOnce()
+        #expect(await recorder.transitions == [true])
+    }
 }
