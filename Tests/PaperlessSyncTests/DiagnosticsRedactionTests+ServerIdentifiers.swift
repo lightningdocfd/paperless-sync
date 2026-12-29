@@ -25,9 +25,30 @@ extension DiagnosticsRedactionTests {
             let shown = redactor.text(input)
             XCTAssertFalse(shown.contains("9f3c"), shown)
             XCTAssertFalse(shown.contains("c3d4"), shown)
-            XCTAssertNotNil(shown.range(of: "sha256-[0-9a-f]{6}", options: .regularExpression), shown)
+            XCTAssertNotNil(shown.range(of: "(sha256|name)-[0-9a-f]{6}", options: .regularExpression), shown)
         }
         XCTAssertEqual(DiagnosticsRedactor(knownNames: ["256"], salt: Data([1])).text(digest), token)
+    }
+
+    func testNamesHoldingADigestAreHashedWhole() {
+        let digest = String(repeating: "a1b2c3d4", count: 8)
+        let stem = "Divorce_\(digest)_Smith"
+        let redactor = DiagnosticsRedactor(knownNames: ["\(stem).pdf", stem])
+
+        for input in ["Could not move \(stem).pdf today", "Could not move \(stem) today", "Could not move \"\(stem)\"",
+                      "Could not move '\(stem).pdf'", "Could not move /Users/x/Scans/\(stem).pdf"] {
+            let shown = redactor.text(input)
+            XCTAssertFalse(shown.contains("Divorce"), shown)
+            XCTAssertFalse(shown.contains("Smith"), shown)
+            XCTAssertFalse(shown.contains("a1b2"), shown)
+        }
+    }
+
+    func testPathHoldingADigestGetsTheSameTokenAsItsFilePath() {
+        let path = "/Users/x/Scans/scan_\(String(repeating: "a1b2c3d4", count: 8)).pdf"
+        let redactor = DiagnosticsRedactor()
+
+        XCTAssertEqual(redactor.text("Could not move \(path)"), "Could not move \(redactor.filePath(path))")
     }
 
     func testNetworkDigestIsSaltedPerExport() throws {

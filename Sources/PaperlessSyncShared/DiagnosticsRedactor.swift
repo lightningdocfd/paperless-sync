@@ -121,21 +121,33 @@ package struct DiagnosticsRedactor: Sendable {
             + knownExtensions.joined(separator: "|") + #")(?![A-Za-z0-9])"#,
         options: [.caseInsensitive])
 
-    /// The single redactor for free text: credentials, SHA-256 digests, URLs, bare hosts, then every path and filename.
+    /// The single redactor for free text: credentials, URLs, bare hosts, every path and filename, then any SHA-256 digest left.
     package func text(_ input: String) -> String {
-        // Digests go first: a known name or host inside one would split it and leave the rest readable.
-        var out = replaceDigests(in: Logger.redact(input))
+        var out = Logger.redact(input)
         out = replaceURLs(in: out)
         out = replaceHostPorts(in: out)
         for pattern in knownHostPatterns {
+            let digests = Self.digestRanges(in: out)
             out = replaceMatches(of: pattern, in: out) { match, source in
-                hostToken(Self.hostPart(source.substring(with: match.range)))
+                if Self.isInside(match.range, digests) { return source.substring(with: match.range) }
+                return hostToken(Self.hostPart(source.substring(with: match.range)))
             }
         }
         out = replacePaths(in: out)
         out = replaceKnownNames(in: out)
         out = replaceQuoted(in: out)
-        return replaceBareFilenames(in: out)
+        // Digests go last, so a name or path holding one is hashed whole.
+        return replaceDigests(in: replaceBareFilenames(in: out))
+    }
+
+    private static func digestRanges(in text: String) -> [NSRange] {
+        let full = NSRange(location: 0, length: (text as NSString).length)
+        return digestRegex?.matches(in: text, range: full).map(\.range) ?? []
+    }
+
+    /// True for a match that would cut a piece out of a digest and leave the rest readable.
+    private static func isInside(_ range: NSRange, _ digests: [NSRange]) -> Bool {
+        digests.contains { range.length < $0.length && NSIntersectionRange($0, range).length == range.length }
     }
 
     private func replaceDigests(in text: String) -> String {
@@ -156,9 +168,11 @@ package struct DiagnosticsRedactor: Sendable {
         guard let pattern = knownNamePattern, let tokens = Self.tokenRegex else { return text }
         let full = NSRange(location: 0, length: (text as NSString).length)
         let tokenRanges = tokens.matches(in: text, range: full).map(\.range)
+        let digests = Self.digestRanges(in: text)
         return replaceMatches(of: pattern, in: text) { match, source in
             let shown = source.substring(with: match.range)
-            if tokenRanges.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) { return shown }
+            if Self.isInside(match.range, digests)
+                || tokenRanges.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) { return shown }
             return "name-\(shortHash(shown.lowercased()))"
         }
     }
