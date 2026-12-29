@@ -352,6 +352,59 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
     }
 }
 
+extension RemoveWatchFolderQueueTests {
+    func testAFolderAddedThroughASymlinkedParentLeavesTheQueueAfterTheLinkBreaks() async throws {
+        let (alias, real) = try makeAliasedInbox()
+        let settings = try makeSettings(watching: [])
+        XCTAssertTrue(settings.addWatchPath(alias))
+        let saved = URL(fileURLWithPath: alias.path).path
+        defer { settings.permissionManager.removeBookmark(for: saved) }
+        try add(real.path + "/a.pdf")
+        try FileManager.default.removeItem(at: alias.deletingLastPathComponent())
+
+        await settings.removeWatchPath(saved, queue: repo).value
+
+        XCTAssertEqual(try remainingPaths(), [])
+    }
+
+    func testAFolderWatchedBeforeItsResolvedPathWasRecordedIsRecordedWhenMonitoringStarts() async throws {
+        let (alias, real) = try makeAliasedInbox()
+        let settings = try makeSettings(watching: [alias.path])
+        let monitor = makeMonitor(settings, scanner: FileScanner())
+        monitor.startMonitoring()
+        await monitor.waitForScanForTesting()
+        monitor.stopMonitoring()
+        try add(real.path + "/a.pdf")
+        try FileManager.default.removeItem(at: alias.deletingLastPathComponent())
+
+        await monitor.removeWatchFolder(alias.path).value
+
+        XCTAssertEqual(try remainingPaths(), [])
+    }
+
+    func testAKeptFolderBehindABrokenLinkKeepsItsFiles() async throws {
+        let (alias, real) = try makeAliasedInbox()
+        let settings = try makeSettings(watching: [])
+        XCTAssertTrue(settings.addWatchPath(alias))
+        let saved = URL(fileURLWithPath: alias.path).path
+        defer { settings.permissionManager.removeBookmark(for: saved) }
+        try add(real.path + "/a.pdf")
+        try FileManager.default.removeItem(at: alias.deletingLastPathComponent())
+
+        await settings.removeWatchPath(real.deletingLastPathComponent().path, queue: repo).value
+
+        XCTAssertEqual(try remainingPaths(), [real.path + "/a.pdf"])
+    }
+
+    /// An `Inbox` reached through a symlinked parent, and the same folder by its resolved path.
+    private func makeAliasedInbox() throws -> (alias: URL, real: URL) {
+        let (parent, target) = try makeAliasedFolder()
+        let real = target.appendingPathComponent("Inbox")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        return (parent.appendingPathComponent("Inbox"), real)
+    }
+}
+
 private actor Counter {
     private var count = 0
 

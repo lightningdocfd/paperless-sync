@@ -117,13 +117,6 @@ class FileMonitor {
     @ObservationIgnored private var capturedRules = ExclusionRules()
     @ObservationIgnored private var capturedWatchPaths: [String] = []
 
-    /// Whether scans may skip files whose hash matches a local `done` row.
-    var effectiveHashDedup: Bool {
-        DefaultSyncRuntimeConfigProvider.effectiveHashDedup(
-            skipDuplicates: syncSettings.skipDuplicates, enableHashDedup: syncSettings.enableHashDedup
-        )
-    }
-
     /// The cutoff of the scan that starting, or restarting after a rule change, runs.
     private(set) var lastScanThreshold: Date?
 
@@ -131,6 +124,7 @@ class FileMonitor {
         stopMonitoring()
         if let scanThreshold { lastScanThreshold = scanThreshold }
 
+        syncSettings.recordResolvedSpellings(of: syncSettings.watchPaths)
         let paths = Self.canonicalRoots(syncSettings.watchPaths)
         guard !paths.isEmpty else {
             Logger.info("No watch paths configured", log: .fileMonitor)
