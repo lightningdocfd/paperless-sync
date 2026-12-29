@@ -16,6 +16,20 @@ extension DiagnosticsRedactionTests {
         XCTAssertTrue(shown.contains("Certificate pinning mismatch"), shown)
     }
 
+    func testKnownNamesAndHostsCannotSplitAFingerprint() {
+        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
+        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["001", "256", "sha256"])
+        let token = DiagnosticsRedactor(salt: Data([1])).text(digest)
+
+        for input in ["expected \(digest), got none", "expected \"\(digest)\""] {
+            let shown = redactor.text(input)
+            XCTAssertFalse(shown.contains("9f3c"), shown)
+            XCTAssertFalse(shown.contains("c3d4"), shown)
+            XCTAssertNotNil(shown.range(of: "sha256-[0-9a-f]{6}", options: .regularExpression), shown)
+        }
+        XCTAssertEqual(DiagnosticsRedactor(knownNames: ["256"], salt: Data([1])).text(digest), token)
+    }
+
     func testNetworkDigestIsSaltedPerExport() throws {
         let harness = try makeHarness()
 

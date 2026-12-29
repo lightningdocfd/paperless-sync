@@ -104,7 +104,7 @@ package struct DiagnosticsRedactor: Sendable {
     private static let extensionRegex = try? NSRegularExpression(
         pattern: #"\.([A-Za-z][A-Za-z0-9]{0,7})(?=$|[\s:;,)\]"\x{201D}]|['\x{2019}](?![A-Za-z]))"#)
     private static let tokenRegex = try? NSRegularExpression(
-        pattern: #"\b(?:file|folder|host|url|name)-[0-9a-f]{6}(?:\.[A-Za-z0-9]{1,8})?(?![A-Za-z0-9])"#)
+        pattern: #"\b(?:file|folder|host|url|name|sha256)-[0-9a-f]{6}(?:\.[A-Za-z0-9]{1,8})?(?![A-Za-z0-9])"#)
     // Quoted text in double, curly-double, single or curly-single quotes; a single quote beside a letter is an apostrophe.
     private static let quotedRegex = try? NSRegularExpression(
         pattern: #""([^"\n]{1,200})"|\x{201C}([^\x{201D}\n]{1,200})\x{201D}"#
@@ -121,9 +121,10 @@ package struct DiagnosticsRedactor: Sendable {
             + knownExtensions.joined(separator: "|") + #")(?![A-Za-z0-9])"#,
         options: [.caseInsensitive])
 
-    /// The single redactor for free text: credentials, URLs, bare hosts, every path and filename, then SHA-256 digests.
+    /// The single redactor for free text: credentials, SHA-256 digests, URLs, bare hosts, then every path and filename.
     package func text(_ input: String) -> String {
-        var out = Logger.redact(input)
+        // Digests go first: a known name or host inside one would split it and leave the rest readable.
+        var out = replaceDigests(in: Logger.redact(input))
         out = replaceURLs(in: out)
         out = replaceHostPorts(in: out)
         for pattern in knownHostPatterns {
@@ -134,7 +135,7 @@ package struct DiagnosticsRedactor: Sendable {
         out = replacePaths(in: out)
         out = replaceKnownNames(in: out)
         out = replaceQuoted(in: out)
-        return replaceDigests(in: replaceBareFilenames(in: out))
+        return replaceBareFilenames(in: out)
     }
 
     private func replaceDigests(in text: String) -> String {
