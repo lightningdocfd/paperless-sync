@@ -82,7 +82,7 @@ extension DiagnosticsRedactionTests {
 
     func testANameRunningIntoADigestDoesNotShieldTheNamesInsideIt() {
         let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["invoice 9f", "001"], salt: Data([1]))
+        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["d4e now", "001"], salt: Data([1]))
 
         let shown = redactor.text("Could not move invoice \(digest) now")
 
