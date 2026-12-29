@@ -433,6 +433,7 @@ final class RecordingRepository: @unchecked Sendable, SyncRepositoryProtocol, Ca
         record(Update(status: .pending, note: nil, nextRetry: until.timeIntervalSince1970, incrementRetry: false))
     }
 
+    func releaseClaims(ids: [Int64], settledFor: Double) throws {}
     func setSkipped(id: Int64, reason: String) throws {
         record(Update(status: .skipped, note: reason))
     }

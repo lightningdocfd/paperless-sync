@@ -291,6 +291,8 @@ protocol SyncRepositoryProtocol: Sendable {
     /// when the fresh stat disagrees with what was stored.
     func deferWithoutRetry(id: Int64, until: Date, freshFileSize: Int64, freshFileMtime: Double?, clearFileIdentity: Bool) throws
     func setSkipped(id: Int64, reason: String) throws
+    /// Returns claimed rows that were never started to `pending`, spending no retry.
+    func releaseClaims(ids: [Int64], settledFor: Double) throws
     func resetAllFailures() throws
     func deleteItem(id: Int64) throws
     func deletePendingOrFailed(path: String) throws

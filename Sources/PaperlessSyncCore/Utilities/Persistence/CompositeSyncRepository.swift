@@ -26,6 +26,7 @@ final class CompositeSyncRepository: SyncRepositoryProtocol {
     func claimNextPendingBatch(debounce: Double, maxRetries: Int, limit: Int = 10) throws -> [QueueItem] {
         try queue.claimNextPendingBatch(debounce: debounce, maxRetries: maxRetries, limit: limit)
     }
+    func releaseClaims(ids: [Int64], settledFor: Double) throws { try queue.releaseClaims(ids: ids, settledFor: settledFor) }
     func setStatus(
         id: Int64,
         status: QueueStatus,
