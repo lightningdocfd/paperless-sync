@@ -4,7 +4,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- Clearing History, deleting failed uploads or retrying all failures no longer touches the row of a file excluded from uploads, and neither does removing or renaming the file or its folder, so an upload that fails just after you exclude its file cannot undo the exclusion.
+- Clearing History, deleting failed uploads, retrying all failures, or removing or renaming the file or its folder no longer undoes the exclusion of a file whose upload failed just after you excluded it. Clearing or deleting such a failure now also takes it out of the failed count.
 
 ## 1.1.1 - 2026-12-28
 
