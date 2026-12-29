@@ -145,6 +145,13 @@ extension SyncEngine {
         return nil
     }
 
+    /// The folder may have been removed during hashing or a server lookup, after the batch was checked.
+    private func skipIfFolderRemoved(_ item: QueueItem) async -> SyncItemResult? {
+        guard !isSettledRow(item) else { return nil }
+        let removed = await removedFoldersNow()
+        return cancelRemoved([item], in: removed, debounce: 0).isEmpty ? nil : .skipped("Watch folder removed")
+    }
+
     /// Scans and file events never queue a symlink, so one met here replaced the file or a folder after it was queued.
     private func skipSymlink(_ item: QueueItem, watchPaths: [String]) throws -> SyncItemResult? {
         guard Self.reachesThroughSymlink(item.filePath, watchPaths: watchPaths) else { return nil }
@@ -366,6 +373,8 @@ extension SyncEngine {
         if let skipped = try skipIfIneligibleAfterResume(item, maxFileSizeBytes: maxFileSizeBytes, exclusions: exclusions) {
             return skipped
         }
+
+        if let removed = await skipIfFolderRemoved(item) { return removed }
 
         let routing = decideRouting(
             item: item, uploadCfg: uploadCfg,

@@ -175,9 +175,8 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         let engine = makeEngine(settings, client: MockUploadClient())
         let config = await SettingsConfigProvider(settings: settings).currentSyncRuntimeConfig()
 
-        let claimed = try await engine.claimBatchUnlessPaused(syncCfg: config)
+        try await runCycle(engine, config: config)
 
-        XCTAssertEqual(claimed.count, 0)
         XCTAssertEqual(try remainingPaths(), [])
     }
 
@@ -188,12 +187,65 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         let stale = await SettingsConfigProvider(settings: settings).currentSyncRuntimeConfig()
         XCTAssertTrue(settings.addWatchPath(folder))
         defer { settings.permissionManager.removeBookmark(for: folder.path) }
+        try Data("test".utf8).write(to: folder.appendingPathComponent("a.pdf"))
         try add(folder.path + "/a.pdf")
         let engine = makeEngine(settings, client: MockUploadClient())
 
-        _ = try await engine.claimBatchUnlessPaused(syncCfg: stale)
+        try await runCycle(engine, config: stale)
 
         XCTAssertEqual(try remainingPaths(), [folder.path + "/a.pdf"])
+    }
+
+    func testAFolderRemovedDuringTheDuplicateLookupIsNotUploaded() async throws {
+        let folder = try makeFolder()
+        let file = folder.appendingPathComponent("a.pdf")
+        try Data("test".utf8).write(to: file)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: file.path)
+        let settings = try makeSettings(watching: [folder.path])
+        try add(file.path)
+        let items = try repo.claimNextPendingBatch(debounce: -1, maxRetries: 3, limit: 10)
+        let uploader = MockUploadClient()
+        let repo: CompositeSyncRepository = repo
+        await uploader.setOnHashCheck { await settings.removeWatchPath(folder.path, queue: repo).value }
+        let engine = makeEngine(settings, client: uploader)
+
+        _ = await engine.runUploads(
+            items: items,
+            syncCfg: makeTestRuntimeConfig(
+                watchPaths: [folder.path], enableHashDedup: true, enableServerSideDedup: true),
+            notifMode: .both)
+
+        let lookups = await uploader.liveHashChecks.count
+        let uploaded = await uploader.uploadedPaths
+        XCTAssertEqual(lookups, 1)
+        XCTAssertEqual(uploaded, [])
+        XCTAssertEqual(try remainingPaths(), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testAllowingAnExcludedFileOfARemovedFolderKeepsItExcluded() async throws {
+        let controller = IsolatedRuntime.makeController()
+        defer { controller.shutdown() }
+        let path = "/nonexistent-ps/allow/a.pdf"
+        _ = try controller.syncRepo.addFile(path, fileSize: 1, initialStatus: .skipped, skippedReason: "Empty file")
+        let id = try XCTUnwrap(try controller.syncRepo.getHistory(limit: 10).first { $0.filePath == path }).id
+        _ = try await controller.monitoringService.excludeFromUploads(ids: [id])
+        await controller.syncSettings.removeWatchPath("/nonexistent-ps/allow", queue: controller.syncRepo).value
+
+        let result = try await controller.monitoringService.allowUploads(ids: [id])
+
+        XCTAssertEqual(result.changed, 0)
+        XCTAssertEqual(result.inRemovedFolder, 1)
+        XCTAssertEqual(try controller.syncRepo.getExcludedUploads().map(\.id), [id])
+    }
+
+    /// One claim and its uploads, as a sync cycle runs them.
+    private func runCycle(_ engine: SyncEngine, config: SyncRuntimeConfig) async throws {
+        // Lets a released or just-added row pass the debounce.
+        try await Task.sleep(for: .milliseconds(20))
+        let items = try await engine.claimBatchUnlessPaused(syncCfg: config)
+        _ = await engine.runUploads(items: items, syncCfg: config, notifMode: .both)
     }
 
     func testReadingRemovedFoldersResolvesNoKeptFolder() async throws {
@@ -220,10 +272,11 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         let settings = try makeSettings(watching: [alias.path])
         let file = real.path + "/a.pdf"
         await settings.removeWatchPath(real.deletingLastPathComponent().path, queue: repo).value
+        try Data("test".utf8).write(to: URL(fileURLWithPath: file))
         try add(file)
         let engine = makeEngine(settings, client: MockUploadClient())
 
-        _ = try await engine.claimBatchUnlessPaused(syncCfg: makeTestRuntimeConfig())
+        try await runCycle(engine, config: makeTestRuntimeConfig())
 
         XCTAssertEqual(try remainingPaths(), [file])
     }

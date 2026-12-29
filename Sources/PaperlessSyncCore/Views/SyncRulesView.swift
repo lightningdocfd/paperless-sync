@@ -228,6 +228,7 @@ struct SyncRulesView: View {
         } message: { path in
             Text("""
                 \(path) will no longer be monitored, and its files still waiting to upload are removed from the queue. \
+                Files also inside another watch folder stay queued. \
                 Uploads already started are still finished, including the After Upload action. \
                 Removing the folder does not delete or move any files.
                 """)

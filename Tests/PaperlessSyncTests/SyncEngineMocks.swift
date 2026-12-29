@@ -158,6 +158,8 @@ actor MockUploadClient: PaperlessUploading {
     var uploadError: Error?
     var liveHashChecks: [(String, URL)] = []
     var hashExistsRemotely = false
+    private var onHashCheck: (@MainActor @Sendable () async -> Void)?
+    func setOnHashCheck(_ action: @escaping @MainActor @Sendable () async -> Void) { onHashCheck = action }
 
     func setUploadError(_ error: Error?) {
         uploadError = error
@@ -192,6 +194,7 @@ actor MockUploadClient: PaperlessUploading {
         hash: String, baseURL: URL, credentials: PaperlessCredentials, extraHeaders: [String: String]
     ) async throws -> Bool {
         liveHashChecks.append((hash, baseURL))
+        await onHashCheck?()
         return hashExistsRemotely
     }
 
