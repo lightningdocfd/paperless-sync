@@ -62,6 +62,35 @@ extension SyncEngine {
         }
     }
 
+    /// Whether anything has paused the engine. No suspension separates the answer from the caller acting on it.
+    private func isPausedNow() async -> Bool {
+        let pausedByManager = await pauseManager.isPaused
+        return isPauseRequested || pausedByManager
+    }
+
+    /// Claims the next batch and readies dedup for it. Claims nothing while paused.
+    func claimBatchUnlessPaused(syncCfg: SyncRuntimeConfig) async throws -> [QueueItem] {
+        if await isPausedNow() { return [] }
+        let items = try syncRepo.claimNextPendingBatch(
+            debounce: syncCfg.debounceInterval,
+            maxRetries: syncCfg.maxRetries,
+            limit: max(1, syncCfg.maxConcurrentUploads)
+        )
+        guard !items.isEmpty else { return [] }
+
+        await refreshSnapshotIfStale(syncCfg: syncCfg)
+        return items
+    }
+
+    private func releaseUnstarted(_ items: [QueueItem], debounce: Double) {
+        do {
+            try syncRepo.releaseClaims(ids: items.map(\.id), settledFor: debounce)
+        } catch {
+            // The rows stay claimed until their lease expires.
+            Logger.error("Could not release claimed files: \(error.localizedDescription)", log: .database)
+        }
+    }
+
     /// Uploads a claimed batch concurrently and tallies the outcomes.
     func runUploads(
         items: [QueueItem],
@@ -76,6 +105,12 @@ extension SyncEngine {
         // Read again: rules applied while the batch waited on the server cover it too.
         let rules = await runtimeConfigProvider.currentSyncRuntimeConfig().exclusionRules
         let exclusions = ExclusionEvaluator(rules: rules, watchRoots: syncCfg.watchPaths)
+
+        // Last check before any upload starts: Pause may have arrived since the claim, so hand the files back.
+        if await isPausedNow() {
+            releaseUnstarted(items, debounce: syncCfg.debounceInterval)
+            return BatchResult(success: 0, failed: 0, skipped: 0, authFailed: 0, accepted: 0)
+        }
 
         await withTaskGroup(of: SyncItemResult.self) { group in
             for item in items {

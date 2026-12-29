@@ -4,6 +4,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
+- Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.
 - **Settings → About** shows the version, license, source, privacy and reporting links.
 - **Check for Updates** compares with the latest GitHub release when you press it. Nothing is downloaded or installed.
 - The app bundle and each release include the license.

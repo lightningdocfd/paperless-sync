@@ -101,6 +101,8 @@ final class MockQueueRepository: @unchecked Sendable, SyncRepositoryProtocol, Ca
         state.withLock { $0.statusUpdates.append((id, QueueStatus.failed.rawValue)) }
     }
 
+    func releaseClaims(ids: [Int64], settledFor: Double) throws {}
+
     func resetAllFailures() throws {
         // Mock implementation
     }

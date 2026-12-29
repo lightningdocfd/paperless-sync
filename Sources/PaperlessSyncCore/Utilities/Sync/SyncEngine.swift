@@ -58,6 +58,8 @@ actor SyncEngine {
     let progressReporter: any SyncProgressReporting
     let circuitBreaker: CircuitBreaker
     var forceNextSync = false
+    /// Set before `setPaused` first suspends, so a cycle resuming from an await cannot act on a stale answer.
+    private(set) var isPauseRequested = false
     let pauseManager: PauseManager
     let cycleScheduler: CycleScheduler
 
@@ -215,6 +217,7 @@ actor SyncEngine {
     }
 
     func setPaused(_ paused: Bool) async {
+        isPauseRequested = paused
         if paused { forceNextSync = false }
         let applied = await pauseManager.setPaused(paused,
             circuitBreakerReset: { [weak self] in
@@ -322,14 +325,8 @@ actor SyncEngine {
             // are not uploads — they cost one GET each — so they run outside the upload task group.
             confirmationResult = await processAwaitingConfirmations(syncCfg: syncCfg, notifMode: notifMode)
 
-            let items = try syncRepo.claimNextPendingBatch(
-                debounce: syncCfg.debounceInterval,
-                maxRetries: syncCfg.maxRetries,
-                limit: max(1, syncCfg.maxConcurrentUploads)
-            )
+            let items = try await claimBatchUnlessPaused(syncCfg: syncCfg)
             guard !items.isEmpty else { return confirmationResult }
-
-            await refreshSnapshotIfStale(syncCfg: syncCfg)
 
             Logger.logSyncEvent(.cycleStart(id: cycleID))
             await progressReporter.setSyncing(true)

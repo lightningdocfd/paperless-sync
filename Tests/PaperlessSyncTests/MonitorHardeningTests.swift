@@ -37,7 +37,7 @@ private final class RecordingMonitorRepo: @unchecked Sendable, SyncRepositoryPro
     func claimNextPendingBatch(debounce: Double, maxRetries: Int, limit: Int) throws -> [QueueItem] { [] }
     func setStatus(id: Int64, status: QueueStatus, error: String?, nextRetry: Double?, incrementRetry: Bool) throws {}
     func deferWithoutRetry(id: Int64, until: Date, freshFileSize: Int64, freshFileMtime: Double?, clearFileIdentity: Bool) throws {}
-    func setSkipped(id: Int64, reason: String) throws {}
+    func setSkipped(id: Int64, reason: String) throws {}; func releaseClaims(ids: [Int64], settledFor: Double) throws {}
     func resetAllFailures() throws {}
     func deleteItem(id: Int64) throws {}
     func count(status: QueueStatus?) throws -> Int { 0 }

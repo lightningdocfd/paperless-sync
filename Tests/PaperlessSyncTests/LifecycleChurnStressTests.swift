@@ -15,7 +15,7 @@ final class LifecycleChurnStressTests: XCTestCase {
     // MARK: - (a) Pause/resume churn against 50 in-flight-capable uploads
 
     @MainActor
-    func testPauseResumeChurnLeavesEveryFileDoneExactlyOnceAndNoUploadStartsWhilePaused() async throws {
+    func testPauseResumeChurnLeavesEveryFileDoneExactlyOnceAndPicksUpNothingWhilePaused() async throws {
         let db = DatabaseManager(path: IsolatedRuntime.temporaryDatabasePath())
         try db.open()
         defer { db.close() }
@@ -33,16 +33,19 @@ final class LifecycleChurnStressTests: XCTestCase {
         await client.setDelayRangeMillis(100...500)
         let provider = MockRuntimeConfigProvider(config: makeRuntimeConfig(maxConcurrentUploads: 6))
         let engine = makeEngine(client: client, syncRepo: syncRepo, cacheRepo: cacheRepo, runtimeConfigProvider: provider)
-        await client.setPauseObserver { await engine.pauseManager.isPaused }
 
         let engineTask = Task { await engine.start() }
 
         // Toggle pause/resume 200 times at random 0-50ms intervals.
         var paused = false
+        var pickedUpWhilePaused = 0
         for _ in 0..<200 {
             paused.toggle()
             await engine.setPaused(paused)
+            let pendingBefore = try syncRepo.count(status: .pending)
             try? await Task.sleep(nanoseconds: UInt64.random(in: 0...50_000_000))
+            // Claiming a file lowers the pending count; a batch already uploading does not.
+            if paused { pickedUpWhilePaused += max(0, pendingBefore - (try syncRepo.count(status: .pending))) }
         }
         // Always end resumed so the remaining files can finish.
         await engine.setPaused(false)
@@ -61,30 +64,8 @@ final class LifecycleChurnStressTests: XCTestCase {
         let uniquePaths = Set(calls.map(\.filePath))
         XCTAssertEqual(uniquePaths.count, 50, "no file was uploaded twice")
 
-        // `pause()` is batch-granular by design, not item-granular: `start()`'s loop only checks
-        // `pauseManager.isPaused` once, before claiming a whole batch (`maxConcurrentUploads`
-        // items at a time). Once a batch is claimed, `runUploads` fires all of its items into a
-        // `withTaskGroup` together, and — because `processItem` runs on the `SyncEngine` actor and
-        // suspends at real `await` points (routing, then the mock's own actor hop) — the actor is
-        // free to interleave a concurrent `setPaused(true)` from this test's own driver in between
-        // two items of the SAME already-claimed batch. That item's `client.upload()` call then
-        // observes `isPaused == true` even though the batch it belongs to started before the pause
-        // was requested — this is the intended contract (an in-flight batch runs to completion;
-        // pause only withholds the *next* one), confirmed empirically: violations only ever land
-        // within a batch's own width (well under `maxConcurrentUploads`), never as a sustained
-        // block of uploads proceeding through a long, fully-settled pause. A regression that broke
-        // pausing entirely (e.g. `setPaused` becoming a no-op) would push this number close to
-        // `calls.count`, not leave it a small fraction of it. Repeated runs land
-        // around 10-15% (roughly one batch's width out of ~9 batches of 6); a fully-broken pause under
-        // this test's symmetric random toggling would land near 50%, so the bound is
-        // `/ 3` (33%): above the observed rate (a slow runner reaches ~24%), comfortably below what a real
-        // regression would produce.
-        let violatingCalls = calls.filter(\.observedPaused)
-        XCTAssertLessThan(
-            violatingCalls.count, calls.count / 3,
-            "far too many uploads (\(violatingCalls.count)/\(calls.count)) observed the engine paused at call "
-                + "time for this to be the expected claimed-batch-finishes race; pausing looks broken"
-        )
+        // Timing-independent: files claimed before a pause may still upload, but none may be claimed during one.
+        XCTAssertEqual(pickedUpWhilePaused, 0, "no file may be picked up while paused")
     }
 
     // MARK: - (b) Connection settings changed mid-batch

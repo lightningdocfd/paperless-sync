@@ -132,6 +132,33 @@ extension QueueRepository {
         return (selected, refusedPaths)
     }
 
+    /// Returns claimed rows that were never started to `pending`, spending no retry.
+    /// `updated_at` is dated `settledFor` seconds back, so they do not wait out the debounce a second time
+    /// and still sort as recent in History.
+    func releaseClaims(ids: [Int64], settledFor: Double) throws {
+        try dbManager.sync { db in
+            try dbManager.withTransaction(name: "release claims") {
+                let sql = """
+                UPDATE queue SET status = 'pending', claimed_at = NULL, updated_at = ?
+                WHERE id = ? AND status = 'processing'
+                """
+                var stmt: OpaquePointer?
+                guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+                    throw DatabaseError.prepareFailed
+                }
+                defer { sqlite3_finalize(stmt) }
+                let settledAt = Date().timeIntervalSince1970 - settledFor
+                for id in ids {
+                    sqlite3_reset(stmt)
+                    sqlite3_bind_double(stmt, 1, settledAt)
+                    sqlite3_bind_int64(stmt, 2, id)
+                    guard sqlite3_step(stmt) == SQLITE_DONE else { throw DatabaseError.executionFailed }
+                }
+            }
+            notifications.send()
+        }
+    }
+
     /// Resets processing items whose lease is older than `leaseTimeout` seconds.
     /// Use during normal runtime to recover from stale claims without a full reset.
     func resetExpiredLeases(leaseTimeout: Double = 600) {

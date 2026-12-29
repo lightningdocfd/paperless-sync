@@ -13,7 +13,6 @@ struct ChurnMockClientCall: Sendable {
     let filePath: String
     let url: String
     let token: String
-    let observedPaused: Bool
 }
 
 /// A `PaperlessUploading` double that always accepts the upload (mirrors `postUploadAction ==
@@ -23,15 +22,17 @@ struct ChurnMockClientCall: Sendable {
 actor ChurnMockClient: PaperlessUploading {
     private var delayRangeNanos: ClosedRange<UInt64> = 100_000_000...500_000_000
     private(set) var calls: [ChurnMockClientCall] = []
-    private var pauseObserver: (@Sendable () async -> Bool)?
+    private(set) var manifestFetches = 0
+    private var manifestHook: (@Sendable () async -> Void)?
     var shouldFail = false
 
     func setDelayRangeMillis(_ range: ClosedRange<UInt64>) {
         delayRangeNanos = (range.lowerBound * 1_000_000)...(range.upperBound * 1_000_000)
     }
 
-    func setPauseObserver(_ observer: @escaping @Sendable () async -> Bool) {
-        pauseObserver = observer
+    /// Runs `hook` once, during the next manifest fetch.
+    func setManifestHook(_ hook: @escaping @Sendable () async -> Void) {
+        manifestHook = hook
     }
 
     func setShouldFail(_ value: Bool) {
@@ -42,7 +43,14 @@ actor ChurnMockClient: PaperlessUploading {
 
     func fetchRemoteManifest(
         baseURL: URL, credentials: PaperlessCredentials, extraHeaders: [String: String]
-    ) async throws -> [String: Int] { [:] }
+    ) async throws -> [String: Int] {
+        manifestFetches += 1
+        if let run = manifestHook {
+            manifestHook = nil
+            await run()
+        }
+        return [:]
+    }
 
     func fetchRemoteTags(
         baseURL: URL, credentials: PaperlessCredentials, extraHeaders: [String: String]
@@ -63,10 +71,7 @@ actor ChurnMockClient: PaperlessUploading {
         timeout: TimeInterval?,
         progressHandler: (@Sendable (UploadProgress) -> Void)?
     ) async throws -> UploadReceipt {
-        let paused = await pauseObserver?() ?? false
-        calls.append(
-            ChurnMockClientCall(filePath: filePath, url: uploadConfig.paperlessURL, token: uploadConfig.apiToken, observedPaused: paused)
-        )
+        calls.append(ChurnMockClientCall(filePath: filePath, url: uploadConfig.paperlessURL, token: uploadConfig.apiToken))
         let delay = UInt64.random(in: delayRangeNanos)
         try? await Task.sleep(nanoseconds: delay)
         if shouldFail {
