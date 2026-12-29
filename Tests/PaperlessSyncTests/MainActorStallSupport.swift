@@ -30,6 +30,7 @@ struct MainActorStallResult {
     let totalSeconds: TimeInterval
     let maxStallSeconds: TimeInterval
     let avgGapSeconds: TimeInterval
+    let longGaps: [StallGap]
 }
 
 /// Runs `operation` while a ping `Task` records main-actor timestamps at a ~3ms cadence.
@@ -63,5 +64,8 @@ func measureMainActorStall(
         gapCount += 1
     }
     let avgGap = gapCount > 0 ? gapSum / Double(gapCount) : 0
-    return MainActorStallResult(totalSeconds: total, maxStallSeconds: maxGap, avgGapSeconds: avgGap)
+    return MainActorStallResult(
+        totalSeconds: total, maxStallSeconds: maxGap, avgGapSeconds: avgGap,
+        longGaps: StallGap.over(0.02, in: stamps, since: start)
+    )
 }

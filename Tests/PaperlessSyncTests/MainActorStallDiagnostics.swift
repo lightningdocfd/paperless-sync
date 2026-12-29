@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// A pause between two consecutive samples, placed relative to the start of the measurement.
+struct StallGap {
+    let offsetSeconds: TimeInterval
+    let durationSeconds: TimeInterval
+
+    static func over(_ threshold: TimeInterval, in stamps: [Date], since start: Date) -> [StallGap] {
+        zip(stamps, stamps.dropFirst()).compactMap { earlier, later in
+            let duration = later.timeIntervalSince(earlier)
+            guard duration > threshold else { return nil }
+            return StallGap(offsetSeconds: earlier.timeIntervalSince(start), durationSeconds: duration)
+        }
+    }
+
+    static func describe(_ gaps: [StallGap]) -> String {
+        if gaps.isEmpty { return "none" }
+        return gaps.map { "+\(Int($0.offsetSeconds * 1000))ms for \(Int($0.durationSeconds * 1000))ms" }
+            .joined(separator: ", ")
+    }
+}
+
+/// What `MainThreadStallProbe` saw during one measurement.
+struct StallProbeReport {
+    let threadGaps: [StallGap]
+    let mainQueueGaps: [StallGap]
+    let mainThreadSample: String?
+    let sampleOffsetSeconds: TimeInterval?
+
+    func log(taskPingGaps: [StallGap]) {
+        print("  (c) gaps over 20ms, main-actor task ping: \(StallGap.describe(taskPingGaps))")
+        print("  (c) gaps over 20ms, main-queue ping:      \(StallGap.describe(mainQueueGaps))")
+        print("  (c) gaps over 20ms, plain thread:         \(StallGap.describe(threadGaps))")
+        if let sampleOffsetSeconds {
+            print("  (c) `sample` started at +\(Int(sampleOffsetSeconds * 1000))ms and suspends the process; later gaps may be its own")
+        }
+        if let mainThreadSample { print("  (c) main thread sample while unresponsive:\n\(mainThreadSample)") }
+    }
+}
+
+// SAFETY: every mutable property is read and written only while `lock` is held.
+
+/// Watches from a plain thread, outside Swift concurrency, to tell three causes of a stall apart:
+/// gaps in `threadGaps` mean the whole process was not scheduled; gaps in `mainQueueGaps` alone mean the
+/// main thread was blocked; gaps in neither mean only the `Task.sleep` ping was starved.
+/// The main thread is sampled once if it stays unresponsive for `sampleAfter` seconds.
+final class MainThreadStallProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private let finished = DispatchSemaphore(value: 0)
+    private let sampleFile = FileManager.default.temporaryDirectory
+        .appendingPathComponent("stall-sample-\(UUID().uuidString).txt")
+    private var stopRequested = false
+    private var threadStamps: [Date] = []
+    private var mainStamps: [Date] = []
+    private var pingSentAt: Date?
+    private var sampler: Process?
+    private var sampledAt: Date?
+
+    func start(sampleAfter: TimeInterval) {
+        append(main: true)
+        let thread = Thread { [self] in
+            while !isStopRequested {
+                append(main: false)
+                if let waiting = pingIfIdle(), waiting > sampleAfter { sampleOnce() }
+                Thread.sleep(forTimeInterval: 0.003)
+            }
+            finished.signal()
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    /// Stops the thread and returns the gaps it saw, plus the main-thread sample if one was taken.
+    func stop(since start: Date, threshold: TimeInterval) -> StallProbeReport {
+        lock.lock(); stopRequested = true; lock.unlock()
+        finished.wait()
+        append(main: true)
+        lock.lock(); defer { lock.unlock() }
+        var sample: String?
+        if let sampler {
+            sampler.waitUntilExit()
+            sample = (try? String(contentsOf: sampleFile, encoding: .utf8)).map(Self.mainThreadSection)
+            try? FileManager.default.removeItem(at: sampleFile)
+        }
+        return StallProbeReport(
+            threadGaps: StallGap.over(threshold, in: threadStamps, since: start),
+            mainQueueGaps: StallGap.over(threshold, in: mainStamps, since: start),
+            mainThreadSample: sample,
+            sampleOffsetSeconds: sampledAt?.timeIntervalSince(start)
+        )
+    }
+
+    private var isStopRequested: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return stopRequested
+    }
+
+    private func append(main: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if main {
+            mainStamps.append(Date())
+            pingSentAt = nil
+        } else {
+            threadStamps.append(Date())
+        }
+    }
+
+    /// Posts a main-queue ping when none is outstanding, else returns how long the last one has waited.
+    private func pingIfIdle() -> TimeInterval? {
+        lock.lock(); defer { lock.unlock() }
+        if let pingSentAt { return Date().timeIntervalSince(pingSentAt) }
+        pingSentAt = Date()
+        DispatchQueue.main.async { [self] in append(main: true) }
+        return nil
+    }
+
+    private func sampleOnce() {
+        lock.lock(); defer { lock.unlock() }
+        guard sampler == nil else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        process.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "1", "-file", sampleFile.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        if (try? process.run()) != nil { (sampler, sampledAt) = (process, Date()) }
+    }
+
+    /// The first thread of `sample`'s call graph (the main thread), capped to keep the log readable.
+    private static func mainThreadSection(of report: String) -> String {
+        let lines = report.components(separatedBy: "\n").drop { !$0.hasPrefix("Call graph:") }.dropFirst()
+        let main = lines.prefix(1) + lines.dropFirst().prefix { !$0.contains(" Thread_") }
+        return main.prefix(80).joined(separator: "\n")
+    }
+}
