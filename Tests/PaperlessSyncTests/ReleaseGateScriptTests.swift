@@ -13,10 +13,12 @@ final class ReleaseGateScriptTests: XCTestCase {
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("require-ci-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // Answers `run list` with runs.1, runs.2, ... in turn, repeating the last; a missing file is an error.
+        // `run list` for ci.yml at the sha in `sha` answers runs.1, runs.2, ... repeating the last;
+        // `run view ID` answers jobs.ID. Any other call, or a missing file, is an error.
         let stub = """
         #!/bin/sh
-        if [ "$2" = view ]; then exec cat jobs; fi
+        if [ "$1 $2" = "run view" ]; then exec cat "jobs.$3"; fi
+        case "$*" in "run list --workflow ci.yml --commit $(cat sha) "*) ;; *) exit 1 ;; esac
         n=$(($(cat calls 2>/dev/null || echo 0) + 1)); echo $n > calls
         while [ $n -gt 1 ] && [ ! -f runs.$n ]; do n=$((n - 1)); done
         exec cat runs.$n
@@ -67,11 +69,12 @@ final class ReleaseGateScriptTests: XCTestCase {
     }
 
     private func gate(_ responses: [String], jobs: String = passedJobs, sha: String? = nil,
-                      wait: Int = 30, appear: Int = 30) throws -> (status: Int32, output: String) {
+                      jobsOf id: Int = 1, wait: Int = 30, appear: Int = 30) throws -> (status: Int32, output: String) {
         for (index, response) in responses.enumerated() {
             try write(response, to: "runs.\(index + 1)")
         }
-        try write(jobs, to: "jobs")
+        try write(jobs, to: "jobs.\(id)")
+        try write(sha ?? mainSHA, to: "sha")
         let script = Self.root.appendingPathComponent("scripts/require-ci.sh").path
         return try run("/bin/bash", [script, sha ?? mainSHA],
                        environment: ["CI_WAIT_SECONDS": "\(wait)", "CI_APPEAR_SECONDS": "\(appear)",
@@ -98,8 +101,12 @@ final class ReleaseGateScriptTests: XCTestCase {
     }
 
     func testTheNewestRunDecides() throws {
-        let runs = "[\(ciRun(1, "completed", "success")),\(ciRun(2, "completed", "failure"))]"
-        assertRefused(try gate([runs]), "CI run 2")
+        // Only run 2 has jobs, so passing means the gate viewed that run.
+        let fixed = "[\(ciRun(1, "completed", "failure")),\(ciRun(2, "completed", "success"))]"
+        let result = try gate([fixed], jobsOf: 2)
+        XCTAssertEqual(result.status, 0, result.output)
+        let broken = "[\(ciRun(1, "completed", "success")),\(ciRun(2, "completed", "failure"))]"
+        assertRefused(try gate([broken]), "CI run 2")
     }
 
     func testRefusesWhenNoRunOnMainExists() throws {
