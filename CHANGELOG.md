@@ -2,6 +2,11 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- Time the Mac spends asleep no longer counts toward the "Sync Stalled" warning.
+- A stalled sync loop is now detected while a folder permission or monitor error is showing.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.

@@ -220,6 +220,25 @@ final class SilentStallTests: XCTestCase {
         XCTAssertNil(controller.uiOrchestrator.pauseReason, "recovery must clear the reason, not leave it stuck")
     }
 
+    /// The engine keeps cycling under these two display-only reasons, so the watchdog must stay on.
+    @MainActor
+    func testWatchdogStillExpectsCyclesUnderDisplayOnlyPauseReasons() {
+        let fixture = SilentStallControllerFixture()
+        let controller = fixture.makeController(startBackgroundWork: true)
+        defer { controller.shutdown() }
+
+        fixture.monitor.streamCreationFailed = true
+        XCTAssertEqual(controller.pauseReasonIgnoringWatchdog(), .monitoringUnavailable)
+        XCTAssertTrue(controller.isSyncLoopExpected())
+
+        fixture.monitor.hasPermissionError = true
+        XCTAssertEqual(controller.pauseReasonIgnoringWatchdog(), .permissionDenied)
+        XCTAssertTrue(controller.isSyncLoopExpected())
+
+        controller.pause()
+        XCTAssertFalse(controller.isSyncLoopExpected())
+    }
+
     /// Unit-level companion to the wiring test above: `AppPauseStateEvaluator` is a pure function,
     /// so this pins down the priority/behavior directly without going through Combine plumbing.
     func testEvaluatorMapsMonitoringUnavailableWhenNothingElseExplainsSilence() {
