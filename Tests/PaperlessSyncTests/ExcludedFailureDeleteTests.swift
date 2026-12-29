@@ -58,4 +58,22 @@ final class ExcludedFailureDeleteTests: XCTestCase {
         try repo.resetAllFailures()
         XCTAssertEqual(try repo.getExcludedUploads().first?.status, .failed)
     }
+
+    func testRemovingTheFileKeepsTheExclusion() throws {
+        _ = try excludedThenFailed()
+        try repo.deletePendingOrFailed(path: "/tmp/excluded.pdf")
+        XCTAssertEqual(try repo.getExcludedUploads().count, 1)
+    }
+
+    func testRemovingTheFolderKeepsTheExclusion() throws {
+        _ = try excludedThenFailed()
+        try repo.deletePendingOrFailed(underDirectory: "/tmp")
+        XCTAssertEqual(try repo.getExcludedUploads().count, 1)
+    }
+
+    func testDroppingAMissingFileKeepsTheExclusion() throws {
+        let id = try excludedThenFailed()
+        try repo.deleteItem(id: id)
+        XCTAssertEqual(try repo.getExcludedUploads().count, 1)
+    }
 }
