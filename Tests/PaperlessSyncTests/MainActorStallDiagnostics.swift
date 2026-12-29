@@ -35,7 +35,9 @@ struct StallProbeReport {
         if let sampleOffsetSeconds {
             print("  (c) `sample` started at +\(Int(sampleOffsetSeconds * 1000))ms and suspends the process; later gaps may be its own")
         }
-        if let mainThreadSample { print("  (c) main thread sample while unresponsive:\n\(mainThreadSample)") }
+        if let mainThreadSample {
+            print("  (c) main thread sample, begun while unresponsive (it may run on past the stall):\n\(mainThreadSample)")
+        }
     }
 }
 
@@ -76,19 +78,29 @@ final class MainThreadStallProbe: @unchecked Sendable {
         lock.lock(); stopRequested = true; lock.unlock()
         finished.wait()
         append(main: true)
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        let running = sampler
+        lock.unlock()
         var sample: String?
-        if let sampler {
-            sampler.waitUntilExit()
-            sample = (try? String(contentsOf: sampleFile, encoding: .utf8)).map(Self.mainThreadSection)
+        if let running {
+            // Waited on unlocked: waitUntilExit spins the run loop, which may run a ping that takes the lock.
+            running.waitUntilExit()
+            sample = (try? String(contentsOf: sampleFile, encoding: .utf8)).map { Self.mainThreadSection(of: $0) }
             try? FileManager.default.removeItem(at: sampleFile)
         }
+        lock.lock(); defer { lock.unlock() }
         return StallProbeReport(
             threadGaps: StallGap.over(threshold, in: threadStamps, since: start),
             mainQueueGaps: StallGap.over(threshold, in: mainStamps, since: start),
             mainThreadSample: sample,
             sampleOffsetSeconds: sampledAt?.timeIntervalSince(start)
         )
+    }
+
+    /// Main-thread stamps so far: one from `start`, then one per ping the main queue has run.
+    var mainStampCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return mainStamps.count
     }
 
     private var isStopRequested: Bool {
@@ -126,10 +138,19 @@ final class MainThreadStallProbe: @unchecked Sendable {
         if (try? process.run()) != nil { (sampler, sampledAt) = (process, Date()) }
     }
 
-    /// The first thread of `sample`'s call graph (the main thread), capped to keep the log readable.
-    private static func mainThreadSection(of report: String) -> String {
+    /// The first thread of `sample`'s call graph (the main thread). The test-runner frames above any app code
+    /// and the load addresses are dropped, and the tree indentation becomes a depth number.
+    static func mainThreadSection(of report: String, maxLines: Int = 600) -> String {
         let lines = report.components(separatedBy: "\n").drop { !$0.hasPrefix("Call graph:") }.dropFirst()
         let main = lines.prefix(1) + lines.dropFirst().prefix { !$0.contains(" Thread_") }
-        return main.prefix(80).joined(separator: "\n")
+        let runnerImages = ["(in XCTest)", "(in XCTestCore)", "(in xctest)", "(in libXCTestSwiftSupport.dylib)", "(in dyld)"]
+        let frames = main.filter { line in !runnerImages.contains { line.contains($0) } }.map { line in
+            let branch = line.prefix { " +!:|".contains($0) }
+            let frame = line.dropFirst(branch.count)
+                .replacingOccurrences(of: #"\s+\[0x[^\]]*\]"#, with: "", options: .regularExpression)
+            return "\(max(0, branch.count - 4) / 2) \(frame)"
+        }
+        let omitted = frames.count - maxLines
+        return (frames.prefix(maxLines) + (omitted > 0 ? ["(\(omitted) more lines omitted)"] : [])).joined(separator: "\n")
     }
 }

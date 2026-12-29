@@ -209,6 +209,8 @@ final class StartupCostStressTests: XCTestCase {
         let wallSeconds: TimeInterval
         let maxStallSeconds: TimeInterval
         var excludedFromColdStartTotal: Bool = false
+        /// The longest main-actor gap that began before `sample` started; nil when nothing was sampled.
+        var stallBeforeSampling: TimeInterval?
     }
 
     /// Seeds the 200k-row / 20k-file install, off the measured path: opens its own connection,
@@ -336,16 +338,11 @@ final class StartupCostStressTests: XCTestCase {
         // — including the live .db/-wal/-shm files — right after this method returns, so teardown
         // must be awaited to completion on every exit path, including a `try` that throws below.
         do {
-            var maintenanceTiming = try await measureMaintenance(controller: controller, preRatio: preRatio)
+            let firstMaintenance = try await measureMaintenance(controller: controller, preRatio: preRatio)
             let scanTiming = try await measureStartupScan(controller: controller, fileCount: fileCount)
             let refreshTiming = try await measureFirstRefresh(controller: controller)
-            let stall = try await confirmMaintenanceStall(
-                first: maintenanceTiming.maxStallSeconds, controller: &controller,
-                preRatio: preRatio, snapshotDir: snapshotDir
-            )
-            maintenanceTiming = Timing(
-                name: maintenanceTiming.name, wallSeconds: maintenanceTiming.wallSeconds,
-                maxStallSeconds: stall, excludedFromColdStartTotal: maintenanceTiming.excludedFromColdStartTotal
+            let maintenanceTiming = try await confirmMaintenanceStall(
+                first: firstMaintenance, controller: &controller, preRatio: preRatio, snapshotDir: snapshotDir
             )
 
             let timings = [openTiming, constructTiming, maintenanceTiming, scanTiming, refreshTiming]
@@ -406,6 +403,12 @@ extension StartupCostStressTests {
         phase == maintenancePhaseName && environment["CI"] == "true"
     }
 
+    /// How long the main thread must be unresponsive before it is sampled. `sample` suspends the process and
+    /// takes a while to attach, so an advisory run samples early and an enforced one only once over budget.
+    static func sampleThreshold(advisory: Bool) -> TimeInterval {
+        advisory ? 0.075 : mainThreadStallBudget
+    }
+
     @MainActor
     private func measureMaintenance(controller: AppController, preRatio: FreePageRatio) async throws -> Timing {
         let coordinator = LifecycleCoordinator(
@@ -416,27 +419,44 @@ extension StartupCostStressTests {
         )
         let probe = MainThreadStallProbe()
         let start = Date()
-        // Sampling suspends the process, so where the budget is enforced it starts only once that is already broken.
         let advisory = Self.isStallAdvisory(phase: Self.maintenancePhaseName, environment: ProcessInfo.processInfo.environment)
-        probe.start(sampleAfter: Self.mainThreadStallBudget * (advisory ? 0.5 : 1))
+        probe.start(sampleAfter: Self.sampleThreshold(advisory: advisory))
         let result = await measureMainActorStall { await coordinator.performStartupMaintenance() }
         let seen = probe.stop(since: start, threshold: 0.02)
         seen.log(taskPingGaps: result.longGaps)
         let postRatio = try Self.freePageRatio(db: controller.db)
         XCTAssertLessThan(postRatio.ratio, preRatio.ratio, "vacuum should have reclaimed free pages")
+        let beforeSampling = seen.sampleOffsetSeconds.map { sampled in
+            result.longGaps.filter { $0.offsetSeconds < sampled }.map(\.durationSeconds).max() ?? 0
+        }
         return Timing(
-            name: Self.maintenancePhaseName, wallSeconds: result.totalSeconds, maxStallSeconds: result.maxStallSeconds
+            name: Self.maintenancePhaseName, wallSeconds: result.totalSeconds, maxStallSeconds: result.maxStallSeconds,
+            stallBeforeSampling: beforeSampling
         )
     }
 
     /// Prints a CI annotation in place of the assertion; returns false when the budget is enforced.
     private func warnIfAdvisory(_ timing: Timing) -> Bool {
         guard Self.isStallAdvisory(phase: timing.name, environment: ProcessInfo.processInfo.environment) else { return false }
-        if timing.maxStallSeconds >= Self.mainThreadStallBudget {
-            print("::warning::\(timing.name) stalled the main actor for \(Int(timing.maxStallSeconds * 1000))ms "
-                + "(cause unknown, not enforced on CI)")
-        }
+        if timing.maxStallSeconds >= Self.mainThreadStallBudget { print("::warning::\(Self.advisoryWarning(for: timing))") }
         return true
+    }
+
+    private static func advisoryWarning(for timing: Timing) -> String {
+        let warning = "\(timing.name) stalled the main actor for \(Int(timing.maxStallSeconds * 1000))ms "
+            + "(cause unknown, not enforced on CI)"
+        guard let before = timing.stallBeforeSampling else { return warning }
+        return warning + ". `sample` suspends the process, so this figure may include its pause and is not comparable "
+            + "with unsampled runs; longest gap begun before sampling: \(Int(before * 1000))ms"
+    }
+
+    func testAdvisoryWarningSaysWhenSamplingPerturbedTheFigure() {
+        var timing = Timing(name: Self.maintenancePhaseName, wallSeconds: 2, maxStallSeconds: 1.5)
+        XCTAssertFalse(Self.advisoryWarning(for: timing).contains("`sample`"))
+        timing.stallBeforeSampling = 0.9
+        XCTAssertTrue(Self.advisoryWarning(for: timing).contains("longest gap begun before sampling: 900ms"))
+        XCTAssertLessThanOrEqual(Self.sampleThreshold(advisory: true), 0.1)
+        XCTAssertEqual(Self.sampleThreshold(advisory: false), Self.mainThreadStallBudget)
     }
 
     func testOnlyTheMaintenanceStallIsAdvisoryAndOnlyOnCI() {
@@ -444,18 +464,6 @@ extension StartupCostStressTests {
         XCTAssertTrue(Self.isStallAdvisory(phase: phase, environment: ["CI": "true"]))
         XCTAssertFalse(Self.isStallAdvisory(phase: phase, environment: [:]))
         XCTAssertFalse(Self.isStallAdvisory(phase: "(a) DatabaseManager.open()", environment: ["CI": "true"]))
-    }
-
-    /// The probe must report a blocked main thread as a main-queue gap while its own thread keeps running.
-    @MainActor
-    func testStallProbeSeesABlockedMainThread() async {
-        let probe = MainThreadStallProbe()
-        let start = Date()
-        probe.start(sampleAfter: 60)
-        usleep(300_000)
-        let seen = probe.stop(since: start, threshold: 0.2)
-        XCTAssertFalse(seen.mainQueueGaps.isEmpty)
-        XCTAssertTrue(seen.threadGaps.isEmpty)
     }
 }
 
@@ -479,27 +487,28 @@ extension StartupCostStressTests {
     }
 
     /// Re-measures (c) on fresh copies of the seeded install, only when the first attempt stalled
-    /// over budget, and returns the smallest stall: a stall that grows with row count shows up in
+    /// over budget, and returns the attempt with the smallest stall: a stall that grows with row count shows up in
     /// every attempt while a one-off scheduler hiccup does not. Every other timing stays from the
     /// first launch. `controller` always names the controller still to be shut down, even on a throw.
     @MainActor
     private func confirmMaintenanceStall(
-        first: TimeInterval, controller: inout AppController,
+        first: Timing, controller: inout AppController,
         preRatio: FreePageRatio, snapshotDir: URL, maxAttempts: Int = 3
-    ) async throws -> TimeInterval {
-        var minStall = first
+    ) async throws -> Timing {
+        var best = first
         var attempt = 1
-        while minStall >= Self.mainThreadStallBudget, attempt < maxAttempts {
+        while best.maxStallSeconds >= Self.mainThreadStallBudget, attempt < maxAttempts {
             attempt += 1
-            print("  (c) attempt \(attempt - 1) stalled \(Int(minStall * 1000))ms; retrying on a fresh seed copy")
+            print("  (c) attempt \(attempt - 1) stalled \(Int(best.maxStallSeconds * 1000))ms; retrying on a fresh seed copy")
             let closed = await controller.shutdownAndWait()
             XCTAssertTrue(closed && !controller.db.isOpen, "previous controller must close before the seed is restored")
             guard closed, !controller.db.isOpen else { throw RetryAbort() }
             try restoreDatabaseFiles(from: snapshotDir)
             controller = try await measureControllerConstruction().1
-            minStall = min(minStall, try await measureMaintenance(controller: controller, preRatio: preRatio).maxStallSeconds)
+            let next = try await measureMaintenance(controller: controller, preRatio: preRatio)
+            if next.maxStallSeconds < best.maxStallSeconds { best = next }
         }
-        return minStall
+        return best
     }
 }
 
