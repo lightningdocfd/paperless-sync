@@ -207,10 +207,19 @@ final class StartupCostStressTests: XCTestCase {
     fileprivate struct Timing {
         let name: String
         let wallSeconds: TimeInterval
-        let maxStallSeconds: TimeInterval
+        var maxStallSeconds: TimeInterval
         var excludedFromColdStartTotal: Bool = false
-        /// The longest main-actor gap that began before `sample` started; nil when nothing was sampled.
+        /// The longest main-actor gap, counted only up to when `sample` started; nil when nothing was sampled.
         var stallBeforeSampling: TimeInterval?
+
+        /// Takes a retry's stall figures if its stall was smaller; everything else stays from this attempt.
+        func takingSmallerStall(from retry: Timing) -> Timing {
+            guard retry.maxStallSeconds < maxStallSeconds else { return self }
+            var merged = self
+            merged.maxStallSeconds = retry.maxStallSeconds
+            merged.stallBeforeSampling = retry.stallBeforeSampling
+            return merged
+        }
     }
 
     /// Seeds the 200k-row / 20k-file install, off the measured path: opens its own connection,
@@ -426,13 +435,16 @@ extension StartupCostStressTests {
         seen.log(taskPingGaps: result.longGaps)
         let postRatio = try Self.freePageRatio(db: controller.db)
         XCTAssertLessThan(postRatio.ratio, preRatio.ratio, "vacuum should have reclaimed free pages")
-        let beforeSampling = seen.sampleOffsetSeconds.map { sampled in
-            result.longGaps.filter { $0.offsetSeconds < sampled }.map(\.durationSeconds).max() ?? 0
-        }
+        let beforeSampling = seen.sampleOffsetSeconds.map { Self.longestElapsed(of: result.longGaps, at: $0) }
         return Timing(
             name: Self.maintenancePhaseName, wallSeconds: result.totalSeconds, maxStallSeconds: result.maxStallSeconds,
             stallBeforeSampling: beforeSampling
         )
+    }
+
+    /// The longest any gap had lasted by `offset`; gaps that began later do not count.
+    private static func longestElapsed(of gaps: [StallGap], at offset: TimeInterval) -> TimeInterval {
+        gaps.filter { $0.offsetSeconds < offset }.map { min($0.durationSeconds, offset - $0.offsetSeconds) }.max() ?? 0
     }
 
     /// Prints a CI annotation in place of the assertion; returns false when the budget is enforced.
@@ -447,16 +459,37 @@ extension StartupCostStressTests {
             + "(cause unknown, not enforced on CI)"
         guard let before = timing.stallBeforeSampling else { return warning }
         return warning + ". `sample` suspends the process, so this figure may include its pause and is not comparable "
-            + "with unsampled runs; longest gap begun before sampling: \(Int(before * 1000))ms"
+            + "with unsampled runs; at least \(Int(before * 1000))ms of a stall had elapsed when sampling started"
     }
 
     func testAdvisoryWarningSaysWhenSamplingPerturbedTheFigure() {
         var timing = Timing(name: Self.maintenancePhaseName, wallSeconds: 2, maxStallSeconds: 1.5)
         XCTAssertFalse(Self.advisoryWarning(for: timing).contains("`sample`"))
         timing.stallBeforeSampling = 0.9
-        XCTAssertTrue(Self.advisoryWarning(for: timing).contains("longest gap begun before sampling: 900ms"))
+        XCTAssertTrue(Self.advisoryWarning(for: timing).contains("at least 900ms of a stall had elapsed when sampling started"))
         XCTAssertLessThanOrEqual(Self.sampleThreshold(advisory: true), 0.1)
         XCTAssertEqual(Self.sampleThreshold(advisory: false), Self.mainThreadStallBudget)
+    }
+
+    func testStallBeforeSamplingStopsAtTheSample() {
+        let gaps = [
+            StallGap(offsetSeconds: 0.01, durationSeconds: 0.05),
+            StallGap(offsetSeconds: 0.1, durationSeconds: 0.4),
+            StallGap(offsetSeconds: 0.6, durationSeconds: 0.9)
+        ]
+        XCTAssertEqual(Self.longestElapsed(of: gaps, at: 0.18), 0.08, accuracy: 0.0001)
+        XCTAssertEqual(Self.longestElapsed(of: gaps, at: 0.055), 0.045, accuracy: 0.0001)
+        XCTAssertEqual(Self.longestElapsed(of: gaps, at: 0.005), 0)
+    }
+
+    func testARetryReplacesOnlyTheStallFigures() {
+        let first = Timing(name: "first", wallSeconds: 3, maxStallSeconds: 1.5, stallBeforeSampling: 0.9)
+        let faster = Timing(name: "retry", wallSeconds: 0.5, maxStallSeconds: 0.2, stallBeforeSampling: 0.1)
+        let merged = first.takingSmallerStall(from: faster)
+        XCTAssertEqual(merged.wallSeconds, 3)
+        XCTAssertEqual(merged.maxStallSeconds, 0.2)
+        XCTAssertEqual(merged.stallBeforeSampling, 0.1)
+        XCTAssertEqual(faster.takingSmallerStall(from: first).maxStallSeconds, 0.2)
     }
 
     func testOnlyTheMaintenanceStallIsAdvisoryAndOnlyOnCI() {
@@ -487,7 +520,7 @@ extension StartupCostStressTests {
     }
 
     /// Re-measures (c) on fresh copies of the seeded install, only when the first attempt stalled
-    /// over budget, and returns the attempt with the smallest stall: a stall that grows with row count shows up in
+    /// over budget, and returns `first` with the smallest stall seen: a stall that grows with row count shows up in
     /// every attempt while a one-off scheduler hiccup does not. Every other timing stays from the
     /// first launch. `controller` always names the controller still to be shut down, even on a throw.
     @MainActor
@@ -506,7 +539,7 @@ extension StartupCostStressTests {
             try restoreDatabaseFiles(from: snapshotDir)
             controller = try await measureControllerConstruction().1
             let next = try await measureMaintenance(controller: controller, preRatio: preRatio)
-            if next.maxStallSeconds < best.maxStallSeconds { best = next }
+            best = best.takingSmallerStall(from: next)
         }
         return best
     }
