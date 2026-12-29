@@ -50,14 +50,28 @@ struct StallProbeReport {
 final class MainThreadStallProbe: @unchecked Sendable {
     private let lock = NSLock()
     private let finished = DispatchSemaphore(value: 0)
+    private let samplerExited = DispatchSemaphore(value: 0)
     private let sampleFile = FileManager.default.temporaryDirectory
         .appendingPathComponent("stall-sample-\(UUID().uuidString).txt")
+    private let sampleCommand: [String]?
+    private let sampleTimeout: TimeInterval
     private var stopRequested = false
     private var threadStamps: [Date] = []
     private var mainStamps: [Date] = []
     private var pingSentAt: Date?
     private var sampler: Process?
     private var sampledAt: Date?
+
+    /// `sampleCommand` (executable, then arguments) replaces `sample` in tests.
+    init(sampleCommand: [String]? = nil, sampleTimeout: TimeInterval = 15) {
+        self.sampleCommand = sampleCommand
+        self.sampleTimeout = sampleTimeout
+    }
+
+    var hasStartedSampling: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return sampler != nil
+    }
 
     func start(sampleAfter: TimeInterval) {
         append(main: true)
@@ -83,9 +97,11 @@ final class MainThreadStallProbe: @unchecked Sendable {
         lock.unlock()
         var sample: String?
         if let running {
-            // Waited on unlocked: waitUntilExit spins the run loop, which may run a ping that takes the lock.
-            running.waitUntilExit()
-            sample = (try? String(contentsOf: sampleFile, encoding: .utf8)).map { Self.mainThreadSection(of: $0) }
+            if awaitExit(of: running) {
+                sample = (try? String(contentsOf: sampleFile, encoding: .utf8)).map { Self.mainThreadSection(of: $0) }
+            } else {
+                sample = "sample abandoned: still running after \(sampleTimeout)s, so there is no main-thread stack"
+            }
             try? FileManager.default.removeItem(at: sampleFile)
         }
         lock.lock(); defer { lock.unlock() }
@@ -101,6 +117,14 @@ final class MainThreadStallProbe: @unchecked Sendable {
     var mainStampCount: Int {
         lock.lock(); defer { lock.unlock() }
         return mainStamps.count
+    }
+
+    /// False when the sampler outlived `sampleTimeout` and was terminated (killed if it ignored that).
+    private func awaitExit(of process: Process) -> Bool {
+        if samplerExited.wait(timeout: .now() + sampleTimeout) == .success { return true }
+        process.terminate()
+        if samplerExited.wait(timeout: .now() + 2) == .timedOut { kill(process.processIdentifier, SIGKILL) }
+        return false
     }
 
     private var isStopRequested: Bool {
@@ -131,15 +155,19 @@ final class MainThreadStallProbe: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard sampler == nil else { return }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-        process.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "1", "-file", sampleFile.path]
+        let command = sampleCommand
+            ?? ["/usr/bin/sample", "\(ProcessInfo.processInfo.processIdentifier)", "1", "-file", sampleFile.path]
+        process.executableURL = URL(fileURLWithPath: command[0])
+        process.arguments = Array(command.dropFirst())
+        process.terminationHandler = { [samplerExited] _ in samplerExited.signal() }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         if (try? process.run()) != nil { (sampler, sampledAt) = (process, Date()) }
     }
 
     /// The first thread of `sample`'s call graph (the main thread). The test-runner frames above any app code
-    /// and the load addresses are dropped, and the tree indentation becomes a depth number.
+    /// and the load addresses are dropped, and the tree indentation becomes a depth number. Samples taken inside
+    /// `stop` landed after the stall, so those frames are replaced by a count of them.
     static func mainThreadSection(of report: String, maxLines: Int = 600) -> String {
         let lines = report.components(separatedBy: "\n").drop { !$0.hasPrefix("Call graph:") }.dropFirst()
         let main = lines.prefix(1) + lines.dropFirst().prefix { !$0.contains(" Thread_") }
@@ -150,7 +178,38 @@ final class MainThreadStallProbe: @unchecked Sendable {
                 .replacingOccurrences(of: #"\s+\[0x[^\]]*\]"#, with: "", options: .regularExpression)
             return "\(max(0, branch.count - 4) / 2) \(frame)"
         }
-        let omitted = frames.count - maxLines
-        return (frames.prefix(maxLines) + (omitted > 0 ? ["(\(omitted) more lines omitted)"] : [])).joined(separator: "\n")
+        let (kept, late) = removingProbeWait(from: frames)
+        let total = frames.first.flatMap(sampleCount) ?? 0
+        let note = late > 0
+            ? ["\(late) of \(total) samples landed after the stall, in the probe's own wait; they say nothing about the cause"]
+            : []
+        let omitted = kept.count - maxLines
+        return (note + kept.prefix(maxLines) + (omitted > 0 ? ["(\(omitted) more lines omitted)"] : []))
+            .joined(separator: "\n")
+    }
+
+    /// The sample count of a "depth count symbol" line (the thread line has the same shape).
+    private static func sampleCount(_ frame: String) -> Int? {
+        let fields = frame.split(separator: " ")
+        return fields.count > 1 ? Int(fields[1]) : nil
+    }
+
+    /// Drops every `MainThreadStallProbe.stop` frame with its callees, and totals the samples they held.
+    private static func removingProbeWait(from frames: [String]) -> (kept: [String], samples: Int) {
+        var kept: [String] = []
+        var samples = 0
+        var droppingBelow: Int?
+        for frame in frames {
+            let depth = Int(frame.prefix { $0 != " " }) ?? 0
+            if let limit = droppingBelow, depth > limit { continue }
+            droppingBelow = nil
+            if frame.contains("MainThreadStallProbe.stop(") {
+                droppingBelow = depth
+                samples += sampleCount(frame) ?? 0
+            } else {
+                kept.append(frame)
+            }
+        }
+        return (kept, samples)
     }
 }

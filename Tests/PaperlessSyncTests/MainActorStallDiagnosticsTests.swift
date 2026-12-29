@@ -25,6 +25,25 @@ final class MainActorStallDiagnosticsTests: XCTestCase {
         }
     }
 
+    /// A sampler that never exits, and ignores SIGTERM, must not hold up the measurement.
+    @MainActor
+    func testStopAbandonsASamplerThatNeverExits() {
+        let probe = MainThreadStallProbe(
+            sampleCommand: ["/bin/sh", "-c", "trap '' TERM; exec /bin/sleep 120"], sampleTimeout: 0.5
+        )
+        let start = Date()
+        probe.start(sampleAfter: 0.01)
+        let deadline = Date().addingTimeInterval(30)
+        while !probe.hasStartedSampling, Date() < deadline { usleep(5_000) }
+        XCTAssertTrue(probe.hasStartedSampling)
+
+        let stopStart = Date()
+        let seen = probe.stop(since: start, threshold: 0.02)
+
+        XCTAssertLessThan(Date().timeIntervalSince(stopStart), 60)
+        XCTAssertEqual(seen.mainThreadSample?.hasPrefix("sample abandoned"), true)
+    }
+
     /// The app frames sit below dozens of test-runner frames and must survive the trimming.
     func testMainThreadSectionKeepsTheDeepestFrames() {
         let runner = (1...100).map { depth in
@@ -44,5 +63,26 @@ final class MainActorStallDiagnosticsTests: XCTestCase {
         4 12 blockingLeaf  (in PaperlessSyncPackageTests) + 4  Leaf.swift:3
         """)
         XCTAssertTrue(MainThreadStallProbe.mainThreadSection(of: report, maxLines: 1).hasSuffix("(1 more lines omitted)"))
+    }
+
+    /// Samples caught inside the probe's own `stop` are counted as late, not shown as a cause.
+    func testMainThreadSectionSetsAsideTheProbesOwnWait() {
+        let report = """
+        Call graph:
+            817 Thread_1   DispatchQueue_1: com.apple.main-thread
+            + 817 testBody()  (in Tests) + 1  [0x1]
+            +   500 MainThreadStallProbe.stop(since:threshold:)  (in Tests) + 2  [0x2]
+            +   ! 500 semaphore_wait_trap  (in libsystem_kernel.dylib) + 3  [0x3]
+            +   300 slowMaintenance()  (in Tests) + 4  [0x4]
+            +   17 MainThreadStallProbe.stop(since:threshold:)  (in Tests) + 5  [0x5]
+            +     17 mach_msg  (in libsystem_kernel.dylib) + 6  [0x6]
+        """
+
+        XCTAssertEqual(MainThreadStallProbe.mainThreadSection(of: report), """
+        517 of 817 samples landed after the stall, in the probe's own wait; they say nothing about the cause
+        0 817 Thread_1   DispatchQueue_1: com.apple.main-thread
+        1 817 testBody()  (in Tests) + 1
+        2 300 slowMaintenance()  (in Tests) + 4
+        """)
     }
 }
