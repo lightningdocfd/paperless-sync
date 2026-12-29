@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- Diagnostics exports no longer reveal custom header names or certificate fingerprints, and the Wi-Fi name is now hashed with a random value per export so it cannot be guessed from the hash.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.

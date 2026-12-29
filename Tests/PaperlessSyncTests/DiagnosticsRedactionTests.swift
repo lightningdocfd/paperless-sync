@@ -280,16 +280,7 @@ final class DiagnosticsRedactionTests: XCTestCase {
 
         XCTAssertFalse(result.json.contains(ssid), "The raw SSID is geolocatable and must never be exported")
         let masked = try XCTUnwrap(result.bundle.runtime.currentNetworkID)
-        XCTAssertTrue(masked.hasPrefix("sha256:"), "Expected a digest, got: \(masked)")
-    }
-
-    func testMaskedNetworkIDIsStableAndDistinguishesNetworks() {
-        let first = DiagnosticsExporter.maskedNetworkID("Office WiFi")
-        XCTAssertEqual(first, DiagnosticsExporter.maskedNetworkID("Office WiFi"), "Digest must be stable across reports")
-        XCTAssertNotEqual(first, DiagnosticsExporter.maskedNetworkID("Cafe WiFi"), "Different networks must stay distinguishable")
-        XCTAssertNil(DiagnosticsExporter.maskedNetworkID(nil))
-        XCTAssertNil(DiagnosticsExporter.maskedNetworkID(""))
-        XCTAssertEqual(DiagnosticsExporter.maskedNetworkID("Ethernet"), "Ethernet", "Fixed placeholder is not user data")
+        XCTAssertTrue(masked.hasPrefix("network-"), "Expected a digest, got: \(masked)")
     }
 
     // MARK: - Routing rules

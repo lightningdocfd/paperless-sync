@@ -109,8 +109,8 @@ final class ReleaseHardeningTests: XCTestCase {
         XCTAssertTrue(summary.hasAPIToken)
         XCTAssertTrue(summary.hasUsername)
         XCTAssertTrue(summary.hasPassword)
-        XCTAssertEqual(summary.primaryHeaderKeys, ["X-Api-Key"])
-        XCTAssertEqual(summary.secondaryHeaderKeys, ["CF-Secret"])
+        XCTAssertEqual(summary.primaryHeaderKeys.map { $0.hasPrefix("header-") }, [true])
+        XCTAssertEqual(summary.secondaryHeaderKeys.map { $0.hasPrefix("header-") }, [true])
     }
 
     func testDiagnosticsRedactedURLDropsSensitiveQueryItems() {
@@ -217,7 +217,7 @@ final class ReleaseHardeningTests: XCTestCase {
         XCTAssertEqual(bundle.queueHealth.totalPending, 1)
         // The diagnostics bundle is user-facing — people email it to support — so the Wi-Fi SSID
         // must not travel in it verbatim. This asserts the masking.
-        XCTAssertEqual(bundle.runtime.currentNetworkID, DiagnosticsExporter.maskedNetworkID("Office WiFi"))
+        XCTAssertEqual(bundle.runtime.currentNetworkID?.hasPrefix("network-"), true)
         XCTAssertNotEqual(bundle.runtime.currentNetworkID, "Office WiFi", "Raw SSID must never be exported")
     }
 
