@@ -458,8 +458,10 @@ extension FileMonitor {
             // debounce here, so a partial file gets the normal settle window before it is claimed.
             repeat {
                 self.resyncPending = false
+                // The startup cutoff applies, so files the user chose to skip stay skipped.
                 await self.forceScan(
-                    bypassDebounce: false, watchPaths: self.capturedWatchPaths, rules: self.capturedRules
+                    threshold: self.lastScanThreshold, bypassDebounce: false,
+                    watchPaths: self.capturedWatchPaths, rules: self.capturedRules
                 )
             } while self.resyncPending && !Task.isCancelled
             if self.resyncGeneration == generation { self.resyncTask = nil }
