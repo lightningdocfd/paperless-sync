@@ -105,14 +105,6 @@ extension DatabaseManager {
         }
     }
 
-    /// Returns when the restored file's newest queue row was recorded; for an empty queue, when the backup file was written.
-    @discardableResult
-    func restoreDatabase(from sourceUrl: URL) throws -> Date? {
-        let staged = try stageRestore(from: sourceUrl)
-        try installRestore(staged)
-        return staged.restoredUpTo
-    }
-
     /// First half of a restore: copies and checks the source beside the live file, which it does not touch.
     func stageRestore(from sourceUrl: URL) throws -> StagedRestore {
         try rejectLiveDatabaseSource(sourceUrl)
@@ -315,7 +307,7 @@ extension DatabaseManager {
         return Int(sqlite3_column_int(stmt, 0))
     }
 
-    /// Validates a restore source before `restoreDatabase` swaps it in. Every failure throws: an
+    /// Validates a restore source before a restore swaps it in. Every failure throws: an
     /// empty file, random bytes, a foreign SQLite database without the queue table, a future
     /// schema, or a failed integrity check must never reach the live database path.
     static func validateBackupFileForRestore(at sourceUrl: URL) throws {
