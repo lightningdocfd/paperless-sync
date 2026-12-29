@@ -30,7 +30,12 @@ struct WorkflowHardeningTests {
     }
 
     @Test func releaseJobsThatRunRepositoryCodeCannotWrite() throws {
-        let jobs = Self.jobs(in: try Self.workflow(".github/workflows/release.yml"))
+        let text = try Self.workflow(".github/workflows/release.yml")
+        // A job without its own block inherits the workflow-level one, so that must be exactly read-only.
+        let header = (text.components(separatedBy: "\njobs:\n").first ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(header.hasSuffix("\npermissions:\n  contents: read"))
+        let jobs = Self.jobs(in: text)
         let running = jobs.filter { $0.contains("swift test") || $0.contains("./scripts/") }
         #expect(!running.isEmpty)
         #expect(running.allSatisfy { !$0.contains(": write") })
