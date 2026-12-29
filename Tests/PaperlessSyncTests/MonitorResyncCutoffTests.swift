@@ -116,6 +116,29 @@ final class MonitorResyncCutoffTests: XCTestCase {
             "a recorded path is forgotten")
     }
 
+    /// The What to Upload preview does not call a refused file skipped: it matches what the next scan queues.
+    func testPreviewMatchesTheScanForRefusedFiles() async throws {
+        let made = try await fixture(maxRows: QueueRepository.maxQueueSize)
+        let (monitor, repo, cutoff) = (made.monitor, made.repo, made.cutoff)
+        let chosen = dir.appendingPathComponent("chosen")
+        await monitor.forceScan(watchPaths: [chosen.path])
+        // The scan restores bookmarks, of which the test has none.
+        made.permissions.accessibleFolders = [dir]
+
+        let skipped = (0..<5).map { dir.appendingPathComponent("old_\($0).pdf").path }
+        let refused = (0..<3).map { chosen.appendingPathComponent("chosen_\($0).pdf").path }
+        var candidates = ExclusionCandidates()
+        for path in skipped + refused {
+            XCTAssertTrue(candidates.add(path, newest: cutoff.addingTimeInterval(-60), limit: 100))
+        }
+        let facts = ExclusionScanFacts.gather(candidates, repository: repo, limits: ExclusionScanLimits(cutoff: cutoff))
+        XCTAssertEqual(facts.older, Set(skipped))
+
+        try repo.deleteUploads(status: .failed)
+        await monitor.forceScan(threshold: cutoff, watchPaths: [dir.path])
+        XCTAssertEqual(Set(try repo.getQueuedFileStates().keys), Set(candidates.files).subtracting(facts.older))
+    }
+
     /// Removing a watch folder forgets what the queue refused beneath it, and only that.
     func testRemovingAWatchFolderForgetsItsRefusedFiles() async throws {
         let made = try await fixture(maxRows: QueueRepository.maxQueueSize)
