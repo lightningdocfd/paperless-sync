@@ -110,12 +110,10 @@ package struct DiagnosticsRedactor: Sendable {
         pattern: #""([^"\n]{1,200})"|\x{201C}([^\x{201D}\n]{1,200})\x{201D}"#
             + #"|(?<![\p{L}\p{N}])'([^'\n]{1,200})'(?![\p{L}\p{N}])|\x{2018}([^\x{2019}\n]{1,200})\x{2019}"#)
     // A SHA-256 in hex: a certificate fingerprint can be looked up in Certificate Transparency logs.
-    // It may also start right after a token, whose last character is hex.
-    private static let digestRegex = try? NSRegularExpression(
-        pattern: #"(?:(?<![0-9A-Fa-f])|(?<=(?:file|folder|host|url|name)-[0-9a-f]{6}))"#
-            + #"[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
-    // The last pass takes any trailing 64 hex: an earlier rule can leave other hex in front of a digest.
-    private static let digestTailRegex = try? NSRegularExpression(pattern: #"[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
+    private static let digestRegex = try? NSRegularExpression(pattern: #"[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
+    // The two fingerprints in a pin mismatch line, which stored breadcrumbs may still hold.
+    private static let pinMismatchRegex = try? NSRegularExpression(
+        pattern: #"(?<=pinning mismatch): expected [^\n]*?(?= — cancelling)"#)
     private static let knownExtensions = [
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff",
         "heic", "bmp", "webp", "md", "markdown", "pages", "numbers", "key", "odt", "ods", "odp", "zip", "eml", "msg",
@@ -132,41 +130,24 @@ package struct DiagnosticsRedactor: Sendable {
         out = replaceURLs(in: out)
         out = replaceHostPorts(in: out)
         for pattern in knownHostPatterns {
-            let digests = protectedDigests(in: out)
             out = replaceMatches(of: pattern, in: out) { match, source in
-                if Self.isInside(match.range, digests) { return source.substring(with: match.range) }
-                return hostToken(Self.hostPart(source.substring(with: match.range)))
+                hostToken(Self.hostPart(source.substring(with: match.range)))
             }
         }
         out = replacePaths(in: out)
         out = replaceKnownNames(in: out)
         out = replaceQuoted(in: out)
-        // Digests go last, so a name or path holding one is hashed whole.
-        return replaceDigests(in: replaceBareFilenames(in: out))
+        // These two only remove text from what the rules above produced, so they can never unmask anything.
+        return replaceDigests(in: removePinFingerprints(in: replaceBareFilenames(in: out)))
     }
 
-    /// The digests no known host or name runs partway into; a cut digest is never hashed, so it protects nothing.
-    private func protectedDigests(in text: String) -> [NSRange] {
-        let full = NSRange(location: 0, length: (text as NSString).length)
-        let digests = Self.digestRegex?.matches(in: text, range: full).map(\.range) ?? []
-        guard !digests.isEmpty else { return [] }
-        let known = (knownHostPatterns + [knownNamePattern].compactMap { $0 })
-            .flatMap { $0.matches(in: text, range: full).map(\.range) }
-        return digests.filter { digest in
-            !known.contains { match in
-                let shared = NSIntersectionRange(digest, match).length
-                return shared > 0 && shared < match.length
-            }
-        }
-    }
-
-    /// True for a match that would cut a piece out of a digest and leave the rest readable.
-    private static func isInside(_ range: NSRange, _ digests: [NSRange]) -> Bool {
-        digests.contains { range.length < $0.length && NSIntersectionRange($0, range).length == range.length }
+    private func removePinFingerprints(in text: String) -> String {
+        guard let regex = Self.pinMismatchRegex else { return text }
+        return replaceMatches(of: regex, in: text) { _, _ in "" }
     }
 
     private func replaceDigests(in text: String) -> String {
-        guard let regex = Self.digestTailRegex else { return text }
+        guard let regex = Self.digestRegex else { return text }
         return replaceMatches(of: regex, in: text) { match, source in
             "sha256-\(shortHash(source.substring(with: match.range).lowercased()))"
         }
@@ -183,11 +164,9 @@ package struct DiagnosticsRedactor: Sendable {
         guard let pattern = knownNamePattern, let tokens = Self.tokenRegex else { return text }
         let full = NSRange(location: 0, length: (text as NSString).length)
         let tokenRanges = tokens.matches(in: text, range: full).map(\.range)
-        let digests = protectedDigests(in: text)
         return replaceMatches(of: pattern, in: text) { match, source in
             let shown = source.substring(with: match.range)
-            if Self.isInside(match.range, digests)
-                || tokenRanges.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) { return shown }
+            if tokenRanges.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) { return shown }
             return "name-\(shortHash(shown.lowercased()))"
         }
     }

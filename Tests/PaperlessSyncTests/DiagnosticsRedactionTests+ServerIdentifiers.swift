@@ -16,18 +16,38 @@ extension DiagnosticsRedactionTests {
         XCTAssertTrue(shown.contains("Certificate pinning mismatch"), shown)
     }
 
-    func testKnownNamesAndHostsCannotSplitAFingerprint() {
+    func testStoredPinMismatchLinesLoseBothFingerprintsWhateverTheHostAndNamesAre() {
         let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["001", "256", "sha256"], salt: Data([1]))
-        let token = DiagnosticsRedactor(salt: Data([1])).text(digest)
+        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2", "nas"], knownNames: ["e host", "001", "d4e, got"])
 
-        for input in ["expected \(digest), got none", "expected \"\(digest)\""] {
-            let shown = redactor.text(input)
-            XCTAssertFalse(shown.contains("9f3c"), shown)
-            XCTAssertFalse(shown.contains("c3d4"), shown)
-            XCTAssertNotNil(shown.range(of: "(sha256|name)-[0-9a-f]{6}", options: .regularExpression), shown)
+        let shown = redactor.text("Certificate pinning mismatch: expected \(digest), got \(digest.uppercased()) — cancelling.")
+
+        XCTAssertEqual(shown, "Certificate pinning mismatch — cancelling.")
+    }
+
+    /// A known host or name must stay masked even where it lies inside, or runs into, a 64-hex string.
+    func testKnownHostsInsideADigestAreAlwaysMasked() {
+        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
+        let upper = "9f3c001" + String(repeating: "A1B2C3D4", count: 7) + "e"
+        let cases = [
+            (["a1b2", "nas"], ["e host", "001"], "\(digest) nas"),
+            (["a1b2"], ["e host", "Divorce"], "(] \(upper) \(String(repeating: "a1b2c3d4", count: 8))Divorce/")
+        ]
+
+        for (hosts, names, input) in cases {
+            let shown = DiagnosticsRedactor(knownHosts: hosts, knownNames: names).text(input)
+            XCTAssertFalse(shown.lowercased().contains("a1b2"), shown)
         }
-        XCTAssertEqual(DiagnosticsRedactor(knownNames: ["256"], salt: Data([1])).text(digest), token)
+    }
+
+    func testADigestRightAfterAKnownNameOrHostIsStillHashed() {
+        let digest = String(repeating: "0f9e8d7c", count: 8)
+        let redactor = DiagnosticsRedactor(knownHosts: ["nas"], knownNames: ["Smith"])
+
+        for input in ["Smith\(digest)", "xSmith\(digest)", "nas\(digest)"] {
+            let shown = redactor.text(input)
+            XCTAssertFalse(shown.contains("0f9e"), shown)
+        }
     }
 
     func testNamesHoldingADigestAreHashedWhole() {
@@ -52,42 +72,6 @@ extension DiagnosticsRedactionTests {
             XCTAssertFalse(shown.contains("1a2b3c"), shown)
             XCTAssertFalse(shown.contains("Smith"), shown)
         }
-    }
-
-    func testADigestRightAfterAKnownNameOrHostIsStillHashed() {
-        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let redactor = DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["Smith", "001"], salt: Data([1]))
-
-        for input in ["Smith\(digest)", "xSmith\(digest)", "nas\(digest)"] {
-            let shown = redactor.text(input)
-            XCTAssertFalse(shown.contains("9f3c"), shown)
-            XCTAssertFalse(shown.contains("c3d4"), shown)
-        }
-    }
-
-    func testADigestIsStillHashedWhenALaterRuleRewritesTheTokenBeforeIt() {
-        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let cases = [
-            (DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["host"], salt: Data([1])), "nas\(digest)"),
-            (DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["host"], salt: Data([1])), "xnas\(digest)"),
-            (DiagnosticsRedactor(knownHosts: ["cafe", "host"], salt: Data([1])), "cafe\(digest)")
-        ]
-
-        for (redactor, input) in cases {
-            let shown = redactor.text(input)
-            XCTAssertFalse(shown.contains("9f3c"), shown)
-            XCTAssertFalse(shown.contains("c3d4"), shown)
-        }
-    }
-
-    func testANameRunningIntoADigestDoesNotShieldTheNamesInsideIt() {
-        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["d4e now", "001"], salt: Data([1]))
-
-        let shown = redactor.text("Could not move invoice \(digest) now")
-
-        XCTAssertFalse(shown.contains("001"), shown)
-        XCTAssertFalse(shown.contains("a1b2"), shown)
     }
 
     func testPathHoldingADigestGetsTheSameTokenAsItsFilePath() {

@@ -368,7 +368,7 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
                 completionHandler(.useCredential, URLCredential(trust: serverTrust))
             } else {
                 Logger.warning(
-                    "Certificate pinning mismatch: expected \(pinnedSHA256), got \(hexFingerprint) — cancelling.",
+                    "Certificate pinning mismatch — cancelling.",
                     log: .network
                 )
                 completionHandler(.cancelAuthenticationChallenge, nil)
