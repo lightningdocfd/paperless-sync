@@ -54,6 +54,8 @@ extension AppController {
             try await swapDatabase(from: url)
         } catch {
             lifecycleCoordinator.restoreAwaitingRescan = false
+            // A quit during the failed restore has already passed, so record what it would have recorded.
+            if hasShutDown { lifecycleCoordinator.recordRunTime() }
             await restartEngineAfterRestore(startupOwnsEngine: startupOwnsEngine)
             throw error
         }
@@ -105,8 +107,6 @@ extension AppController {
         return (threshold, { [self] in
             forget()
             syncSettings.lastRunTime = previous
-            // A quit during the failed swap has already passed, so record what it would have recorded.
-            if hasShutDown { lifecycleCoordinator.recordRunTime() }
         })
     }
 
