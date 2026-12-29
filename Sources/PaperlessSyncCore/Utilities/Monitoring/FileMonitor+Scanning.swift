@@ -4,6 +4,13 @@ import OSLog
 import PaperlessSyncShared
 
 extension FileMonitor {
+    /// Whether scans may skip files whose hash matches a local `done` row.
+    var effectiveHashDedup: Bool {
+        DefaultSyncRuntimeConfigProvider.effectiveHashDedup(
+            skipDuplicates: syncSettings.skipDuplicates, enableHashDedup: syncSettings.enableHashDedup
+        )
+    }
+
     /// Manually scans all watch paths for files.
     /// `watchPaths`/`rules` default to the live settings; stream-triggered resyncs pass the captured ones.
     func forceScan(

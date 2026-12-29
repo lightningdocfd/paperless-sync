@@ -4,7 +4,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- The automatic rescan (after macOS drops file events, or when a full queue frees up) no longer queues the existing files you chose to skip.
+- The automatic rescan (after macOS drops file events, or when a full queue frees up) no longer queues the existing files you chose to skip. Files you chose to upload that a full queue refused are still queued once it has room, unless the app quits first.
 
 ## 1.1.1 - 2026-12-28
 

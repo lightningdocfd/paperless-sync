@@ -1,52 +1,137 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 @testable import PaperlessSyncCore
+import SQLite3
 import XCTest
 
 @MainActor
 final class MonitorResyncCutoffTests: XCTestCase {
-    /// A rescan after dropped events keeps the startup cutoff: skipped files stay out, newer ones are queued.
-    func testResyncHonoursTheStartupCutoff() async throws {
+    private struct Fixture {
+        let monitor: FileMonitor
+        let repo: CompositeSyncRepository
+        let settings: SyncSettings
+        let permissions: PermissionManager
+        let cutoff: Date
+    }
+
+    private var dir = URL(fileURLWithPath: "/")
+    private var suite = ""
+
+    /// A watch folder of old files, a monitor over an in-memory queue, and a cutoff later than every file.
+    private func fixture(maxRows: Int = 0) async throws -> Fixture {
         let created = FileManager.default.temporaryDirectory.appendingPathComponent("resync-cutoff-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
         let dir = URL(fileURLWithPath: FileMonitor.canonicalRoots([created.path])[0])
-        defer { try? FileManager.default.removeItem(at: dir) }
-
+        self.dir = dir
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let chosen = dir.appendingPathComponent("chosen")
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
         for index in 0..<5 {
             try Data("%PDF-1.4 old \(index)".utf8).write(to: dir.appendingPathComponent("old_\(index).pdf"))
+        }
+        for index in 0..<3 {
+            try Data("%PDF-1.4 chosen \(index)".utf8).write(to: chosen.appendingPathComponent("chosen_\(index).pdf"))
         }
         // Creation and added-to-folder dates cannot be backdated, so the cutoff is taken after the old files exist.
         try await Task.sleep(for: .milliseconds(100))
         let cutoff = Date()
 
-        let suite = "resync-cutoff-\(UUID().uuidString)"
+        suite = "resync-cutoff-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        addTeardownBlock { [suite] in UserDefaults.standard.removePersistentDomain(forName: suite) }
         let permissionManager = PermissionManager(defaults: defaults)
         permissionManager.accessibleFolders = [dir]
         let db = DatabaseManager(path: ":memory:")
         try db.open()
+        if maxRows > 0 {
+            try db.sync { handle in
+                let sql = """
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(maxRows))
+                INSERT INTO queue (file_path, status, created_at, updated_at, file_size, file_mtime, terminal)
+                SELECT '/tmp/qfull-' || i, 'failed', 1, 1, 10, 1, 1 FROM n;
+                """
+                XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK)
+            }
+        }
         let repo = CompositeSyncRepository(dbManager: db)
+        let settings = SyncSettings(permissionManager: permissionManager, defaults: defaults)
         let monitor = FileMonitor(dependencies: FileMonitorDependencies(
-            syncSettings: SyncSettings(permissionManager: permissionManager, defaults: defaults),
-            syncRepo: repo, permissionManager: permissionManager, fileScanner: FileScanner()
+            syncSettings: settings, syncRepo: repo, permissionManager: permissionManager, fileScanner: FileScanner()
         ))
-        // Long enough for the new file to be written before the rescan walks the folder.
         monitor.resyncDelay = .milliseconds(300)
+        return Fixture(monitor: monitor, repo: repo, settings: settings, permissions: permissionManager, cutoff: cutoff)
+    }
+
+    /// Requests a rescan, adds a new file before it walks the folder, and waits for it to finish.
+    private func resync(_ monitor: FileMonitor, _ repo: CompositeSyncRepository, adding name: String) async throws {
+        let before = try repo.count(status: .pending)
+        monitor.requestResyncAfterDroppedEvents()
+        try Data("%PDF-1.4 new".utf8).write(to: dir.appendingPathComponent(name))
+        let deadline = Date().addingTimeInterval(10)
+        while try repo.count(status: .pending) == before, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        // Lets the rescan finish the folder before counting.
+        try await Task.sleep(for: .seconds(1))
+    }
+
+    /// A rescan after dropped events keeps the startup cutoff: skipped files stay out, newer ones are queued.
+    func testResyncHonoursTheStartupCutoff() async throws {
+        let made = try await fixture()
+        let (monitor, repo, cutoff) = (made.monitor, made.repo, made.cutoff)
         defer { monitor.stopMonitoring() }
 
         monitor.startMonitoring(scanThreshold: cutoff)
         await monitor.waitForScanForTesting()
         XCTAssertEqual(try repo.count(status: .pending), 0, "the startup scan skips existing files")
 
-        monitor.requestResyncAfterDroppedEvents()
-        try Data("%PDF-1.4 new".utf8).write(to: dir.appendingPathComponent("new.pdf"))
+        try await resync(monitor, repo, adding: "new.pdf")
+        XCTAssertEqual(try repo.count(status: .pending), 1, "only the file newer than the cutoff is queued")
+    }
+
+    /// Old files the user chose to upload that a full queue refused are queued once room frees; skipped ones stay out.
+    func testRoomFreedRescanQueuesRefusedFilesButNotSkippedOnes() async throws {
+        let made = try await fixture(maxRows: QueueRepository.maxQueueSize)
+        let (monitor, repo, cutoff) = (made.monitor, made.repo, made.cutoff)
+        defer { monitor.stopMonitoring() }
+        let chosen = dir.appendingPathComponent("chosen")
+        monitor.startMonitoring(scanThreshold: cutoff)
+        await monitor.waitForScanForTesting()
+        // The user chooses to upload the old files in one folder and leaves the others skipped.
+        await monitor.forceScan(threshold: nil, watchPaths: [chosen.path])
+        XCTAssertEqual(try repo.count(status: .pending), 0, "the full queue refuses the chosen files")
+
+        repo.notifications.capacity.onRoomFreed = { [weak monitor] in
+            Task { @MainActor in monitor?.requestResyncAfterDroppedEvents() }
+        }
+        try repo.deleteUploads(status: .failed)
         let deadline = Date().addingTimeInterval(10)
-        while try repo.count(status: .pending) == 0, Date() < deadline {
+        while try repo.count(status: .pending) < 3, Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
-        // Lets the rescan finish the folder before counting.
         try await Task.sleep(for: .seconds(1))
-        XCTAssertEqual(try repo.count(status: .pending), 1, "only the file newer than the cutoff is queued")
+        XCTAssertEqual(try repo.count(status: .pending), 3, "the refused files are queued, the skipped ones are not")
+        XCTAssertFalse(
+            repo.notifications.capacity.wasRefused(chosen.appendingPathComponent("chosen_0.pdf").path),
+            "a recorded path is forgotten")
+    }
+
+    /// Removing a watch folder forgets what the queue refused beneath it, and only that.
+    func testRemovingAWatchFolderForgetsItsRefusedFiles() async throws {
+        let made = try await fixture(maxRows: QueueRepository.maxQueueSize)
+        let (monitor, repo, settings, cutoff) = (made.monitor, made.repo, made.settings, made.cutoff)
+        defer { monitor.stopMonitoring() }
+        await monitor.forceScan(watchPaths: [dir.path])
+        // The scan restores bookmarks, of which the test has none.
+        made.permissions.accessibleFolders = [dir]
+        let refused = dir.appendingPathComponent("old_0.pdf").path
+        XCTAssertTrue(repo.notifications.capacity.wasRefused(refused))
+
+        monitor.startMonitoring(scanThreshold: cutoff)
+        XCTAssertTrue(repo.notifications.capacity.wasRefused(refused), "a restart keeps a watched folder's paths")
+
+        settings.removeWatchPath(dir.path)
+        monitor.startMonitoring(scanThreshold: cutoff)
+        XCTAssertFalse(repo.notifications.capacity.wasRefused(refused))
     }
 }

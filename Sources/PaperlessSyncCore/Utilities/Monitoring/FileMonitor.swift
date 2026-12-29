@@ -115,13 +115,6 @@ class FileMonitor {
     @ObservationIgnored private var capturedRules = ExclusionRules()
     @ObservationIgnored private var capturedWatchPaths: [String] = []
 
-    /// Whether scans may skip files whose hash matches a local `done` row.
-    var effectiveHashDedup: Bool {
-        DefaultSyncRuntimeConfigProvider.effectiveHashDedup(
-            skipDuplicates: syncSettings.skipDuplicates, enableHashDedup: syncSettings.enableHashDedup
-        )
-    }
-
     /// The cutoff of the scan that starting, or restarting after a rule change, runs.
     private(set) var lastScanThreshold: Date?
 
@@ -130,6 +123,7 @@ class FileMonitor {
         if let scanThreshold { lastScanThreshold = scanThreshold }
 
         let paths = Self.canonicalRoots(syncSettings.watchPaths)
+        syncRepo.notifications.capacity.forgetRefused(outside: paths)
         guard !paths.isEmpty else {
             Logger.info("No watch paths configured", log: .fileMonitor)
             onScanCompletionChanged?(true)
@@ -458,7 +452,7 @@ extension FileMonitor {
             // debounce here, so a partial file gets the normal settle window before it is claimed.
             repeat {
                 self.resyncPending = false
-                // The startup cutoff applies, so files the user chose to skip stay skipped.
+                // The startup cutoff applies, so skipped files stay out; files a full queue refused still pass it.
                 await self.forceScan(
                     threshold: self.lastScanThreshold, bypassDebounce: false,
                     watchPaths: self.capturedWatchPaths, rules: self.capturedRules
