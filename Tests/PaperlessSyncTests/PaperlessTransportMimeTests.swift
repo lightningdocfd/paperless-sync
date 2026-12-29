@@ -55,7 +55,7 @@ extension PaperlessTransportTests {
     /// .pptx files (PowerPoint, OOXML) are whitelisted and must be accepted. PPTX is a ZIP
     /// container like DOCX/XLSX above: `UploadTypeDetector` has no ZIP signature check
     /// at all, so it returns nil for the "PK\x03\x04" header and `mimeType(for:)` must fall
-    /// through past that to the UTType/extension-map path rather than treating "no magic-byte
+    /// through to the extension lookup in `UploadType` rather than treating "no magic-byte
     /// match" as a rejection.
     func testMimeType_PPTX_isAllowed() throws {
         let zipMagic: [UInt8] = [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00]
@@ -101,9 +101,8 @@ extension PaperlessTransportTests {
         XCTAssertEqual(mime, "application/vnd.oasis.opendocument.presentation")
     }
 
-    /// .rtf is whitelisted and must be accepted, resolving to "application/rtf" via the
-    /// extension map even though UTType's own `preferredMIMEType` for "public.rtf" is
-    /// "text/rtf" (not on the allowlist) — the fallback map is what actually wins here.
+    /// .rtf is whitelisted and must be accepted, resolving to "application/rtf" from its
+    /// "{\\rtf" signature.
     func testMimeType_RTF_isAllowed() throws {
         let rtfMagic: [UInt8] = Array("{\\rtf1\\ansi".utf8)
         let (url, cleanup) = try makeTempFile(name: "note.rtf", bytes: rtfMagic)

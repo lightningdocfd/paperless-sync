@@ -4,7 +4,8 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- A file is no longer uploaded only because macOS treats its extension as another name for a supported type, so a Graphviz `.dot` file is not sent as a Word document. This applies to `.dot`, `.xlt`, `.pot`, `.pps` and the like; they upload only when their contents are a type that is on. `.text` files are still uploaded as plain text.
+- A file is no longer uploaded only because macOS treats its extension as another name for a supported type, so a Graphviz `.dot` file is not sent as a Word document. This applies to `.dot`, `.xlt`, `.pot`, `.pps` and the like; they upload only when their contents are a type that is on. Real Office templates, shows and workspaces with these extensions (including `.xlw`) are no longer uploaded either; save them as `.doc`, `.xls` or `.ppt`.
+- `.text` files are still uploaded as plain text, and now follow the Text & Markdown switch instead of Other Types. If Other Types is off and Text & Markdown is on, they are now uploaded.
 
 ## 1.1.1 - 2026-12-28
 

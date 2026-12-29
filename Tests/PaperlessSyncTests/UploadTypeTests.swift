@@ -56,8 +56,10 @@ struct UploadTypeTests {
     @Test(arguments: ["dot", "xlt", "xlw", "pot", "pps", "jpe"])
     func anExtensionAliasAloneDoesNotAdmitAFile(_ ext: String) {
         #expect(UTType(filenameExtension: ext)?.preferredMIMEType.map(UploadType.allowedMIMETypes.contains) == true)
-        let verdict = UploadTypeDetector.verdict(header: Array("digraph g {}".utf8), pathExtension: ext)
-        #expect(verdict == .unsupported)
+        // Text, and the OLE2 signature of a legacy Office file, which the detector does not identify.
+        for header in [Array("digraph g {}".utf8), [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]] {
+            #expect(UploadTypeDetector.verdict(header: header, pathExtension: ext) == .unsupported)
+        }
     }
 
     @Test(arguments: ["md", "csv"])
@@ -80,7 +82,7 @@ struct UploadTypeTests {
     }
 
     @Test(arguments: [("a.js", true), ("README", true), ("a.pdf.part", true), ("v1.2", true),
-                      ("a.pdf", false), ("b.zip", false)])
+                      ("a.pdf", false), ("b.zip", false), ("a.text", false)])
     func otherTypesSkipsOnlyNamesWithNoKnownExtension(name: String, excluded: Bool) {
         #expect(Self.evaluator(skipping: [.otherTypes]).shouldExclude(path: "\(Self.root)/\(name)") == excluded)
     }
