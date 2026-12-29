@@ -21,7 +21,7 @@ final class PinningSessionDelegateRedirectTests: XCTestCase {
     }
 
     func testSameOriginRedirectReapliesAuthorizationAndCustomHeaders() throws {
-        let delegate = PinningSessionDelegate(pinnedSHA256: "", allowSelfSigned: false)
+        let delegate = PinningSessionDelegate(pinnedSHA256: "")
         let originalURL = try XCTUnwrap(URL(string: "https://paperless.example.com/api/documents/"))
         let redirectedURL = try XCTUnwrap(URL(string: "https://paperless.example.com/api/documents/?page_size=1"))
         let task = makeTask(
@@ -61,7 +61,7 @@ final class PinningSessionDelegateRedirectTests: XCTestCase {
     }
 
     func testCrossOriginRedirectIsStillRefused() throws {
-        let delegate = PinningSessionDelegate(pinnedSHA256: "", allowSelfSigned: false)
+        let delegate = PinningSessionDelegate(pinnedSHA256: "")
         let originalURL = try XCTUnwrap(URL(string: "https://paperless.example.com/api/documents/"))
         let attackerURL = try XCTUnwrap(URL(string: "https://attacker.example.com/steal"))
         let task = makeTask(url: originalURL, headers: ["Authorization": "Token real-token"])

@@ -13,12 +13,12 @@ actor PaperlessClient {
     init(
         tokenStore: any APITokenPersisting,
         pinnedSHA256: String = "",
-        allowSelfSigned: Bool = false
+        selfSignedURL: URL? = nil
     ) {
         let transport = PaperlessTransport(
             tokenStore: tokenStore,
             pinnedSHA256: pinnedSHA256,
-            allowSelfSigned: allowSelfSigned
+            selfSignedURL: selfSignedURL
         )
         self.tokenStore = tokenStore
         self.transport = transport
@@ -32,11 +32,11 @@ actor PaperlessClient {
     /// `pinnedCertificateSHA256` in Settings had no effect until the app was restarted — the old
     /// `PaperlessTransport`, with its own `URLSession` and `PinningSessionDelegate` captured at
     /// construction time, kept enforcing whatever policy was active at launch.
-    func updateTLSPolicy(pinnedSHA256: String, allowSelfSigned: Bool) {
+    func updateTLSPolicy(pinnedSHA256: String, selfSignedURL: URL?) {
         let newTransport = PaperlessTransport(
             tokenStore: tokenStore,
             pinnedSHA256: pinnedSHA256,
-            allowSelfSigned: allowSelfSigned
+            selfSignedURL: selfSignedURL
         )
         transport = newTransport
         metadataService = PaperlessMetadataService(transport: newTransport)

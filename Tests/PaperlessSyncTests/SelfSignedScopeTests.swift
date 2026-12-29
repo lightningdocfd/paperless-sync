@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+@testable import PaperlessSyncCore
+import Security
+import Testing
+
+/// Allow Self-Signed Certificates covers the primary address only, never another host or port.
+struct SelfSignedScopeTests {
+    private static let certificate = Data(base64Encoded:
+        "MIIBVzCB/qADAgECAhQOJtWK+adcvyNWHr7Oxj2ahSH/qjAKBggqhkjOPQQDAjASMRAwDgYDVQQDDAdlYy50ZXN0MB4XDTI2MTIy" +
+        "NDE0NDM1MloXDTM2MTIyMTE0NDM1MlowEjEQMA4GA1UEAwwHZWMudGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABO6MKx0y" +
+        "jUvFPyS0bZCoHV3zhPcpwMyBtyIzgQ49NEyAYuYJkKzG1o2VDE7XgKYHjgJ/m9wpdOQsQD29KmEKKyGjMjAwMB0GA1UdDgQWBBR9" +
+        "lUBx6IqTmuo8sN86FyInuxUOeDAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIQDgihWx5vwj1RMJVyxt5E3Jvyl5" +
+        "9TQPTjkestWH0ghVjQIgAQ9z/JXtn/mO7zmclKWaePKJ3QAOlW8hpZH0or/otxw=") ?? Data()
+
+    private final class Space: URLProtectionSpace, @unchecked Sendable {
+        // SAFETY: immutable after init.
+        private var trust: SecTrust?
+
+        convenience init(host: String, port: Int, trust: SecTrust) {
+            self.init(host: host, port: port, protocol: "https", realm: nil,
+                      authenticationMethod: NSURLAuthenticationMethodServerTrust)
+            self.trust = trust
+        }
+
+        override var serverTrust: SecTrust? { trust }
+    }
+
+    private final class Sender: NSObject, URLAuthenticationChallengeSender {
+        func use(_ credential: URLCredential, for challenge: URLAuthenticationChallenge) {}
+        func continueWithoutCredential(for challenge: URLAuthenticationChallenge) {}
+        func cancel(_ challenge: URLAuthenticationChallenge) {}
+    }
+
+    private func disposition(host: String, port: Int) throws -> URLSession.AuthChallengeDisposition? {
+        let cert = try #require(SecCertificateCreateWithData(nil, Self.certificate as CFData))
+        var trust: SecTrust?
+        SecTrustCreateWithCertificates(cert, SecPolicyCreateBasicX509(), &trust)
+        let challenge = URLAuthenticationChallenge(
+            protectionSpace: Space(host: host, port: port, trust: try #require(trust)),
+            proposedCredential: nil, previousFailureCount: 0, failureResponse: nil, error: nil, sender: Sender())
+        let delegate = PinningSessionDelegate(pinnedSHA256: "", selfSignedURL: URL(string: "https://Paperless.lan:8443/docs"))
+        var result: URLSession.AuthChallengeDisposition?
+        delegate.urlSession(.shared, didReceive: challenge) { disposition, _ in result = disposition }
+        return result
+    }
+
+    @Test func primaryAddressMayPresentAnyCertificate() throws {
+        #expect(try disposition(host: "paperless.lan", port: 8443) == .useCredential)
+    }
+
+    @Test(arguments: [("paperless.example.com", 8443), ("paperless.lan", 443)])
+    func otherAddressesAreValidatedBySystem(host: String, port: Int) throws {
+        #expect(try disposition(host: host, port: port) == .performDefaultHandling)
+    }
+
+    @Test @MainActor func selfSignedURLFollowsPrimaryAndToggle() {
+        let settings = ConnectionSettings(syncRepo: MockQueueRepository())
+        let original = (settings.paperlessURL, settings.allowSelfSignedCertificates)
+        defer { (settings.paperlessURL, settings.allowSelfSignedCertificates) = original }
+        settings.paperlessURL = "https://paperless.lan"
+        settings.allowSelfSignedCertificates = false
+        #expect(settings.selfSignedURL == nil)
+        settings.allowSelfSignedCertificates = true
+        #expect(settings.selfSignedURL?.host == "paperless.lan")
+    }
+}

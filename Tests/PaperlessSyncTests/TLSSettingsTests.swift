@@ -48,7 +48,7 @@ final class TLSSettingsTests: XCTestCase {
         defer { server.stop() }
 
         let client = PaperlessClient(tokenStore: NoOpClientTokenStore())
-        await client.updateTLSPolicy(pinnedSHA256: "", allowSelfSigned: true)
+        await client.updateTLSPolicy(pinnedSHA256: "", selfSignedURL: URL(string: server.baseURLString))
 
         let base = try XCTUnwrap(URL(string: server.baseURLString))
         try await client.verifyServerIdentity(baseURL: base, credentials: PaperlessCredentials(apiToken: "tok"), extraHeaders: [:])

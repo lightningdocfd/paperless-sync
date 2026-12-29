@@ -195,7 +195,7 @@ func testPaperlessConnection(
         let credentialTransport = PaperlessTransport(
             tokenStore: EphemeralTokenStore(),
             pinnedSHA256: pinnedSHA256,
-            allowSelfSigned: allowSelfSigned
+            selfSignedURL: allowSelfSigned ? url : nil
         )
         resolvedToken = try await credentialTransport.authenticateWithCredentials(
             baseURL: url,
@@ -210,7 +210,7 @@ func testPaperlessConnection(
     // uses, rather than a second, divergent implementation of the same policy.
     let connectionSession = makePinnedSession(
         pinnedSHA256: pinnedSHA256,
-        allowSelfSigned: allowSelfSigned,
+        selfSignedURL: allowSelfSigned ? url : nil,
         timeoutRequest: 10,
         timeoutResource: 10
     )
@@ -255,7 +255,7 @@ func testPaperlessConnection(
 ///
 /// Behaviour matrix:
 /// - `pinnedSHA256` non-empty  → compare leaf-cert and public-key SHA-256; cancel if neither matches.
-/// - `allowSelfSigned` true    → accept any certificate via `useCredential`.
+/// - `selfSignedURL` host/port → accept any certificate via `useCredential`; other hosts are validated.
 /// - neither set               → fall through to system validation.
 ///
 /// Also refuses cross-origin redirects. This delegate backs the session that carries every
@@ -265,11 +265,17 @@ func testPaperlessConnection(
 /// `Location`. Conforming to `URLSessionTaskDelegate` is what makes the callback fire at all.
 final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, Sendable {
     private let pinnedSHA256: String
-    private let allowSelfSigned: Bool
+    private let selfSignedURL: URL?
 
-    init(pinnedSHA256: String, allowSelfSigned: Bool) {
+    init(pinnedSHA256: String, selfSignedURL: URL? = nil) {
         self.pinnedSHA256 = pinnedSHA256
-        self.allowSelfSigned = allowSelfSigned
+        self.selfSignedURL = selfSignedURL
+    }
+
+    /// True when the challenge comes from the one host and port allowed to present any certificate.
+    private func allowsSelfSigned(_ space: URLProtectionSpace) -> Bool {
+        guard let url = selfSignedURL, let host = url.host else { return false }
+        return space.host.caseInsensitiveCompare(host) == .orderedSame && space.port == url.port ?? 443
     }
 
     enum TrustDecision: Equatable {
@@ -345,6 +351,7 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
             return
         }
 
+        let allowSelfSigned = allowsSelfSigned(challenge.protectionSpace)
         let trustDecision = Self.decision(pinnedSHA256: pinnedSHA256, allowSelfSigned: allowSelfSigned)
         if trustDecision == .reject {
             Logger.warning("Certificate pinning: configured pin is not a valid SHA-256 — cancelling.", log: .network)
@@ -385,10 +392,10 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
 
 /// Creates a URLSession with certificate pinning/self-signed support via `PinningSessionDelegate`.
 /// Degrades gracefully to system validation when both `pinnedSHA256` is empty and
-/// `allowSelfSigned` is false.
+/// `selfSignedURL` is nil.
 func makePinnedSession(
     pinnedSHA256: String,
-    allowSelfSigned: Bool,
+    selfSignedURL: URL?,
     timeoutRequest: TimeInterval,
     timeoutResource: TimeInterval
 ) -> URLSession {
@@ -396,7 +403,7 @@ func makePinnedSession(
     config.timeoutIntervalForRequest = timeoutRequest
     config.timeoutIntervalForResource = timeoutResource
     config.tlsMinimumSupportedProtocolVersion = .TLSv12
-    let delegate = PinningSessionDelegate(pinnedSHA256: pinnedSHA256, allowSelfSigned: allowSelfSigned)
+    let delegate = PinningSessionDelegate(pinnedSHA256: pinnedSHA256, selfSignedURL: selfSignedURL)
     return URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
 }
 

@@ -256,7 +256,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             let primary = await probe(primaryURLString, primaryHeaders, allowSelfSigned, pinnedSHA256)
             let secondary =
                 probeSecondary
-                ? await probe(secondaryURLString, secondaryHeaders, allowSelfSigned, pinnedSHA256)
+                ? await probe(secondaryURLString, secondaryHeaders, false, pinnedSHA256)
                 : false
 
             await MainActor.run {
@@ -372,7 +372,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
 
         let session = makePinnedSession(
             pinnedSHA256: pinnedSHA256,
-            allowSelfSigned: allowSelfSigned,
+            selfSignedURL: allowSelfSigned ? url : nil,
             timeoutRequest: 3,
             timeoutResource: 5
         )

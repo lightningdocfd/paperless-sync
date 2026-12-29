@@ -24,6 +24,11 @@ extension ConnectionSettings {
         return !InsecureHTTPPolicy.isLocalHost(url.host)
     }
 
+    /// The only address allowed to present an untrusted certificate: the primary one, when enabled.
+    var selfSignedURL: URL? {
+        allowSelfSignedCertificates ? URL(string: paperlessURL) : nil
+    }
+
     /// Switches to username/password authentication by clearing the API token, which the transport prefers when set.
     func switchToCredentialAuthentication() {
         guard !apiToken.isEmpty else { return }

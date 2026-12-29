@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- **Allow Self-Signed Certificates** now applies to the Primary URL only. The Secondary URL needs a certificate macOS trusts, or one that matches the pinned fingerprint if pinning is on.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.
