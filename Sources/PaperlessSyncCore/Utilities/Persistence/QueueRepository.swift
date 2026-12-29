@@ -136,7 +136,7 @@ final class QueueRepository: @unchecked Sendable {
             }
             if count < Self.maxQueueSize { notifications.capacity.noteRoom() }
 
-            return try dbManager.withTransaction(name: "add file") {
+            let changed = try dbManager.withTransaction(name: "add file") {
                 let backfillOnly = isPureMtimeBackfill(db: db, path: path, size: fileSize, status: initialStatus)
                 let sql = Self.upsertFileSQL
                 var stmt: OpaquePointer?
@@ -166,6 +166,8 @@ final class QueueRepository: @unchecked Sendable {
                 }
                 return false
             }
+            notifications.capacity.forget(recorded: [path])
+            return changed
         }
     }
 

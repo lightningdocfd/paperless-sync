@@ -116,6 +116,19 @@ final class MonitorResyncCutoffTests: XCTestCase {
             "a recorded path is forgotten")
     }
 
+    /// A refused path that a live event later stores is no longer owed an upload.
+    func testAddFileForgetsARefusedPathItStores() async throws {
+        let made = try await fixture(maxRows: QueueRepository.maxQueueSize)
+        let repo = made.repo
+        let path = dir.appendingPathComponent("old_0.pdf").path
+        XCTAssertThrowsError(try repo.addFile(path))
+        XCTAssertTrue(repo.notifications.capacity.wasRefused(path))
+
+        try repo.deleteUploads(status: .failed)
+        XCTAssertTrue(try repo.addFile(path))
+        XCTAssertFalse(repo.notifications.capacity.wasRefused(path))
+    }
+
     /// The What to Upload preview does not call a refused file skipped: it matches what the next scan queues.
     func testPreviewMatchesTheScanForRefusedFiles() async throws {
         let made = try await fixture(maxRows: QueueRepository.maxQueueSize)
