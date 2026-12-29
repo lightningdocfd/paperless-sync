@@ -246,6 +246,8 @@ extension SyncEngine {
     struct PostUploadContext {
         let uploadCfg: UploadConfig
         let watchPaths: [String]
+        /// Set when the original must stay where it is; recorded on the row instead of running the action.
+        var keepReason: String?
     }
 
     /// Which flavour of success a row is closed out as.

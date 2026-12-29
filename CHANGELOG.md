@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- With an After Upload action of move or trash, the original is kept when the server finishes a file without naming a document and holds no document matching it, as when Paperless-ngx splits a scan on barcodes or collates a double-sided scan. History shows why.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.
