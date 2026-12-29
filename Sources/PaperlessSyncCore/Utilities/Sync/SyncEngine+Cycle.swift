@@ -68,8 +68,10 @@ extension SyncEngine {
         return isPauseRequested || pausedByManager
     }
 
-    /// Claims the next batch and readies dedup for it. Claims nothing while paused.
+    /// Claims the next batch and readies dedup for it. Claims nothing while paused, and never a removed folder's file.
     func claimBatchUnlessPaused(syncCfg: SyncRuntimeConfig) async throws -> [QueueItem] {
+        // Before the pause check, so late rows leave the queue even while paused.
+        syncCfg.removedFolders.dropQueuedUploads(from: syncRepo)
         if await isPausedNow() { return [] }
         let items = try syncRepo.claimNextPendingBatch(
             debounce: syncCfg.debounceInterval,
@@ -102,8 +104,9 @@ extension SyncEngine {
         var skipped = 0
         var authFailed = 0
         var accepted = 0
-        // Read again: rules applied while the batch waited on the server cover it too.
-        let rules = await runtimeConfigProvider.currentSyncRuntimeConfig().exclusionRules
+        // Read again: rules applied and folders removed while the batch waited on the server cover it too.
+        let latest = await runtimeConfigProvider.currentSyncRuntimeConfig()
+        let rules = latest.exclusionRules
         let exclusions = ExclusionEvaluator(rules: rules, watchRoots: syncCfg.watchPaths)
 
         // Last check before any upload starts: Pause may have arrived since the claim, so hand the files back.
@@ -112,8 +115,16 @@ extension SyncEngine {
             return BatchResult(success: 0, failed: 0, skipped: 0, authFailed: 0, accepted: 0)
         }
 
+        let removed = latest.removedFolders
+        let cancelled = items.filter { removed.covers($0.filePath) && $0.taskID?.isEmpty != false && !$0.uploadAttempted }
+        if !cancelled.isEmpty {
+            releaseUnstarted(cancelled, debounce: syncCfg.debounceInterval)
+            removed.dropQueuedUploads(from: syncRepo)
+        }
+        let cancelledIDs = Set(cancelled.map(\.id))
+
         await withTaskGroup(of: SyncItemResult.self) { group in
-            for item in items {
+            for item in items where !cancelledIDs.contains(item.id) {
                 group.addTask {
                     await self.processItem(
                         item,

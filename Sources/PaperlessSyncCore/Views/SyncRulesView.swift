@@ -27,7 +27,6 @@ struct SyncRulesView: View {
     @State private var readability: [String: Bool] = [:]
     @State private var promptQueue = ExistingFilesPromptQueue()
     @State private var countTasks: [String: Task<Void, Never>] = [:]
-    @State private var uploadScans: [String: Task<Void, Never>] = [:]
 
     init(settings: SyncSettings, fileMonitor: FileMonitor) {
         self.settings = settings
@@ -202,9 +201,8 @@ struct SyncRulesView: View {
         ) { prompt in
             Button("Upload") {
                 if promptQueue.isStillWatched(watchPaths: settings.watchPaths) {
-                    uploadScans[prompt.path] = runScan {
-                        await fileMonitor.forceScan(threshold: nil, watchPaths: [prompt.path])
-                    }
+                    let scan = fileMonitor.uploadExistingFiles(in: prompt.path)
+                    runScan { await scan.value }
                 }
             }
             Button("Skip", role: .cancel) {}
@@ -220,7 +218,7 @@ struct SyncRulesView: View {
             presenting: pathPendingRemoval
         ) { path in
             Button("Remove", role: .destructive) {
-                remove(path)
+                fileMonitor.removeWatchFolder(path)
                 promptQueue.remove(path: path)
                 countTasks[path]?.cancel()
                 countTasks[path] = nil
@@ -241,23 +239,10 @@ struct SyncRulesView: View {
             watchPaths: settings.watchPaths, unavailableFolders: settings.unavailableWatchPaths, isScanning: isScanning)
     }
 
-    /// Removes the folder; a scan still queueing its files is stopped and its late rows are dropped too.
-    private func remove(_ path: String) {
-        let scan = uploadScans.removeValue(forKey: path)
-        scan?.cancel()
-        settings.removeWatchPath(path, queue: fileMonitor.syncRepo)
-        guard let scan else { return }
-        Task {
-            await scan.value
-            settings.cancelQueuedUploads(under: path, queue: fileMonitor.syncRepo)
-        }
-    }
-
     /// Runs a scan while counting it, so the rescan controls stay disabled until every scan has finished.
-    @discardableResult
-    private func runScan(_ scan: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+    private func runScan(_ scan: @escaping @MainActor () async -> Void) {
         activeScans += 1
-        return Task {
+        Task {
             await scan()
             activeScans -= 1
         }

@@ -38,6 +38,8 @@ swift run PaperlessSync                   # quick debug run; menu bar and notifi
 - **Settings** (`Settings/`): `SyncSettings` and its rules (tag-from-folder, correspondent/document-type patterns, exclusions). `UploadType` (`Security/`) declares the file types; the allowlist, the extension lookup and the What to Upload switches derive from it, the content signatures are in `UploadTypeDetector` (`Networking/`), and a test keeps `DiagnosticsRedactor`'s extension list in step. In `ExclusionRules.categories`, being in the set always means "skip". `ExclusionTester` and `UploadPreview` (`UI/`) reuse the same routing logic (`Sync/SyncRouting.swift`) as real uploads so the previews match what would happen.
 - **Diagnostics**: `DiagnosticsExporter` (`Monitoring/`) and `DiagnosticsRedactor` (`PaperlessSyncShared`) must redact file names, folder names and server addresses; keep that true when adding new log fields.
 
+- **Removed watch folders:** `removeWatchPath` records the folder in `removedWatchRoots` (cleared when it is added again). Never-sent rows beneath it, and not beneath a watched or unavailable folder, are dropped at removal, after a scan and before every claim (`RemovedFolders`).
+
 - **Excluded files:** excluding a file in History sets `queue.user_excluded` on its row (`QueueRepository+Exclusion.swift`). That row is the only record of the exclusion, and it is always `skipped`, so any statement that deletes or re-queues `skipped` rows must leave `user_excluded = 1` alone.
 
 ## Conventions specific to this repo

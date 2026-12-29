@@ -16,6 +16,8 @@ class FileMonitor {
     var streamCreationFailed = false
 
     @ObservationIgnored private var scanTask: Task<Void, Never>?
+    /// "Upload existing files" scans by folder path.
+    @ObservationIgnored var uploadScans: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var resyncTask: Task<Void, Never>?
     /// Identifies the current `resyncTask`, so a finished older task never clears a newer one.
     @ObservationIgnored private var resyncGeneration = 0
@@ -148,9 +150,6 @@ class FileMonitor {
         capturedWatchPaths = validPaths
         setupEventStream(validPaths: validPaths)
 
-        // Determine if this is the first ever run (or reset)
-        let initialStatus: QueueStatus = .pending
-
         // Trigger scan
         Logger.info("Triggering scan of watched folders (Threshold: \(String(describing: scanThreshold)))...", log: .fileMonitor)
 
@@ -173,7 +172,7 @@ class FileMonitor {
                         return await scanner.scanDirectoryReportingSuccess(
                             path: url,
                             exclusions: currentExclusions,
-                            initialStatus: initialStatus,
+                            initialStatus: .pending,
                             threshold: scanThreshold,
                             repository: repo,
                             bypassDebounce: true,
@@ -185,6 +184,8 @@ class FileMonitor {
                 for await ok in group where !ok { all = false }
                 return all
             }
+            // A folder removed during the scan was still queued by it.
+            self.syncSettings.removedFolders.dropQueuedUploads(from: repo)
             // A dead stream leaves later events unseen, so only a running stream lets the scan certify coverage.
             if allSucceeded, allRootsValid, !Task.isCancelled, self.isRunning { self.onScanCompletionChanged?(true) }
         }
@@ -245,9 +246,6 @@ class FileMonitor {
             copyDescription: nil
         )
 
-        // Events: FileEvents (to know if file), Types (CF), NoDefer (latency handled by Create)
-        let flags = Self.streamCreateFlags
-
         guard let stream = FSEventStreamCreate(
             nil,
             Self.streamCallback,
@@ -255,7 +253,7 @@ class FileMonitor {
             cfPaths,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             1.0, // Latency: 1 second coalescing (low power)
-            flags
+            Self.streamCreateFlags // FileEvents, CF types, NoDefer (latency handled by Create)
         ) else {
             // FSEvents never took ownership, so its release callback will never run — balance the
             // `passRetained` above by hand, otherwise the context leaks for the process lifetime.

@@ -30,7 +30,6 @@ private final class RecordingMonitorRepo: @unchecked Sendable, SyncRepositoryPro
     func deletePendingOrFailed(underDirectory directory: String) throws {
         lock.withLock { removedDirs.append(directory) }
     }
-    func deleteNeverSent(underDirectory directory: String, keeping: [String]) throws {}
     func addFilesWithStatus(_ files: [ScannedFile], bypassDebounce: Bool) throws -> Int {
         lock.withLock { scanned.append(contentsOf: files.map(\.path)) }
         return files.count
@@ -191,6 +190,7 @@ final class EventFilteringAndRemovalTests: XCTestCase {
         XCTAssertTrue(FileMonitor.pathIsInsidePackage(inside, watchRoots: [dir.path]))
         XCTAssertFalse(FileMonitor.pathIsInsidePackage(plain, watchRoots: [dir.path]))
     }
+
     func testEventInsidePackageIsNotQueued() async throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

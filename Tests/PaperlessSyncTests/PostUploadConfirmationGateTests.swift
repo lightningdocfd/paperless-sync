@@ -510,7 +510,6 @@ final class RecordingRepository: @unchecked Sendable, SyncRepositoryProtocol, Ca
     }
     func deletePendingOrFailed(path: String) throws {}
     func deletePendingOrFailed(underDirectory directory: String) throws {}
-    func deleteNeverSent(underDirectory directory: String, keeping: [String]) throws {}
     func count(status: QueueStatus?) throws -> Int { 0 }
     func resetAllProcessingItems() {}
     func resetExpiredLeases(leaseTimeout: Double) {}

@@ -34,28 +34,35 @@ extension SyncSettings {
         WatchRootEnrollment.enroll(url.path)
         let saved = permissionManager.saveBookmark(for: url)
         if !saved && !watchPaths.contains(url.path) { WatchRootEnrollment.forget(url.path) }
+        if saved { setRemovedRoots(removedRoots.subtracting(Self.spellings(of: url.path))) }
         return saved
     }
 
     /// Stops watching `path` and drops its queued files that were never sent; files on disk are not touched.
     func removeWatchPath(_ path: String, queue: any SyncRepositoryProtocol) {
+        // Resolved before the bookmark goes, and kept: a late scan or a released claim can bring rows back.
+        setRemovedRoots(removedRoots.union(Self.spellings(of: path)))
         WatchRootEnrollment.forget(path)
         permissionManager.removeBookmark(for: path)
-        cancelQueuedUploads(under: path, queue: queue)
+        removedFolders.dropQueuedUploads(from: queue)
     }
 
-    /// Does nothing for a folder that is watched again; files another watch folder still covers stay queued.
-    func cancelQueuedUploads(under path: String, queue: any SyncRepositoryProtocol) {
-        let remaining = watchPaths + unavailableWatchPaths
-        guard !remaining.contains(path) else { return }
-        let keeping = remaining + FileMonitor.canonicalRoots(remaining)
-        do {
-            for root in Set([path] + FileMonitor.canonicalRoots([path])) {
-                try queue.deleteNeverSent(underDirectory: root, keeping: keeping)
-            }
-        } catch {
-            Logger.error("Could not cancel the removed folder's queued files: \(error)", log: .database)
-        }
+    var removedFolders: RemovedFolders {
+        let roots = removedRoots
+        guard !roots.isEmpty else { return RemovedFolders() }
+        let keeping = (watchPaths + unavailableWatchPaths).flatMap(Self.spellings)
+        return RemovedFolders(roots: roots.sorted(), keeping: keeping)
+    }
+
+    private var removedRoots: Set<String> { Set(defaults.stringArray(forKey: Keys.removedWatchRoots) ?? []) }
+
+    private func setRemovedRoots(_ roots: Set<String>) {
+        defaults.set(roots.sorted(), forKey: Keys.removedWatchRoots)
+    }
+
+    /// `path` as saved and as resolved, even while the folder itself is missing.
+    private static func spellings(of path: String) -> [String] {
+        [path, WatchRootEnrollment.canonical(path)]
     }
 
     /// Decodes the stored rules, or migrates the legacy pattern list when none are stored yet.

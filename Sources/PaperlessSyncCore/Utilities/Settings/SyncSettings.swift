@@ -28,6 +28,7 @@ class SyncSettings: SettingsBase, SyncSettingsProtocol {
         static let autoClearDays = "autoClearDays"
         static let autoClearCount = "autoClearCount"
         static let lastRunTime = "lastRunTime"
+        static let removedWatchRoots = "removedWatchRoots"
         static let enableServerSideDedup = "enableServerSideDedup"
         static let postUploadAction = "postUploadAction"
         static let archiveFolderPath = "archiveFolderPath"
