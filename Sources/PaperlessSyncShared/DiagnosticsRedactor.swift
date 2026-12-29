@@ -114,6 +114,8 @@ package struct DiagnosticsRedactor: Sendable {
     private static let digestRegex = try? NSRegularExpression(
         pattern: #"(?:(?<![0-9A-Fa-f])|(?<=(?:file|folder|host|url|name)-[0-9a-f]{6}))"#
             + #"[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
+    // The last pass takes any trailing 64 hex: an earlier rule can leave other hex in front of a digest.
+    private static let digestTailRegex = try? NSRegularExpression(pattern: #"[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
     private static let knownExtensions = [
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff",
         "heic", "bmp", "webp", "md", "markdown", "pages", "numbers", "key", "odt", "ods", "odp", "zip", "eml", "msg",
@@ -164,7 +166,7 @@ package struct DiagnosticsRedactor: Sendable {
     }
 
     private func replaceDigests(in text: String) -> String {
-        guard let regex = Self.digestRegex else { return text }
+        guard let regex = Self.digestTailRegex else { return text }
         return replaceMatches(of: regex, in: text) { match, source in
             "sha256-\(shortHash(source.substring(with: match.range).lowercased()))"
         }

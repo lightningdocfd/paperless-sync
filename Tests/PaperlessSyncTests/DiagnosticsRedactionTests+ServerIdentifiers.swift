@@ -18,7 +18,7 @@ extension DiagnosticsRedactionTests {
 
     func testKnownNamesAndHostsCannotSplitAFingerprint() {
         let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["001", "256", "sha256"])
+        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["001", "256", "sha256"], salt: Data([1]))
         let token = DiagnosticsRedactor(salt: Data([1])).text(digest)
 
         for input in ["expected \(digest), got none", "expected \"\(digest)\""] {
@@ -56,7 +56,7 @@ extension DiagnosticsRedactionTests {
 
     func testADigestRightAfterAKnownNameOrHostIsStillHashed() {
         let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let redactor = DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["Smith", "001"])
+        let redactor = DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["Smith", "001"], salt: Data([1]))
 
         for input in ["Smith\(digest)", "xSmith\(digest)", "nas\(digest)"] {
             let shown = redactor.text(input)
@@ -65,9 +65,24 @@ extension DiagnosticsRedactionTests {
         }
     }
 
+    func testADigestIsStillHashedWhenALaterRuleRewritesTheTokenBeforeIt() {
+        let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
+        let cases = [
+            (DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["host"], salt: Data([1])), "nas\(digest)"),
+            (DiagnosticsRedactor(knownHosts: ["nas", "a1b2"], knownNames: ["host"], salt: Data([1])), "xnas\(digest)"),
+            (DiagnosticsRedactor(knownHosts: ["cafe", "host"], salt: Data([1])), "cafe\(digest)")
+        ]
+
+        for (redactor, input) in cases {
+            let shown = redactor.text(input)
+            XCTAssertFalse(shown.contains("9f3c"), shown)
+            XCTAssertFalse(shown.contains("c3d4"), shown)
+        }
+    }
+
     func testANameRunningIntoADigestDoesNotShieldTheNamesInsideIt() {
         let digest = "9f3c001" + String(repeating: "a1b2c3d4", count: 7) + "e"
-        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["invoice 9f", "001"])
+        let redactor = DiagnosticsRedactor(knownHosts: ["a1b2"], knownNames: ["invoice 9f", "001"], salt: Data([1]))
 
         let shown = redactor.text("Could not move invoice \(digest) now")
 
