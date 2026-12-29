@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- Removing a watch folder now removes its files that are still waiting to upload from the queue, so they are no longer uploaded, moved or trashed. Uploads already started are still finished, and no file is deleted or changed by removing the folder.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.

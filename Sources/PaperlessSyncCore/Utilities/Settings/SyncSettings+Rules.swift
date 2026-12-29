@@ -37,9 +37,25 @@ extension SyncSettings {
         return saved
     }
 
-    func removeWatchPath(_ path: String) {
+    /// Stops watching `path` and drops its queued files that were never sent; files on disk are not touched.
+    func removeWatchPath(_ path: String, queue: any SyncRepositoryProtocol) {
         WatchRootEnrollment.forget(path)
         permissionManager.removeBookmark(for: path)
+        cancelQueuedUploads(under: path, queue: queue)
+    }
+
+    /// Does nothing for a folder that is watched again; files another watch folder still covers stay queued.
+    func cancelQueuedUploads(under path: String, queue: any SyncRepositoryProtocol) {
+        let remaining = watchPaths + unavailableWatchPaths
+        guard !remaining.contains(path) else { return }
+        let keeping = remaining + FileMonitor.canonicalRoots(remaining)
+        do {
+            for root in Set([path] + FileMonitor.canonicalRoots([path])) {
+                try queue.deleteNeverSent(underDirectory: root, keeping: keeping)
+            }
+        } catch {
+            Logger.error("Could not cancel the removed folder's queued files: \(error)", log: .database)
+        }
     }
 
     /// Decodes the stored rules, or migrates the legacy pattern list when none are stored yet.

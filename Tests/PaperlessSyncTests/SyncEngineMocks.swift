@@ -110,6 +110,7 @@ final class MockQueueRepository: @unchecked Sendable, SyncRepositoryProtocol, Ca
     func deleteItem(id: Int64) throws {}
     func deletePendingOrFailed(path: String) throws {}
     func deletePendingOrFailed(underDirectory directory: String) throws {}
+    func deleteNeverSent(underDirectory directory: String, keeping: [String]) throws {}
     func count(status: QueueStatus?) throws -> Int { return 0 }
     func resetAllProcessingItems() {}
     var resetExpiredLeasesCalls: [Double] { state.withLock { $0.resetExpiredLeasesCalls } }

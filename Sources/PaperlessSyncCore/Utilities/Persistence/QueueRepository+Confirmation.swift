@@ -221,6 +221,30 @@ extension QueueRepository {
         }
     }
 
+    /// See `SyncRepositoryProtocol.deleteNeverSent`.
+    func deleteNeverSent(underDirectory directory: String, keeping: [String]) throws {
+        let prefixes = ([directory] + keeping).map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+        let kept = prefixes.indices.dropFirst()
+            .map { " AND substr(file_path, 1, length(?\($0 + 1))) != ?\($0 + 1)" }.joined()
+        let sql = """
+        DELETE FROM queue WHERE substr(file_path, 1, length(?1)) = ?1 AND status IN ('pending', 'failed')
+            AND IFNULL(task_id, '') = '' AND upload_attempted = 0 AND user_excluded = 0
+        """ + kept
+        try dbManager.sync { db in
+            try dbManager.withTransaction(name: "delete never sent by directory") {
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
+                defer { sqlite3_finalize(stmt) }
+                for (index, prefix) in prefixes.enumerated() {
+                    sqlite3_bind_text(stmt, Int32(index + 1), prefix, -1, DatabaseManager.SQLITE_TRANSIENT_PTR)
+                }
+                if sqlite3_step(stmt) != SQLITE_DONE { throw DatabaseError.executionFailed }
+                if sqlite3_changes(db) > 0 { notifications.send() }
+            }
+            notifications.reconcileCapacity(db: db)
+        }
+    }
+
     /// See `SyncRepositoryProtocol.setTerminalFailure`: one atomic UPDATE that keeps the true retry count.
     func setTerminalFailure(id: Int64, error: String) throws {
         try dbManager.sync { db in

@@ -27,6 +27,7 @@ struct SyncRulesView: View {
     @State private var readability: [String: Bool] = [:]
     @State private var promptQueue = ExistingFilesPromptQueue()
     @State private var countTasks: [String: Task<Void, Never>] = [:]
+    @State private var uploadScans: [String: Task<Void, Never>] = [:]
 
     init(settings: SyncSettings, fileMonitor: FileMonitor) {
         self.settings = settings
@@ -201,7 +202,9 @@ struct SyncRulesView: View {
         ) { prompt in
             Button("Upload") {
                 if promptQueue.isStillWatched(watchPaths: settings.watchPaths) {
-                    runScan { await fileMonitor.forceScan(threshold: nil, watchPaths: [prompt.path]) }
+                    uploadScans[prompt.path] = runScan {
+                        await fileMonitor.forceScan(threshold: nil, watchPaths: [prompt.path])
+                    }
                 }
             }
             Button("Skip", role: .cancel) {}
@@ -217,7 +220,7 @@ struct SyncRulesView: View {
             presenting: pathPendingRemoval
         ) { path in
             Button("Remove", role: .destructive) {
-                settings.removeWatchPath(path)
+                remove(path)
                 promptQueue.remove(path: path)
                 countTasks[path]?.cancel()
                 countTasks[path] = nil
@@ -225,7 +228,11 @@ struct SyncRulesView: View {
             }
             Button("Cancel", role: .cancel) { pathPendingRemoval = nil }
         } message: { path in
-            Text("\(path) will no longer be monitored. Files already uploaded are not affected.")
+            Text("""
+                \(path) will no longer be monitored, and its files still waiting to upload are removed from the queue. \
+                Uploads already started are still finished, including the After Upload action. \
+                Removing the folder does not delete or move any files.
+                """)
         }
     }
 
@@ -234,10 +241,23 @@ struct SyncRulesView: View {
             watchPaths: settings.watchPaths, unavailableFolders: settings.unavailableWatchPaths, isScanning: isScanning)
     }
 
-    /// Runs a scan while counting it, so the rescan controls stay disabled until every scan has finished.
-    private func runScan(_ scan: @escaping @MainActor () async -> Void) {
-        activeScans += 1
+    /// Removes the folder; a scan still queueing its files is stopped and its late rows are dropped too.
+    private func remove(_ path: String) {
+        let scan = uploadScans.removeValue(forKey: path)
+        scan?.cancel()
+        settings.removeWatchPath(path, queue: fileMonitor.syncRepo)
+        guard let scan else { return }
         Task {
+            await scan.value
+            settings.cancelQueuedUploads(under: path, queue: fileMonitor.syncRepo)
+        }
+    }
+
+    /// Runs a scan while counting it, so the rescan controls stay disabled until every scan has finished.
+    @discardableResult
+    private func runScan(_ scan: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        activeScans += 1
+        return Task {
             await scan()
             activeScans -= 1
         }

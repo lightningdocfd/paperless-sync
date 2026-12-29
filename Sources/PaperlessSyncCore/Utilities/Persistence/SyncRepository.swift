@@ -298,6 +298,9 @@ protocol SyncRepositoryProtocol: Sendable {
     func deletePendingOrFailed(path: String) throws
     /// Removes `pending`/`failed` rows for files beneath `directory`; in-flight and finished rows stay.
     func deletePendingOrFailed(underDirectory directory: String) throws
+    /// Removes `pending`/`failed` rows beneath `directory` that were never sent, except excluded files and
+    /// files beneath a `keeping` folder.
+    func deleteNeverSent(underDirectory directory: String, keeping: [String]) throws
     func count(status: QueueStatus?) throws -> Int
     func resetAllProcessingItems()
     func resetExpiredLeases(leaseTimeout: Double)
