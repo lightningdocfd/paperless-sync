@@ -98,7 +98,9 @@ extension DatabaseManager {
         }
     }
 
-    func restoreDatabase(from sourceUrl: URL) throws {
+    /// Returns when the newest queue row in the restored file was recorded, or nil for an empty queue.
+    @discardableResult
+    func restoreDatabase(from sourceUrl: URL) throws -> Date? {
         try rejectLiveDatabaseSource(sourceUrl)
         try Self.validateBackupFileForRestore(at: sourceUrl)
 
@@ -114,7 +116,7 @@ extension DatabaseManager {
         defer { try? fm.removeItem(atPath: stagedPath) }
 
         // Close, swap and reopen run as one queue.sync so a concurrent `dbManager.sync {}` cannot see the closed handle.
-        try queue.sync {
+        return try queue.sync {
             try Self.validateBackupFileForRestore(at: URL(fileURLWithPath: stagedPath))
 
             let wasResetBefore = status.withLock { $0.wasCorruptedAndReset }
@@ -168,7 +170,17 @@ extension DatabaseManager {
             }
 
             keepReplacedDatabase(rollbackPath: rollbackPath, suffixes: movedAside)
+            return newestQueueRowDateLocked()
         }
+    }
+
+    private func newestQueueRowDateLocked() -> Date? {
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, "SELECT MAX(created_at) FROM queue;", -1, &stmt, nil) == SQLITE_OK,
+              sqlite3_step(stmt) == SQLITE_ROW, sqlite3_column_type(stmt, 0) != SQLITE_NULL
+        else { return nil }
+        return Date(timeIntervalSince1970: sqlite3_column_double(stmt, 0))
     }
 
     /// Moves the rollback set back over the live paths all-or-nothing; a failure re-parks what already moved and throws.

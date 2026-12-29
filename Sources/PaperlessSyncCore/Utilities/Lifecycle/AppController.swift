@@ -134,7 +134,8 @@ class AppController {
     @ObservationIgnored private(set) var hasShutDown = false
     @ObservationIgnored var isRestoring = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
-    let sessionThreshold: Date
+    /// Startup scan cutoff; a database restore can move it earlier.
+    @ObservationIgnored var sessionThreshold: Date
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private var observationTokens: [ObservationToken] = []
     // Not `private`: read/written from AppController+MonitorRestart.swift.

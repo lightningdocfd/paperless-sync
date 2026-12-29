@@ -2,6 +2,10 @@
 
 No publicly known vulnerability (CVE) has been reported in any release.
 
+## Unreleased
+
+- Restoring a backup rescans the watch folders from the backup's newest entry, so files recorded after the backup are queued again instead of being left behind.
+
 ## 1.1.1 - 2026-12-28
 
 - Pressing Pause while a sync cycle is starting no longer lets that cycle upload a new batch.
