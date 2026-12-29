@@ -4,7 +4,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- Restoring a backup rescans the watch folders from the backup's newest entry (or, for an empty queue, the backup file's date), so files added since the backup are queued again instead of being left behind. This includes files you excluded after the backup. A folder is not scanned further back than when you added it, so files you skipped then stay skipped; files you chose to upload from a folder added after the backup, and still pending, are not found again.
+- Restoring a backup rescans the watch folders from the backup's newest entry (or, for an empty queue, the backup file's date), so files added since the backup are queued again instead of being left behind. This includes files you excluded after the backup. The automatic scan does not go further back in a folder than when you added it, so files you skipped then stay skipped unless you ask for a rescan; files you chose to upload from a folder added after the backup, and still pending, are not found again.
 
 ## 1.1.1 - 2026-12-28
 

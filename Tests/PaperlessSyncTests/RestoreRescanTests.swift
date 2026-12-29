@@ -62,6 +62,18 @@ final class RestoreRescanTests: XCTestCase {
         XCTAssertEqual(try queuedCount(relaunched.db), 0, "the next launch")
     }
 
+    func testRescanTheUserAsksForIgnoresTheRestoreBound() async throws {
+        try makeFile("watch/lost.pdf")
+        let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
+        defer { stop(controller) }
+        try await restore(controller, from: try makeBackup(createdAt: Date().addingTimeInterval(-3600)))
+        XCTAssertEqual(try queuedCount(controller.db), 0, "the premise: the restore rescan leaves the file alone")
+
+        await controller.monitor.forceScan(threshold: Date().addingTimeInterval(-14 * 86_400))
+
+        XCTAssertEqual(try queuedCount(controller.db), 1)
+    }
+
     func testRestoreOnAFirstRunSavesTheEarlierCutoff() async throws {
         SyncSettings(permissionManager: PermissionManager()).lastRunTime = .distantPast
         let controller = IsolatedRuntime.makeController()

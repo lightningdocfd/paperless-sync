@@ -44,6 +44,11 @@ enum WatchRootEnrollment {
         return max(cutoff, min(prior, enrolled))
     }
 
+    /// The bounded cutoff for a scan of `root`; nil stays nil, and records no enrollment.
+    static func bounded(_ cutoff: Date?, root: String) -> Date? {
+        cutoff.map { bounded($0, enrolled: date(for: root)) }
+    }
+
     /// Records that `root` is being watched from now, unless it already is.
     static func enroll(_ root: String, defaults: UserDefaults = SettingsStore.defaults) {
         let key = key(root)

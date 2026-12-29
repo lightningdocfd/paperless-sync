@@ -170,11 +170,12 @@ class FileMonitor {
                     group.addTask {
                         if Task.isCancelled { return false }
                         let url = URL(fileURLWithPath: path)
+                        // Bounded here, not in the scanner: a rescan the user asks for keeps its own cutoff.
                         return await scanner.scanDirectoryReportingSuccess(
                             path: url,
                             exclusions: currentExclusions,
                             initialStatus: initialStatus,
-                            threshold: scanThreshold,
+                            threshold: WatchRootEnrollment.bounded(scanThreshold, root: path),
                             repository: repo,
                             bypassDebounce: true,
                             enableLocalHashDedup: hashDedup
