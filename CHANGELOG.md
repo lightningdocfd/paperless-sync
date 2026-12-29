@@ -4,7 +4,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 
 ## Unreleased
 
-- Removing a watch folder now removes its files that are still waiting to upload from the queue, so they are no longer uploaded, moved or trashed. Files also inside another watch folder stay queued. Uploads already started are still finished, and no file is deleted or changed by removing the folder.
+- Removing a watch folder now removes its files that are still waiting to upload from the queue, so they are no longer uploaded, moved or trashed. Files also inside another watch folder stay queued. Uploads already started are still finished, and no file is deleted or changed by removing the folder. For a file in a removed folder, Allow Uploads Again in History now keeps it excluded and says to add its folder back first.
 
 ## 1.1.1 - 2026-12-28
 

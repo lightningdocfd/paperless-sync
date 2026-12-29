@@ -131,7 +131,7 @@ System Settings → Privacy & Security.
 - Removing a watch folder drops its files that are still waiting to upload from the queue, except those
   also inside another watch folder. Uploads already started are still finished, including the After Upload
   action. No file is deleted or moved by the removal itself. A file you excluded in History stays
-  excluded until you add its folder again.
+  excluded; to allow its uploads again, add its folder back first.
 - It is a single-user app for one Mac. It does not browse or edit your library; the Paperless-ngx web
   interface does that.
 
