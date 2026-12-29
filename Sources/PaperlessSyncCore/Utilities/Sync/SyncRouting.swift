@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import os
 import PaperlessSyncShared
 
 enum PostUploadAction: String, CaseIterable, Sendable {
@@ -49,6 +50,7 @@ enum SyncRouting {
             : []
 
         let fileName = URL(fileURLWithPath: filePath).lastPathComponent
+        let name = RoutingFileName(fileName)
         let folderCandidates = Set(components.map { $0.lowercased() })
 
         var tags = baseTags
@@ -58,7 +60,7 @@ enum SyncRouting {
         }
 
         for (pattern, tagString) in filenameTagRules.sorted(by: { $0.key < $1.key })
-        where matches(pattern: pattern, value: fileName) {
+        where matches(pattern: pattern, name: name) {
             tags.append(contentsOf: parseTags(tagString))
         }
 
@@ -67,9 +69,9 @@ enum SyncRouting {
 
         let correspondent =
             correspondentFromFolderComponents(components, mappings: rootCorrespondentMappings)
-            ?? firstMatch(in: filenameCorrespondentRules, for: fileName)
+            ?? firstMatch(in: filenameCorrespondentRules, for: name)
 
-        let documentType = firstMatch(in: documentTypeRules, for: fileName)
+        let documentType = firstMatch(in: documentTypeRules, for: name)
 
         return SyncRoutingDecision(tags: tags, correspondent: correspondent, documentType: documentType)
     }
@@ -300,7 +302,7 @@ enum SyncRouting {
     /// longest-first — so, e.g., `abc*` wins over a shorter `a*` that also matches — with ties
     /// broken alphabetically for determinism. Without this, a shorter, more general pattern
     /// could shadow a longer, more specific one purely by sorting first alphabetically.
-    private static func firstMatch(in rules: [String: String], for fileName: String) -> String? {
+    private static func firstMatch(in rules: [String: String], for name: RoutingFileName) -> String? {
         // Specificity is measured on the trimmed pattern length: rules saved before the setters
         // trimmed could carry stray whitespace that would otherwise inflate their length. That
         // trim is computed once per rule here, not inside the sort comparator: `decide()` calls
@@ -314,7 +316,7 @@ enum SyncRouting {
                 if lhs.length != rhs.length { return lhs.length > rhs.length }
                 return lhs.pattern < rhs.pattern
             }
-        for entry in orderedBySpecificity where matches(pattern: entry.pattern, value: fileName) {
+        for entry in orderedBySpecificity where matches(pattern: entry.pattern, name: name) {
             let trimmed = entry.value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 return trimmed
@@ -323,22 +325,60 @@ enum SyncRouting {
         return nil
     }
 
-    private static func matches(pattern: String, value: String) -> Bool {
-        let normalizedPattern = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedPattern.isEmpty else { return false }
+    /// A file name, with the folded form globs compare against computed once for all rules.
+    private struct RoutingFileName {
+        let original: String
+        let folded: String
 
-        if normalizedPattern.contains("*") || normalizedPattern.contains("?") {
-            // Same bounds and Unicode folding as exclusion patterns; an unsafe pattern matches nothing.
-            let glob = ExclusionEvaluator.collapsingStarRuns(normalizedPattern)
-            guard ExclusionEvaluator.validationError(forPattern: glob) == nil,
-                  ExclusionEvaluator.storedStarCountError(glob) == nil else { return false }
-            return fnmatch(
-                glob.lowercased().precomposedStringWithCanonicalMapping,
-                value.lowercased().precomposedStringWithCanonicalMapping,
-                FNM_CASEFOLD
-            ) == 0
+        init(_ name: String) {
+            original = name
+            folded = SyncRouting.folded(name)
         }
+    }
 
-        return value.localizedCaseInsensitiveContains(normalizedPattern)
+    private enum CompiledPattern: Sendable {
+        case never
+        case glob(String)
+        case substring(String)
+    }
+
+    /// Keyed by the pattern as configured, so an edited rule compiles afresh.
+    private static let compiledPatterns = OSAllocatedUnfairLock<[String: CompiledPattern]>(initialState: [:])
+    private static let maxCompiledPatterns = 4096
+
+    private static func matches(pattern: String, name: RoutingFileName) -> Bool {
+        switch compiled(pattern) {
+        case .never: return false
+        case .glob(let glob): return fnmatch(glob, name.folded, FNM_CASEFOLD) == 0
+        case .substring(let text): return name.original.localizedCaseInsensitiveContains(text)
+        }
+    }
+
+    private static func compiled(_ pattern: String) -> CompiledPattern {
+        compiledPatterns.withLock { cache in
+            if let known = cache[pattern] { return known }
+            if cache.count >= maxCompiledPatterns { cache.removeAll() }
+            let result = compile(pattern)
+            cache[pattern] = result
+            return result
+        }
+    }
+
+    private static func compile(_ pattern: String) -> CompiledPattern {
+        let trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .never }
+        guard trimmed.contains("*") || trimmed.contains("?") else { return .substring(trimmed) }
+        // Same bounds and Unicode folding as exclusion patterns; an unsafe pattern matches nothing.
+        let glob = ExclusionEvaluator.collapsingStarRuns(trimmed)
+        guard ExclusionEvaluator.validationError(forPattern: glob) == nil,
+              ExclusionEvaluator.storedStarCountError(glob) == nil else { return .never }
+        return .glob(folded(glob))
+    }
+
+    /// Lowercased and precomposed, as contiguous UTF-8 so each fnmatch call need not transcode it.
+    private static func folded(_ text: String) -> String {
+        var result = text.lowercased().precomposedStringWithCanonicalMapping
+        result.makeContiguousUTF8()
+        return result
     }
 }

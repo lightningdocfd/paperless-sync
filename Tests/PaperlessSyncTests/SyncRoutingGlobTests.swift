@@ -35,6 +35,14 @@ final class SyncRoutingGlobTests: XCTestCase {
         XCTAssertEqual(decide(pattern: String(repeating: "*", count: 40) + "invoice*", fileName: "a-invoice.pdf"), matched)
     }
 
+    func testReusedPatternIsEvaluatedAgainstEachFileName() {
+        for pattern in ["inv*", "voice"] {
+            XCTAssertEqual(decide(pattern: pattern, fileName: "invoice.pdf"), matched)
+            XCTAssertEqual(decide(pattern: pattern, fileName: "letter.pdf"), unmatched)
+            XCTAssertEqual(decide(pattern: pattern, fileName: "INVOICE-2.pdf"), matched)
+        }
+    }
+
     func testUnsafeGlobNeverMatches() {
         let tooManyStars = String(repeating: "a*", count: 65)
         XCTAssertEqual(decide(pattern: tooManyStars, fileName: String(repeating: "a", count: 70)), unmatched)
