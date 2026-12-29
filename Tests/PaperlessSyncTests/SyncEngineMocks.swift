@@ -227,7 +227,7 @@ actor MockUploadClient: PaperlessUploading {
 
 extension SyncRepositoryProtocol {
     /// Default for doubles that have no rows to delete.
-    func deleteNeverSent(underDirectory directory: String, keeping: [String]) throws {}
+    func deleteNeverSent(where matches: (String) -> Bool) throws {}
 }
 
 struct MockNotifier: NotificationSending {

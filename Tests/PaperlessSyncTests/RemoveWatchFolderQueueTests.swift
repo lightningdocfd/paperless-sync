@@ -21,8 +21,10 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
     }
 
     private func makeSettings(watching paths: [String]) throws -> SyncSettings {
-        let suite = "remove-watch-folder-tests-\(UUID().uuidString)"
+        // A path as the suite name keeps the plist out of ~/Library/Preferences.
+        let suite = try makeFolder().appendingPathComponent("defaults").path
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let permissionManager = PermissionManager()
         permissionManager.accessibleFolders = paths.map { URL(fileURLWithPath: $0) }
         return SyncSettings(permissionManager: permissionManager, defaults: defaults)
@@ -236,6 +238,36 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         XCTAssertEqual(folders, RemovedFolders())
     }
 
+    func testAFolderWithAPrecomposedNameOnDiskLeavesTheQueue() async throws {
+        let base = URL(fileURLWithPath: WatchRootEnrollment.canonical(try makeFolder().path))
+        // POSIX keeps the precomposed bytes; Foundation would decompose them.
+        let folder = base.path + "/caf\u{E9}"
+        XCTAssertEqual(mkdir(folder, 0o755), 0)
+        try Data("%PDF-1.4 test".utf8).write(to: base.appendingPathComponent("caf\u{E9}/a.pdf"))
+        let settings = try makeSettings(watching: [])
+        XCTAssertTrue(settings.addWatchPath(URL(fileURLWithPath: folder)))
+        let saved = URL(fileURLWithPath: folder).path
+        defer { settings.permissionManager.removeBookmark(for: saved) }
+        let monitor = makeMonitor(settings, scanner: FileScanner())
+        await monitor.uploadExistingFiles(in: saved).value
+        XCTAssertEqual(try remainingPaths().count, 1)
+
+        await monitor.removeWatchFolder(saved).value
+
+        XCTAssertEqual(try remainingPaths(), [])
+    }
+
+    func testAKeptFolderKeepsItsFilesWhateverTheNamesNormalization() async throws {
+        let root = "/nonexistent-ps/nfc"
+        let settings = try makeSettings(watching: [root + "/cafe\u{301}"])
+        try add(root + "/caf\u{E9}/a.pdf")
+        try add(root + "/b.pdf")
+
+        await settings.removeWatchPath(root, queue: repo).value
+
+        XCTAssertEqual(try remainingPaths().map { Array($0.utf8) }, [Array((root + "/caf\u{E9}/a.pdf").utf8)])
+    }
+
     /// A folder and a symlink to it, the folder given by its resolved path.
     private func makeAliasedFolder() throws -> (alias: URL, real: URL) {
         let base = URL(fileURLWithPath: WatchRootEnrollment.canonical(try makeFolder().path))
@@ -253,7 +285,7 @@ final class RemoveWatchFolderQueueTests: XCTestCase {
         return folder
     }
 
-    private func makeMonitor(_ settings: SyncSettings, scanner: GatedScanner) -> FileMonitor {
+    private func makeMonitor(_ settings: SyncSettings, scanner: any FileScannerProtocol) -> FileMonitor {
         FileMonitor(dependencies: FileMonitorDependencies(
             syncSettings: settings, syncRepo: repo, permissionManager: settings.permissionManager,
             fileScanner: scanner))

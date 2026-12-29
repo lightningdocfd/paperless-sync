@@ -62,8 +62,8 @@ final class CompositeSyncRepository: SyncRepositoryProtocol {
     func deletePendingOrFailed(underDirectory directory: String) throws {
         try queue.deletePendingOrFailed(underDirectory: directory)
     }
-    func deleteNeverSent(underDirectory directory: String, keeping: [String]) throws {
-        try queue.deleteNeverSent(underDirectory: directory, keeping: keeping)
+    func deleteNeverSent(where matches: (String) -> Bool) throws {
+        try queue.deleteNeverSent(where: matches)
     }
     func count(status: QueueStatus?) throws -> Int {
         try queue.count(status: status)
