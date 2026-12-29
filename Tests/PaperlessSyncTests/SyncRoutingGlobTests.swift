@@ -24,7 +24,8 @@ final class SyncRoutingGlobTests: XCTestCase {
         let composed = "Caf\u{00E9}"
         let decomposed = "Cafe\u{0301}"
         XCTAssertEqual(decide(pattern: composed + "*", fileName: decomposed + "-invoice.pdf"), matched)
-        XCTAssertEqual(decide(pattern: decomposed + "*", fileName: composed + "-invoice.pdf"), matched)
+        // A different word: the compiled-pattern cache compares keys canonically, so reusing "Café*" would skip compiling.
+        XCTAssertEqual(decide(pattern: "Jalapen\u{0303}o*", fileName: "Jalape\u{00F1}o-invoice.pdf"), matched)
     }
 
     func testGlobIgnoresCaseOfAccentedLetters() {
