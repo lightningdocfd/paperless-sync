@@ -1,6 +1,7 @@
 name: Release
 
-# Runs when a version tag (v*) is pushed. The tag must match CFBundleShortVersionString in Info.plist.
+# Runs when a version tag (v*) is pushed. The tag must be on main with a passing CI run, and must match
+# CFBundleShortVersionString in Info.plist.
 on:
   push:
     tags: ['v*']
@@ -9,7 +10,27 @@ permissions:
   contents: read
 
 jobs:
+  # Waits for CI on the tagged commit and fails unless it passed.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Tagged commit is on main and passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: ./scripts/require-ci.sh "$GITHUB_SHA"
+
   release:
+    needs: gate
     runs-on: macos-15
     timeout-minutes: 75
     permissions:
