@@ -32,7 +32,8 @@ actor PaperlessClient {
     /// `pinnedCertificateSHA256` in Settings had no effect until the app was restarted — the old
     /// `PaperlessTransport`, with its own `URLSession` and `PinningSessionDelegate` captured at
     /// construction time, kept enforcing whatever policy was active at launch.
-    func updateTLSPolicy(pinnedSHA256: String, selfSignedURL: URL?) {
+    func updateTLSPolicy(pinnedSHA256: String, selfSignedURL: URL?) async {
+        let retired = metadataService
         let newTransport = PaperlessTransport(
             tokenStore: tokenStore,
             pinnedSHA256: pinnedSHA256,
@@ -40,6 +41,7 @@ actor PaperlessClient {
         )
         transport = newTransport
         metadataService = PaperlessMetadataService(transport: newTransport)
+        await retired.retire()
     }
 
     /// Verifies the server identity to prevent proxy hijacking mid-sync.

@@ -24,6 +24,8 @@ actor PaperlessMetadataService {
     private var correspondentCache: [String: CacheEntry] = [:]
     private var documentTypeCache: [String: CacheEntry] = [:]
     private var currentServerURL: URL?
+    /// Set once a newer TLS policy replaces this service; no further pages are requested.
+    var isRetired = false
 
     init(
         transport: PaperlessTransport,

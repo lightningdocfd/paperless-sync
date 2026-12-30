@@ -51,6 +51,16 @@ struct SelfSignedScopeTests {
         #expect(try disposition(host: "paperless.lan", port: 8443) == .useCredential)
     }
 
+    /// The second value is the host URLSession puts in the challenge for that spelling of the primary.
+    @Test(arguments: [
+        ("https://b\u{FC}cher.lan", "xn--bcher-kva.lan"), ("https://xn--bcher-kva.lan", "xn--bcher-kva.lan"),
+        ("https://b%C3%BCcher.lan", "b\u{FC}cher.lan"), ("https://%70aperless.lan", "paperless.lan"),
+        ("https://[::1]", "::1")
+    ])
+    func encodedPrimaryHostsKeepTheException(primary: String, challengeHost: String) throws {
+        #expect(try disposition(host: challengeHost, port: 443, primary: primary) == .useCredential)
+    }
+
     @Test(arguments: [("paperless.example.com", 8443), ("paperless.lan", 443)])
     func otherAddressesAreValidatedBySystem(host: String, port: Int) throws {
         #expect(try disposition(host: host, port: port) == .performDefaultHandling)

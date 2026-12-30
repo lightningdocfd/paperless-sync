@@ -341,7 +341,8 @@ private struct TLSSection: View {
                     Text("""
                     Accepts any certificate presented at an https:// Primary URL, including one an attacker \
                     controls. Only enable this for a server you trust on a network you control. \
-                    The Secondary URL is not affected.
+                    A Secondary URL on a different host or port is not affected. \
+                    Certificate pinning, when on with a fingerprint set, takes precedence.
                     """)
                         .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 }

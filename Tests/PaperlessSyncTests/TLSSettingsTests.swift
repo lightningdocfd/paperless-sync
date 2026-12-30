@@ -37,6 +37,32 @@ final class TLSSettingsTests: XCTestCase {
 
     // MARK: - PaperlessClient transport rebuild
 
+    /// Pages still to come from a refresh must not use the session built under the old policy.
+    func testPolicyChangeStopsAPaginatedRefresh() async throws {
+        let client = PaperlessClient(tokenStore: NoOpClientTokenStore())
+        let server = try LoopbackTestServer(routes: [])
+        server.setRoutes([
+            LoopbackRoute(pathPrefix: "/api/tags/", responseProvider: {
+                let applied = DispatchSemaphore(value: 0)
+                Task {
+                    await client.updateTLSPolicy(pinnedSHA256: "", selfSignedURL: nil)
+                    applied.signal()
+                }
+                applied.wait()
+                return LoopbackTestServer.json("{\"next\":\"/api/tags/?page=2\",\"results\":[]}")
+            })
+        ])
+        server.start()
+        defer { server.stop() }
+        let base = try XCTUnwrap(URL(string: server.baseURLString))
+        do {
+            _ = try await client.fetchRemoteTags(
+                baseURL: base, credentials: PaperlessCredentials(apiToken: "t"), extraHeaders: [:])
+            XCTFail("a refresh started under the old policy must stop before the next page")
+        } catch is CancellationError {}
+        XCTAssertEqual(server.requests.count, 1)
+    }
+
     /// The client is built once from a snapshot at launch; this proves `updateTLSPolicy` produces
     /// a client that is still fully functional afterward (not merely that it doesn't crash) by
     /// exercising a real request through the rebuilt transport.

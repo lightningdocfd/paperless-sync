@@ -272,7 +272,7 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
         self.selfSignedURL = selfSignedURL
     }
 
-    /// True when the challenge comes from the one host and port allowed to present any certificate.
+    /// True when the challenge comes from the one host and port allowed to present any certificate (any URL path on it).
     private func allowsSelfSigned(_ space: URLProtectionSpace) -> Bool {
         guard let url = selfSignedURL, url.scheme?.lowercased() == "https", let host = url.host else { return false }
         return space.host.caseInsensitiveCompare(host) == .orderedSame && space.port == url.port ?? 443
