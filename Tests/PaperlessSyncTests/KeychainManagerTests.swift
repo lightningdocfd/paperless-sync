@@ -171,3 +171,27 @@ final class KeychainTargetTests: XCTestCase {
     XCTAssertNil(outside.read(key: key), "the item must not exist in the default search list")
   }
 }
+
+/// Pins that the file-based keychain keeps no accessibility class; if this fails, update the comments and README.
+final class KeychainAccessibilityTests: XCTestCase {
+
+  func testSavedItemCarriesNoAccessibilityClass() throws {
+    let manager = KeychainManager.standard
+    let target = try XCTUnwrap(manager.target)
+    let key = "accessibilityProbe-\(UUID().uuidString)"
+    try manager.save(key: key, value: "probe")
+    defer { manager.delete(key: key) }
+
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: manager.service,
+      kSecAttrAccount as String: key,
+      kSecReturnAttributes as String: true
+    ]
+    var result: AnyObject?
+    let scoped = query.merging(target.searchAttributes) { _, new in new }
+    XCTAssertEqual(SecItemCopyMatching(scoped as CFDictionary, &result), errSecSuccess)
+    let attributes = try XCTUnwrap(result as? [String: Any])
+    XCTAssertNil(attributes[kSecAttrAccessible as String])
+  }
+}

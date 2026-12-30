@@ -11,7 +11,7 @@ enum WatchRootEnrollment {
 
     /// The resolved spelling of `root`; a folder that has since moved is resolved through the nearest
     /// ancestor that still exists, so an alias higher up resolves the same way it did before.
-    private static func canonical(_ root: String) -> String {
+    static func canonical(_ root: String) -> String {
         if FileManager.default.fileExists(atPath: root) { return FileMonitor.canonicalRoots([root]).first ?? root }
         let url = URL(fileURLWithPath: root)
         let parent = url.deletingLastPathComponent().path
@@ -27,6 +27,31 @@ enum WatchRootEnrollment {
         let date = defaults.object(forKey: SyncSettings.Keys.lastRunTime) as? Date ?? Date()
         defaults.set(date, forKey: key)
         return date
+    }
+
+    private static let priorCutoffKey = "restoreRescanPriorCutoff"
+
+    /// Remembers the cutoff a restore is about to lower, after recording each root's enrollment while `lastRunTime` is intact.
+    /// Returns a closure that forgets it again, for a restore that fails.
+    @discardableResult
+    static func noteRestore(
+        lowering cutoff: Date, roots: [String], defaults: UserDefaults = SettingsStore.defaults
+    ) -> () -> Void {
+        for root in roots { _ = date(for: root, defaults: defaults) }
+        let noted = defaults.object(forKey: priorCutoffKey) as? Date
+        defaults.set(max(noted ?? .distantPast, cutoff), forKey: priorCutoffKey)
+        return { defaults.set(noted, forKey: priorCutoffKey) }
+    }
+
+    /// `cutoff` for a root first watched at `enrolled`: a restore lowers it no further back than that enrollment.
+    static func bounded(_ cutoff: Date, enrolled: Date, defaults: UserDefaults = SettingsStore.defaults) -> Date {
+        guard let prior = defaults.object(forKey: priorCutoffKey) as? Date else { return cutoff }
+        return max(cutoff, min(prior, enrolled))
+    }
+
+    /// The bounded cutoff for a scan of `root`; nil stays nil, and records no enrollment.
+    static func bounded(_ cutoff: Date?, root: String) -> Date? {
+        cutoff.map { bounded($0, enrolled: date(for: root)) }
     }
 
     /// Records that `root` is being watched from now, unless it already is.

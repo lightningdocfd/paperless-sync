@@ -15,7 +15,7 @@ private final class TriggerCount: @unchecked Sendable {
 @MainActor
 final class ConnectionSettingsTLSRetryTests: XCTestCase {
     private let keychain = KeychainManager(service: "test.tlsretry.\(UUID().uuidString)")
-    private let defaults = UserDefaults(suiteName: "test.tlsretry.\(UUID().uuidString)") ?? .standard
+    private let defaults = UserDefaults(suiteName: TestDefaults.suiteName("test.tlsretry")) ?? .standard
 
     override func tearDown() async throws {
         keychain.delete(key: ConnectionSettings.SecureKeys.connectionVault)

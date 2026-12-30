@@ -201,7 +201,8 @@ struct SyncRulesView: View {
         ) { prompt in
             Button("Upload") {
                 if promptQueue.isStillWatched(watchPaths: settings.watchPaths) {
-                    runScan { await fileMonitor.forceScan(threshold: nil, watchPaths: [prompt.path]) }
+                    let scan = fileMonitor.uploadExistingFiles(in: prompt.path)
+                    runScan { await scan.value }
                 }
             }
             Button("Skip", role: .cancel) {}
@@ -217,7 +218,7 @@ struct SyncRulesView: View {
             presenting: pathPendingRemoval
         ) { path in
             Button("Remove", role: .destructive) {
-                settings.removeWatchPath(path)
+                fileMonitor.removeWatchFolder(path)
                 promptQueue.remove(path: path)
                 countTasks[path]?.cancel()
                 countTasks[path] = nil
@@ -225,7 +226,12 @@ struct SyncRulesView: View {
             }
             Button("Cancel", role: .cancel) { pathPendingRemoval = nil }
         } message: { path in
-            Text("\(path) will no longer be monitored. Files already uploaded are not affected.")
+            Text("""
+                \(path) will no longer be monitored, and its files still waiting to upload are removed from the queue. \
+                Files also inside another watch folder stay queued. \
+                Uploads already started are still finished, including the After Upload action. \
+                Removing the folder does not delete or move any files.
+                """)
         }
     }
 
@@ -253,9 +259,10 @@ struct SyncRulesView: View {
             let counter = Task.detached(priority: .utility) {
                 let roots = FileMonitor.canonicalRoots([path])
                 let evaluator = ExclusionEvaluator(rules: rules, watchRoots: roots)
+                let enrolled = WatchRootEnrollment.date(for: path)
                 return ExistingFilesPolicy.countSkippedFiles(
-                    in: roots.first ?? path, exclusions: evaluator, olderThan: threshold,
-                    foldersSince: WatchRootEnrollment.date(for: path))
+                    in: roots.first ?? path, exclusions: evaluator,
+                    olderThan: WatchRootEnrollment.bounded(threshold, enrolled: enrolled), foldersSince: enrolled)
             }
             let count = await withTaskCancellationHandler { await counter.value } onCancel: { counter.cancel() }
             countTasks[path] = nil

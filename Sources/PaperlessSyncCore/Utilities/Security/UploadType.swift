@@ -39,7 +39,7 @@ struct UploadType: Sendable {
         .init(.presentations, ["pptx"], "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
         .init(.presentations, ["odp"], "application/vnd.oasis.opendocument.presentation"),
         // Paperless-ngx has no Markdown type; it stores Markdown as plain text.
-        .init(.text, ["txt", "md", "markdown"], "text/plain"),
+        .init(.text, ["txt", "text", "md", "markdown"], "text/plain"),
         .init(.archives, ["zip", "tar", "gz", "rar", "7z", "bz2"], nil),
         .init(.audioVideo, ["mp3", "wav", "aac", "flac", "m4a", "mp4", "mov", "avi", "mkv", "wmv", "m4v"], nil),
         .init(.email, ["eml"], nil)

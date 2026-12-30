@@ -64,6 +64,14 @@ enum IsolatedRuntime {
 
     @MainActor
     static func makeController() -> AppController {
+        // A restore in an earlier test must not bound this one's scans.
+        SettingsStore.defaults.removeObject(forKey: "restoreRescanPriorCutoff")
+        return makeControllerKeepingRestoreBound()
+    }
+
+    /// A second launch: the restore bound an earlier controller saved stays in the defaults.
+    @MainActor
+    static func makeControllerKeepingRestoreBound() -> AppController {
         let runtime = PaperlessSyncRuntime.makeLive(databasePath: temporaryDatabasePath())
         retainedRuntimes.append(runtime)
         return AppController(dependencies: runtime.makeAppControllerDependencies())

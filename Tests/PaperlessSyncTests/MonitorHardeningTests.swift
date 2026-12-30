@@ -247,7 +247,7 @@ final class MonitorLifecycleTests: XCTestCase {
     private func makeMonitor(
         scanner: any FileScannerProtocol, repo: any SyncRepositoryProtocol, folders: [URL]
     ) -> FileMonitor {
-        let suite = "monitor-hardening-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("monitor-hardening")
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defaults.removePersistentDomain(forName: suite)
         defaults.removeObject(forKey: "watchFolderBookmarks")
@@ -355,7 +355,7 @@ private final class SignalLog: @unchecked Sendable {
 }
 
 private func isolatedDefaults(_ prefix: String) -> UserDefaults {
-    let suite = "\(prefix)-\(UUID().uuidString)"
+    let suite = TestDefaults.suiteName(prefix)
     let defaults = UserDefaults(suiteName: suite) ?? .standard
     defaults.removePersistentDomain(forName: suite)
     defaults.removeObject(forKey: "watchFolderBookmarks")

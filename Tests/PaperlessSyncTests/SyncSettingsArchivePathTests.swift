@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class SyncSettingsArchivePathTests: XCTestCase {
     private func loadedPath(_ raw: String) -> (path: String, stored: String?) {
-        let name = "com.paperlesssync.macos.tests.archivepath.\(UUID().uuidString)"
+        let name = TestDefaults.suiteName("archivepath")
         let suite = UserDefaults(suiteName: name) ?? .standard
         defer { UserDefaults().removePersistentDomain(forName: name) }
         suite.set(raw, forKey: "archiveFolderPath")
