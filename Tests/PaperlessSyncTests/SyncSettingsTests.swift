@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class SyncSettingsTests: XCTestCase {
     private func isolatedDefaults() throws -> UserDefaults {
-        let suiteName = "sync-settings-tests-\(UUID().uuidString)"
+        let suiteName = TestDefaults.suiteName("sync-settings-tests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         return defaults

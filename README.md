@@ -168,7 +168,7 @@ file watching, SQLite for the durable upload queue and URLSession for networking
 - `Sources/PaperlessSyncCore/Utilities/`: sync engine, networking, persistence, monitoring, settings
 - `Sources/PaperlessSyncCore/Views/`: SwiftUI views
 - `Tests/PaperlessSyncTests/`: unit, integration and stress tests
-- `docs/`: setup guides
+- `docs/`: setup and distribution guides, README images and development notes
 
 Useful commands: `swift run PaperlessSync` for a quick debug run, or `open -a Xcode .` to work in Xcode.
 Use `./scripts/build-app.sh` for a real `.app` bundle, since menu bar behavior and notifications need
