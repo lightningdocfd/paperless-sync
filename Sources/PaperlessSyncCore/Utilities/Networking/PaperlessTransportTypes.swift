@@ -362,13 +362,11 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
                 return
             }
             let certData = SecCertificateCopyData(leafCert) as Data
-            let digest = CryptoKit.SHA256.hash(data: certData)
-            let hexFingerprint = digest.map { String(format: "%02x", $0) }.joined()
             if Self.pinMatches(pin: pinnedSHA256, certificateDER: certData) {
                 completionHandler(.useCredential, URLCredential(trust: serverTrust))
             } else {
                 Logger.warning(
-                    "Certificate pinning mismatch: expected \(pinnedSHA256), got \(hexFingerprint) — cancelling.",
+                    "Certificate pinning mismatch — cancelling.",
                     log: .network
                 )
                 completionHandler(.cancelAuthenticationChallenge, nil)

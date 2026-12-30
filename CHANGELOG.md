@@ -15,6 +15,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 - Tag, correspondent and document type patterns with `*` or `?` that contain accented letters, such as `Café*`, now match accented file names (before, a typed `Café*` matched none of them), and ignore the case of accented letters. An unaccented letter before a wildcard no longer matches its accented form: `Cafe*` no longer matches `Café-invoice.pdf`, so use `Café*`, or `Caf*` for both. A pattern with more than 64 `*` or longer than 1,024 characters now matches nothing.
 - Time the Mac spends asleep no longer counts toward the "Sync Stalled" warning.
 - A stalled sync loop is now detected while a folder permission or monitor error is showing.
+- Diagnostics exports no longer reveal custom header names or certificate fingerprints, and the Wi-Fi name is now hashed with a random value per export so it cannot be guessed from the hash.
 
 ## 1.1.1 - 2026-12-28
 

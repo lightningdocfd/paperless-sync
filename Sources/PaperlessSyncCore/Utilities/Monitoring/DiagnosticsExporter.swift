@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import CryptoKit
 import Foundation
 import PaperlessSyncShared
 
@@ -252,7 +251,7 @@ enum DiagnosticsExporter {
                 pendingCount: appSnapshot.pendingCount,
                 failedCount: appSnapshot.failedCount,
                 networkConnected: appSnapshot.networkConnected,
-                currentNetworkID: maskedNetworkID(appSnapshot.currentNetworkID),
+                currentNetworkID: maskedNetworkID(appSnapshot.currentNetworkID, redactor: redactor),
                 networkPauseReason: appSnapshot.networkPauseReason.map(redactor.text),
                 secondaryReachable: appSnapshot.secondaryReachable,
                 lowPowerMode: appSnapshot.lowPowerMode,
@@ -307,8 +306,8 @@ enum DiagnosticsExporter {
             hasAPIToken: !settings.connection.apiToken.isEmpty,
             hasUsername: !settings.connection.username.isEmpty,
             hasPassword: !settings.connection.password.isEmpty,
-            primaryHeaderKeys: settings.connection.primaryHeaders.keys.sorted(),
-            secondaryHeaderKeys: settings.connection.secondaryHeaders.keys.sorted(),
+            primaryHeaderKeys: settings.connection.primaryHeaders.keys.map(redactor.headerName).sorted(),
+            secondaryHeaderKeys: settings.connection.secondaryHeaders.keys.map(redactor.headerName).sorted(),
             watchPaths: settings.sync.watchPaths.map(redactor.folderPath).sorted(),
             enabledExclusionCategories: settings.sync.exclusionRules.categories.map(\.displayName).sorted(),
             customExclusionRules: settings.sync.exclusionRules.customRules.map(exclusionRuleSummary),
@@ -420,17 +419,11 @@ extension DiagnosticsExporter {
 // MARK: - Redaction helpers
 
 extension DiagnosticsExporter {
-    /// Replaces a Wi-Fi SSID with a stable digest.
-    ///
-    /// An SSID is geolocation-grade PII — public databases map network names to street addresses —
-    /// and NetworkMonitor already masks it before logging. A digest still answers the only question
-    /// support needs from this field ("is the current network the configured one, and did it change
-    /// between reports?") without naming the network. "Ethernet" is a fixed placeholder, not user data.
-    static func maskedNetworkID(_ networkID: String?) -> String? {
+    /// Replaces a Wi-Fi SSID, which public databases map to street addresses, with a per-export salted hash.
+    /// "Ethernet" is a fixed placeholder, not user data.
+    static func maskedNetworkID(_ networkID: String?, redactor: DiagnosticsRedactor) -> String? {
         guard let networkID, !networkID.isEmpty else { return nil }
-        if networkID == "Ethernet" { return networkID }
-        let digest = SHA256.hash(data: Data(networkID.utf8)).map { String(format: "%02x", $0) }.joined()
-        return "sha256:\(digest.prefix(12))"
+        return networkID == "Ethernet" ? networkID : redactor.networkID(networkID)
     }
 
     /// Reduces a routing-rule dictionary to counts and shapes. See `RuleSetSummary`.
