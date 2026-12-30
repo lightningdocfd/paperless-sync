@@ -122,12 +122,14 @@ class FileMonitor {
 
     func startMonitoring(scanThreshold: Date? = nil) {
         stopMonitoring()
-        // A later resync must not scan folders this start no longer watches.
+        // Cleared before the early returns, so a later rescan never walks a removed folder.
         capturedWatchPaths = []
         if let scanThreshold { lastScanThreshold = scanThreshold }
 
         syncSettings.recordResolvedSpellings(of: syncSettings.watchPaths)
         let paths = Self.canonicalRoots(syncSettings.watchPaths)
+        // An unavailable folder is still watched, so its refused files are kept for its return.
+        syncRepo.notifications.capacity.forgetRefused(outside: paths + Self.canonicalRoots(syncSettings.unavailableWatchPaths))
         guard !paths.isEmpty else {
             Logger.info("No watch paths configured", log: .fileMonitor)
             onScanCompletionChanged?(true)
@@ -452,8 +454,10 @@ extension FileMonitor {
             // debounce here, so a partial file gets the normal settle window before it is claimed.
             repeat {
                 self.resyncPending = false
+                // The startup cutoff applies, so skipped files stay out; files a full queue refused still pass it.
                 await self.forceScan(
-                    bypassDebounce: false, watchPaths: self.capturedWatchPaths, rules: self.capturedRules
+                    threshold: self.lastScanThreshold, bypassDebounce: false,
+                    watchPaths: self.capturedWatchPaths, rules: self.capturedRules
                 )
             } while self.resyncPending && !Task.isCancelled
             if self.resyncGeneration == generation { self.resyncTask = nil }

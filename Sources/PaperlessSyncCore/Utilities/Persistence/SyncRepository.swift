@@ -117,6 +117,25 @@ final class QueueCapacityState: @unchecked Sendable {
     /// Records that a write found room, ending the burst.
     func noteRoom() { lock.withLock { full = false } }
 
+    /// Paths refused this session and not recorded since; scans let them past the only-new-files cutoff.
+    private var refusedPaths: Set<String> = []
+
+    func remember(refused paths: [String]) { lock.withLock { refusedPaths.formUnion(paths) } }
+
+    func forget(recorded paths: [String]) {
+        lock.withLock {
+            guard !refusedPaths.isEmpty else { return }
+            refusedPaths.subtract(paths)
+        }
+    }
+
+    func wasRefused(_ path: String) -> Bool { lock.withLock { refusedPaths.contains(path) } }
+
+    /// Forgets refused paths that no watch root covers any more.
+    func forgetRefused(outside roots: [String]) {
+        lock.withLock { refusedPaths = refusedPaths.filter { path in roots.contains { path.hasPrefix($0 + "/") } } }
+    }
+
     /// Called once when freed rows end a full state, so the owner can rescan the files that were refused.
     var onRoomFreed: (@Sendable () -> Void)? {
         get { lock.withLock { roomFreedHandler } }

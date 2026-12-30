@@ -58,13 +58,17 @@ struct ExclusionScanFacts: Sendable {
         for path in candidates.files {
             if Task.isCancelled { return facts }
             autoreleasepool {
-                facts.record(path, row: rows[path], newest: candidates.newest[path] ?? .distantFuture, limits: limits)
+                facts.record(
+                    path, row: rows[path], newest: candidates.newest[path] ?? .distantFuture, limits: limits,
+                    capacity: repository.notifications.capacity)
             }
         }
         return facts
     }
 
-    private mutating func record(_ path: String, row: QueuedFileState?, newest: Date, limits: ExclusionScanLimits) {
+    private mutating func record(
+        _ path: String, row: QueuedFileState?, newest: Date, limits: ExclusionScanLimits, capacity: QueueCapacityState
+    ) {
         var info = stat()
         guard lstat(path, &info) == 0 else { blocked[path] = "Not readable"; return }
         let size = Int64(info.st_size)
@@ -79,8 +83,9 @@ struct ExclusionScanFacts: Sendable {
         if let row, row.isWaiting { queued.insert(path) }
         if unchanged, size > 0, let reason = row?.closedReason { blocked[path] = reason; return }
         if let reason = Self.blocker(path, info: info, maxFileSizeBytes: limits.maxFileSizeBytes) { blocked[path] = reason }
-        // A downloaded file that was a placeholder before keeps its old dates; the scan accepts it all the same.
-        if let cutoff = limits.cutoff, newest < cutoff, row?.isClaimable != true, !DeferredPlaceholders.shared.contains(path) {
+        // The scan takes a file already owed an upload, a former placeholder or one a full queue refused, whatever its dates.
+        let isOwed = DeferredPlaceholders.shared.contains(path) || capacity.wasRefused(path)
+        if let cutoff = limits.cutoff, newest < cutoff, row?.isClaimable != true, !isOwed {
             older.insert(path)
         }
     }
