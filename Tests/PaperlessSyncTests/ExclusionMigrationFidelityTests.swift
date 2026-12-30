@@ -67,7 +67,7 @@ struct ExclusionMigrationFidelityTests {
     }
 
     @MainActor @Test func unreadableStoredRulesAreNotOverwritten() throws {
-        let suite = "exclusion-fidelity-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("exclusion-fidelity")
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(Data("not json".utf8), forKey: "exclusionRules")

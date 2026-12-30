@@ -118,7 +118,7 @@ final class LoggerRotationTests: XCTestCase {
     /// effect on what actually got logged.
     @MainActor
     func testVerboseLoggingToggleWritesTheKeyFileLoggerReads() throws {
-        let suiteName = "logger-key-alignment-\(UUID().uuidString)"
+        let suiteName = TestDefaults.suiteName("logger-key-alignment")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 

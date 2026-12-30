@@ -105,7 +105,7 @@ final class PermissionManagerTests: XCTestCase {
     // MARK: - Unresolvable bookmarks are kept
 
     private func isolatedDefaults() -> (UserDefaults, String) {
-        let name = "PermissionManagerTests-\(UUID().uuidString)"
+        let name = TestDefaults.suiteName("PermissionManagerTests")
         return (UserDefaults(suiteName: name) ?? .standard, name)
     }
 
