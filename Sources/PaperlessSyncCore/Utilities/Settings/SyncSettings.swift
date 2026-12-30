@@ -28,6 +28,8 @@ class SyncSettings: SettingsBase, SyncSettingsProtocol {
         static let autoClearDays = "autoClearDays"
         static let autoClearCount = "autoClearCount"
         static let lastRunTime = "lastRunTime"
+        static let removedWatchRoots = "removedWatchRoots"
+        static let watchPathSpellings = "watchPathSpellings"
         static let enableServerSideDedup = "enableServerSideDedup"
         static let postUploadAction = "postUploadAction"
         static let archiveFolderPath = "archiveFolderPath"
@@ -41,6 +43,8 @@ class SyncSettings: SettingsBase, SyncSettingsProtocol {
     }
 
     let permissionManager: PermissionManager
+    /// Advanced whenever the removed folders change.
+    @ObservationIgnored let removedFoldersRevision = RemovedFoldersRevision()
     static let currentConfigSchemaVersion = 1
 
     /// The accessible watch folders as paths, always derived from the permission manager.

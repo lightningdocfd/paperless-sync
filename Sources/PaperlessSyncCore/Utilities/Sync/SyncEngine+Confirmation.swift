@@ -55,8 +55,12 @@ extension SyncEngine {
         }
 
         let state: PaperlessTaskState
+        var proof = SuccessProof()
         do {
             state = try await client.taskState(taskID: taskID, uploadConfig: syncCfg.uploadConfig)
+            if case .success(let documentID) = state {
+                proof = try await successProof(item: item, documentID: documentID, uploadCfg: syncCfg.uploadConfig)
+            }
         } catch {
             // A cancelled poll tells us nothing: leave the row alone.
             if Self.isCancellationError(error) { return .empty }
@@ -80,8 +84,8 @@ extension SyncEngine {
         }
 
         switch state {
-        case .success(let documentID):
-            return settleConfirmedSuccess(item: item, notify: notify, syncCfg: syncCfg, documentID: documentID)
+        case .success:
+            return settleConfirmedSuccess(item: item, notify: notify, syncCfg: syncCfg, proof: proof)
         case .failure(let message):
             return settleConfirmedFailure(item: item, notify: notify, syncCfg: syncCfg, message: message)
         case .incomplete:
@@ -166,7 +170,7 @@ extension SyncEngine {
 
         if found.exists {
             return settleConfirmedSuccess(
-                item: item, notify: notify, syncCfg: syncCfg, documentID: found.documentID
+                item: item, notify: notify, syncCfg: syncCfg, proof: SuccessProof(documentID: found.documentID)
             )
         }
         return expireConfirmationIfStale(
@@ -176,11 +180,11 @@ extension SyncEngine {
     }
 
     private func settleConfirmedSuccess(
-        item: QueueItem, notify: NotificationTarget, syncCfg: SyncRuntimeConfig, documentID: Int?
+        item: QueueItem, notify: NotificationTarget, syncCfg: SyncRuntimeConfig, proof: SuccessProof
     ) -> BatchResult {
         do {
             let outcome = try finalizeConfirmedUpload(
-                item: item, notify: notify, syncCfg: syncCfg, documentID: documentID
+                item: item, notify: notify, syncCfg: syncCfg, proof: proof
             )
             switch outcome {
             case .completed: return BatchResult(success: 1, failed: 0, skipped: 0)
@@ -332,10 +336,10 @@ extension SyncEngine {
         item: QueueItem,
         notify: NotificationTarget,
         syncCfg: SyncRuntimeConfig,
-        documentID: Int? = nil
+        proof: SuccessProof = SuccessProof()
     ) throws -> FinalizeOutcome {
         if confirmedFileIsGone(item) || missingFileIsDeleted(item, watchPaths: syncCfg.watchPaths) {
-            try recordConfirmedWithoutFile(item: item, documentID: documentID, notify: notify)
+            try recordConfirmedWithoutFile(item: item, documentID: proof.documentID, notify: notify)
             return .completed
         }
         switch uploadedIdentityState(item) {
@@ -349,8 +353,9 @@ extension SyncEngine {
         }
         try closeOutAsDone(
             item: item, notify: notify,
-            context: PostUploadContext(uploadCfg: syncCfg.uploadConfig, watchPaths: syncCfg.watchPaths),
-            documentID: documentID, mode: .confirmedRow
+            context: PostUploadContext(
+                uploadCfg: syncCfg.uploadConfig, watchPaths: syncCfg.watchPaths, keepReason: proof.keepReason),
+            documentID: proof.documentID, mode: .confirmedRow
         )
         return .completed
     }
@@ -365,8 +370,12 @@ extension SyncEngine {
         watchPaths: [String]
     ) async throws -> SyncItemResult? {
         let state: PaperlessTaskState
+        var proof = SuccessProof()
         do {
             state = try await client.taskState(taskID: taskID, uploadConfig: uploadCfg)
+            if case .success(let documentID) = state {
+                proof = try await successProof(item: item, documentID: documentID, uploadCfg: uploadCfg)
+            }
         } catch {
             // A dead token goes to the auth-failure path (no retry spent, no re-park).
             if Self.isCancellationError(error) { throw CancellationError() }
@@ -378,10 +387,10 @@ extension SyncEngine {
         }
 
         switch state {
-        case .success(let documentID):
+        case .success:
             Logger.info("Retry found task \(taskID) already succeeded; skipping re-upload", log: .sync)
             let result = try recordRetrySuccess(
-                item: item, notify: notify, documentID: documentID, uploadCfg: uploadCfg, watchPaths: watchPaths
+                item: item, notify: notify, proof: proof, uploadCfg: uploadCfg, watchPaths: watchPaths
             )
             await progressReporter.setUploadProgress(nil)
             return result
@@ -404,10 +413,10 @@ extension SyncEngine {
 
     /// Closes out a retry whose stored task already succeeded, without re-uploading.
     private func recordRetrySuccess(
-        item: QueueItem, notify: NotificationTarget, documentID: Int?, uploadCfg: UploadConfig, watchPaths: [String]
+        item: QueueItem, notify: NotificationTarget, proof: SuccessProof, uploadCfg: UploadConfig, watchPaths: [String]
     ) throws -> SyncItemResult {
         if confirmedFileIsGone(item) || missingFileIsDeleted(item, watchPaths: watchPaths) {
-            try recordConfirmedWithoutFile(item: item, documentID: documentID, notify: notify)
+            try recordConfirmedWithoutFile(item: item, documentID: proof.documentID, notify: notify)
             return .success
         }
         switch uploadedIdentityState(item) {
@@ -421,8 +430,9 @@ extension SyncEngine {
             break
         }
         try closeOutAsDone(
-            item: item, notify: notify, context: PostUploadContext(uploadCfg: uploadCfg, watchPaths: watchPaths),
-            documentID: documentID, mode: .confirmedRow
+            item: item, notify: notify,
+            context: PostUploadContext(uploadCfg: uploadCfg, watchPaths: watchPaths, keepReason: proof.keepReason),
+            documentID: proof.documentID, mode: .confirmedRow
         )
         return .success
     }
@@ -462,7 +472,7 @@ extension SyncEngine {
         // The file vanished after it was verified: there is nothing to move or trash.
         let vanished = runAction && verifiedIdentity != nil && current == nil
         if runAction, !vanished, let context,
-           let completionError = applyPostUploadAction(
+           let completionError = context.keepReason ?? applyPostUploadAction(
                uploadCfg: context.uploadCfg, sourcePath: item.filePath, watchPaths: context.watchPaths) {
             setStatusLoggingFailure(id: item.id, status: .done, error: completionError)
         }

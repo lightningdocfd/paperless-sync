@@ -4,8 +4,9 @@
 //  Files the user excluded from uploads in History.
 //
 //  The exclusion is a flag on the file's own row, so it is keyed by path: it holds through edits, rescans and
-//  restarts, and a renamed or moved file counts as a new one. The row stays `skipped`, which the claim never
-//  takes, and the statements that delete or re-queue skipped rows leave a flagged row alone.
+//  restarts, and a renamed or moved file counts as a new one. The row is set to `skipped`, but an engine write
+//  already under way can leave it `failed` or `pending`, so the claim and every statement that deletes or
+//  re-queues queue rows leave a flagged row alone.
 
 import Foundation
 import PaperlessSyncShared
