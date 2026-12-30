@@ -11,7 +11,7 @@ enum WatchRootEnrollment {
 
     /// The resolved spelling of `root`; a folder that has since moved is resolved through the nearest
     /// ancestor that still exists, so an alias higher up resolves the same way it did before.
-    private static func canonical(_ root: String) -> String {
+    static func canonical(_ root: String) -> String {
         if FileManager.default.fileExists(atPath: root) { return FileMonitor.canonicalRoots([root]).first ?? root }
         let url = URL(fileURLWithPath: root)
         let parent = url.deletingLastPathComponent().path

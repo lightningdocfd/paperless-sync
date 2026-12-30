@@ -36,7 +36,7 @@ final class MonitorResyncCutoffTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         let cutoff = Date()
 
-        suite = "resync-cutoff-\(UUID().uuidString)"
+        suite = TestDefaults.suiteName("resync-cutoff")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { [suite] in UserDefaults.standard.removePersistentDomain(forName: suite) }
         let permissionManager = PermissionManager(defaults: defaults)
@@ -166,7 +166,7 @@ final class MonitorResyncCutoffTests: XCTestCase {
         monitor.startMonitoring(scanThreshold: cutoff)
         XCTAssertTrue(repo.notifications.capacity.wasRefused(refused), "a restart keeps a watched folder's paths")
 
-        settings.removeWatchPath(dir.path)
+        settings.removeWatchPath(dir.path, queue: repo)
         monitor.startMonitoring(scanThreshold: cutoff)
         XCTAssertFalse(repo.notifications.capacity.wasRefused(refused))
     }
@@ -184,7 +184,7 @@ final class MonitorResyncCutoffTests: XCTestCase {
         monitor.startMonitoring(scanThreshold: cutoff)
         XCTAssertTrue(repo.notifications.capacity.wasRefused(refused))
 
-        made.settings.removeWatchPath(dir.path)
+        made.settings.removeWatchPath(dir.path, queue: made.repo)
         monitor.startMonitoring(scanThreshold: cutoff)
         XCTAssertFalse(repo.notifications.capacity.wasRefused(refused))
     }
@@ -197,7 +197,7 @@ final class MonitorResyncCutoffTests: XCTestCase {
         monitor.startMonitoring(scanThreshold: cutoff)
         await monitor.waitForScanForTesting()
 
-        made.settings.removeWatchPath(dir.path)
+        made.settings.removeWatchPath(dir.path, queue: made.repo)
         monitor.startMonitoring(scanThreshold: cutoff)
         monitor.requestResyncAfterDroppedEvents()
         try Data("%PDF-1.4 new".utf8).write(to: dir.appendingPathComponent("new.pdf"))

@@ -133,12 +133,23 @@ extension HistoryView {
         }
     }
 
+    /// Why some rows stayed excluded, or nil when none did.
+    nonisolated static func notAllowedMessage(count: Int) -> String? {
+        switch count {
+        case ...0: return nil
+        case 1: return "1 file is in a watch folder you removed and stays excluded. Add the folder again to allow it."
+        default:
+            return "\(count) files are in watch folders you removed and stay excluded. Add the folders again to allow them."
+        }
+    }
+
     private func allowUploads(_ ids: [QueueItem.ID]) {
         selectedIds.subtract(ids)
         Task {
             do {
-                let changed = try await controller.monitoringService.allowUploads(ids: ids)
-                Logger.info("Allowed uploads again for \(changed) of \(ids.count) file(s)", log: .database)
+                let result = try await controller.monitoringService.allowUploads(ids: ids)
+                Logger.info("Allowed uploads again for \(result.changed) of \(ids.count) file(s)", log: .database)
+                if let message = Self.notAllowedMessage(count: result.inRemovedFolder) { report(message) }
             } catch {
                 Logger.error("Failed to allow uploads again: \(error)", log: .database)
                 report("Uploads could not be allowed again: \(error.localizedDescription)")

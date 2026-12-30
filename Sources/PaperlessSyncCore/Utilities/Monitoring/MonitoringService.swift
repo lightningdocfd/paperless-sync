@@ -72,8 +72,13 @@ actor MonitoringService {
         try syncRepo.excludeFromUploads(ids: ids)
     }
 
-    func allowUploads(ids: [Int64]) throws -> Int {
-        try syncRepo.allowUploads(ids: ids)
+    /// Files in a removed watch folder stay excluded, since the next claim would drop them from the queue.
+    func allowUploads(ids: [Int64]) async throws -> (changed: Int, inRemovedFolder: Int) {
+        let removed = await syncSettings.resolvedRemovedFolders()
+        let blocked = Set(try syncRepo.getExcludedUploads()
+            .filter { ids.contains($0.id) && $0.taskID?.isEmpty != false && removed.covers($0.filePath) }
+            .map(\.id))
+        return (try syncRepo.allowUploads(ids: ids.filter { !blocked.contains($0) }), blocked.count)
     }
 
     func preview(for item: QueueItem) async throws -> UploadPreview {

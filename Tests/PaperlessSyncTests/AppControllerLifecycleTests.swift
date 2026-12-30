@@ -198,7 +198,7 @@ final class AppControllerLifecycleTests: XCTestCase {
 
     @MainActor
     func testSyncSettingsPersistAndClampAfterInit() {
-        let suite = "com.paperlesssync.macos.tests.persist-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("persist")
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = SyncSettings(permissionManager: PermissionManager(), defaults: defaults)
@@ -400,7 +400,7 @@ extension AppControllerLifecycleTests {
     /// Removing an unavailable folder leaves the watch paths unchanged, yet must still restart the monitor.
     @MainActor
     func testRemovingAnUnavailableWatchFolderRestartsTheMonitor() async throws {
-        let suite = "com.paperlesssync.macos.tests.unavailable-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("unavailable")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let permissionManager = PermissionManager(defaults: defaults)
@@ -416,7 +416,7 @@ extension AppControllerLifecycleTests {
         try await Task.sleep(for: .seconds(1))
         XCTAssertTrue(capacity.wasRefused(refused), "an unavailable folder keeps its refused files")
 
-        controller.syncSettings.removeWatchPath(folder)
+        controller.syncSettings.removeWatchPath(folder, queue: controller.syncRepo)
         let deadline = Date().addingTimeInterval(5)
         while capacity.wasRefused(refused), Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))

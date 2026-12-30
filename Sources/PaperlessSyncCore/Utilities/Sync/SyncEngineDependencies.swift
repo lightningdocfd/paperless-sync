@@ -82,6 +82,7 @@ struct SyncRuntimeConfig: Sendable {
     let pauseOnBattery: Bool
     let isLowPowerMode: Bool
     let isOnBattery: Bool
+    var removedFolders = RemovedFolders()
 }
 
 protocol SyncRuntimeConfigProviding: Sendable {
@@ -180,7 +181,8 @@ struct DefaultSyncRuntimeConfigProvider: SyncRuntimeConfigProviding {
                 pauseOnLowPowerMode: powerCfg.pauseOnLowPowerMode,
                 pauseOnBattery: powerCfg.pauseOnBattery,
                 isLowPowerMode: power.isLowPowerMode,
-                isOnBattery: power.isOnBattery
+                isOnBattery: power.isOnBattery,
+                removedFolders: sync.removedFolders
             )
         }
     }
@@ -246,6 +248,8 @@ extension SyncEngine {
     struct PostUploadContext {
         let uploadCfg: UploadConfig
         let watchPaths: [String]
+        /// Set when the original must stay where it is; recorded on the row instead of running the action.
+        var keepReason: String?
     }
 
     /// Which flavour of success a row is closed out as.
