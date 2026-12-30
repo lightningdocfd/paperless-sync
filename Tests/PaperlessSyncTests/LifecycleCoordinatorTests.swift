@@ -61,7 +61,7 @@ final class LifecycleCoordinatorTests: XCTestCase {
         let db = DatabaseManager(path: ":memory:")
         try? db.open()
         let syncRepo = CompositeSyncRepository(dbManager: db)
-        let isolatedDefaults = UserDefaults(suiteName: "lifecycle-\(UUID().uuidString)") ?? .standard
+        let isolatedDefaults = UserDefaults(suiteName: TestDefaults.suiteName("lifecycle")) ?? .standard
         let permissionManager = PermissionManager(defaults: isolatedDefaults)
         let syncSettings = SyncSettings(permissionManager: permissionManager)
         let coordinator = LifecycleCoordinator(

@@ -115,7 +115,7 @@ package struct DiagnosticsRedactor: Sendable {
     private static let pinMismatchRegex = try? NSRegularExpression(
         pattern: #"(?<=pinning mismatch): expected [^\n]*?(?= — cancelling)"#)
     private static let knownExtensions = [
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff",
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff", "text",
         "heic", "bmp", "webp", "md", "markdown", "pages", "numbers", "key", "odt", "ods", "odp", "zip", "eml", "msg",
         "html", "htm", "xml", "json", "log"
     ]

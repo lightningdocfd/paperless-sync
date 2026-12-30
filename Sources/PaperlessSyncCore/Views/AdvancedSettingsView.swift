@@ -293,7 +293,8 @@ struct AdvancedSettingsView: View {
         let alert = NSAlert()
         alert.messageText = "Confirm Restore"
         alert.informativeText = "This will overwrite your current database and history, including which files you excluded in "
-            + "History since that backup. The app will restart internal components. Continue?"
+            + "History since that backup. Files added to your watch folders since then are queued again, including ones you "
+            + "excluded. The app will restart internal components. Continue?"
         alert.addButton(withTitle: "Restore")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }

@@ -17,6 +17,9 @@ actor LivenessWatchdog {
     let tickInterval: TimeInterval
 
     private let now: @Sendable () -> Date
+    /// Total seconds the Mac has spent asleep; only the difference between two readings is used.
+    private let timeAsleep: @Sendable () -> TimeInterval
+    private var lastTimeAsleep: TimeInterval
     /// The last time a cycle actually began (`SyncEngine.lastCycleStartedAt`), or `nil` if none
     /// ever has.
     private let lastCycleStart: @Sendable () async -> Date?
@@ -53,6 +56,7 @@ actor LivenessWatchdog {
         staleThreshold: TimeInterval,
         tickInterval: TimeInterval = 30,
         now: @escaping @Sendable () -> Date = Date.init,
+        timeAsleep: @escaping @Sendable () -> TimeInterval = LivenessWatchdog.systemTimeAsleep,
         lastCycleStart: @escaping @Sendable () async -> Date?,
         isSupposedToRun: @escaping @Sendable () async -> Bool,
         setStalled: @escaping @Sendable (Bool) async -> Void,
@@ -61,6 +65,8 @@ actor LivenessWatchdog {
         self.staleThreshold = staleThreshold
         self.tickInterval = tickInterval
         self.now = now
+        self.timeAsleep = timeAsleep
+        self.lastTimeAsleep = timeAsleep()
         self.lastCycleStart = lastCycleStart
         self.isSupposedToRun = isSupposedToRun
         self.setStalled = setStalled
@@ -68,6 +74,12 @@ actor LivenessWatchdog {
         let created = now()
         self.createdAt = created
         self.supposedToRunSince = created
+    }
+
+    /// The monotonic clock counts sleep and the uptime clock does not, so their gap is time asleep.
+    static func systemTimeAsleep() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9
+            - TimeInterval(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9
     }
 
     /// Starts the periodic check loop. Idempotent.
@@ -109,7 +121,16 @@ actor LivenessWatchdog {
 
         let lastStart = await lastCycleStart()
         guard !stopped, !Task.isCancelled else { return }
-        let reference = max(lastStart ?? createdAt, supposedToRunSince)
+        // Sampled after the last await, so a sleep while this tick was suspended is counted.
+        let asleep = timeAsleep()
+        let slept = max(0, asleep - lastTimeAsleep)
+        lastTimeAsleep = asleep
+        var reference = max(lastStart ?? createdAt, supposedToRunSince)
+        if slept > 0 {
+            // Move the reference past the sleep, so only silence while awake counts.
+            reference = min(reference.addingTimeInterval(slept), now())
+            supposedToRunSince = reference
+        }
         let elapsed = now().timeIntervalSince(reference)
 
         guard elapsed >= staleThreshold else {

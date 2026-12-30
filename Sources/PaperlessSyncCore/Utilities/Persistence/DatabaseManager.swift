@@ -44,7 +44,7 @@ final class DatabaseManager: @unchecked Sendable {
     /// Test seam: replaces the result text of a pragma read during `enableWAL()` (nil runs the real pragma).
     var pragmaResultOverride: ((String) -> String?)?
 
-    /// Test seam: replaces `FileManager.moveItem` for the file swaps inside `restoreDatabase`.
+    /// Test seam: replaces `FileManager.moveItem` for the file swaps inside `installRestore`.
     var fileMoveOverride: ((String, String) throws -> Void)?
 
     /// Number of `.pre-restore-<ts>` copies of replaced databases kept next to the live file.
@@ -162,7 +162,7 @@ final class DatabaseManager: @unchecked Sendable {
     ///
     /// Uses `sqlite3_close_v2` rather than `sqlite3_close`: the latter returns SQLITE_BUSY and
     /// does *not* free the connection when a prepared statement is still unfinalized, which would
-    /// leave `restoreDatabase` deleting the file while the old connection still holds WAL locks.
+    /// leave `installRestore` deleting the file while the old connection still holds WAL locks.
     /// `close_v2` marks the connection zombie and frees it once the last statement finalizes.
     func closeHandle() {
         guard db != nil else { return }

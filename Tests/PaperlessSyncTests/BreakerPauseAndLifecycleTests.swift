@@ -142,7 +142,7 @@ final class SessionLifecycleTests: XCTestCase {
     private func makeLifecycle() -> (LifecycleCoordinator, SyncSettings) {
         let db = DatabaseManager(path: ":memory:")
         try? db.open()
-        let defaults = UserDefaults(suiteName: "b2-\(UUID().uuidString)") ?? .standard
+        let defaults = UserDefaults(suiteName: TestDefaults.suiteName("b2")) ?? .standard
         let settings = SyncSettings(permissionManager: PermissionManager(defaults: defaults))
         let lifecycle = LifecycleCoordinator(
             dbManager: db, syncRepo: CompositeSyncRepository(dbManager: db), syncSettings: settings,
@@ -197,7 +197,7 @@ final class SessionLifecycleTests: XCTestCase {
         let db = DatabaseManager(path: ":memory:")
         try? db.open()
         let repo = CompositeSyncRepository(dbManager: db)
-        let defaults = UserDefaults(suiteName: "b2-\(UUID().uuidString)") ?? .standard
+        let defaults = UserDefaults(suiteName: TestDefaults.suiteName("b2")) ?? .standard
         let settings = SyncSettings(permissionManager: PermissionManager(defaults: defaults))
         let lifecycle = LifecycleCoordinator(
             dbManager: db, syncRepo: repo, syncSettings: settings, notificationManager: NotificationManager())

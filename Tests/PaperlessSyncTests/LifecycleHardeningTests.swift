@@ -86,7 +86,7 @@ struct LifecycleHardeningTests {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pm-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let suite = "pm-test-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("pm-test")
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let manager = PermissionManager(defaults: defaults, bookmarksKey: "k")

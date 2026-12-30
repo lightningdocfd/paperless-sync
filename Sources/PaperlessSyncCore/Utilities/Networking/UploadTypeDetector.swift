@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
-import UniformTypeIdentifiers
 
 /// Decides what a file would be uploaded as. Content is trusted over the file name: magic bytes decide
 /// first, and only if they say nothing useful does the extension get a vote.
@@ -48,10 +47,6 @@ enum UploadTypeDetector {
             if !isProse, let label = executableLabels[magic] { return .executable(label: label) }
         }
         if let mime = contentMIMEType(header: header, pathExtension: pathExtension) { return .supported(mimeType: mime) }
-        if let mime = UTType(filenameExtension: pathExtension)?.preferredMIMEType {
-            if mime == "text/rtf" { return .supported(mimeType: "application/rtf") }
-            if UploadType.allowedMIMETypes.contains(mime) { return .supported(mimeType: mime) }
-        }
         return UploadType.mimeType(forExtension: pathExtension).map { .supported(mimeType: $0) } ?? .unsupported
     }
 
