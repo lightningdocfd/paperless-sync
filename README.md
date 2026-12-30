@@ -129,6 +129,10 @@ System Settings → Privacy & Security.
 - When you add a folder that already contains files, Paperless Sync asks once whether to upload the
   existing files or only new ones from now on.
   A subfolder moved in later counts as new, including while the app is closed.
+- Removing a watch folder drops its files that are still waiting to upload from the queue, except those
+  also inside another watch folder. Uploads already started are still finished, including the After Upload
+  action. No file is deleted or moved by the removal itself. A file you excluded in History stays
+  excluded; to allow its uploads again, add its folder back first.
 - It is a single-user app for one Mac. It does not browse or edit your library; the Paperless-ngx web
   interface does that.
 

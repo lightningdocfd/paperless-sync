@@ -68,6 +68,22 @@ extension SyncEngine {
         return isPauseRequested || pausedByManager
     }
 
+    func removedFoldersNow() async -> RemovedFolders {
+        await RemovedFolders.current { [runtimeConfigProvider] in
+            await runtimeConfigProvider.currentSyncRuntimeConfig().removedFolders
+        }
+    }
+
+    /// Hands back and drops the claimed files of removed folders that were never sent; returns their ids.
+    func cancelRemoved(_ items: [QueueItem], in removed: RemovedFolders, debounce: Double) async -> Set<Int64> {
+        let cancelled = items.filter { removed.covers($0.filePath) && $0.taskID?.isEmpty != false && !$0.uploadAttempted }
+        guard !cancelled.isEmpty else { return [] }
+        releaseUnstarted(cancelled, debounce: debounce)
+        // A stale snapshot deletes nothing; the released rows are checked again when next claimed.
+        await removed.dropQueuedUploads(from: syncRepo)
+        return Set(cancelled.map(\.id))
+    }
+
     /// Claims the next batch and readies dedup for it. Claims nothing while paused.
     func claimBatchUnlessPaused(syncCfg: SyncRuntimeConfig) async throws -> [QueueItem] {
         if await isPausedNow() { return [] }
@@ -102,9 +118,14 @@ extension SyncEngine {
         var skipped = 0
         var authFailed = 0
         var accepted = 0
-        // Read again: rules applied while the batch waited on the server cover it too.
-        let rules = await runtimeConfigProvider.currentSyncRuntimeConfig().exclusionRules
+        // Read again: rules applied and folders removed while the batch waited on the server cover it too.
+        let latest = await runtimeConfigProvider.currentSyncRuntimeConfig()
+        let rules = latest.exclusionRules
         let exclusions = ExclusionEvaluator(rules: rules, watchRoots: syncCfg.watchPaths)
+        // Before the pause check, so resolving folders adds no wait between that check and the uploads.
+        // Read now: a removed folder may have been added back since syncCfg was taken.
+        let removed = await removedFoldersNow()
+        let cancelledIDs = await cancelRemoved(items, in: removed, debounce: syncCfg.debounceInterval)
 
         // Last check before any upload starts: Pause may have arrived since the claim, so hand the files back.
         if await isPausedNow() {
@@ -113,7 +134,7 @@ extension SyncEngine {
         }
 
         await withTaskGroup(of: SyncItemResult.self) { group in
-            for item in items {
+            for item in items where !cancelledIDs.contains(item.id) {
                 group.addTask {
                     await self.processItem(
                         item,

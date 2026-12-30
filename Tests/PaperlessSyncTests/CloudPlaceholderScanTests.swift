@@ -196,7 +196,9 @@ final class CloudPlaceholderScanTests: XCTestCase {
         let key = "watchRootEnrolledAt." + Self.realPath(folder.path)
         let recorded = try XCTUnwrap(SettingsStore.defaults.object(forKey: key) as? Date)
         XCTAssertGreaterThanOrEqual(recorded, before)
-        settings.removeWatchPath(folder.path)
+        let database = DatabaseManager(path: tempDir.appendingPathComponent("queue.db").path)
+        try database.open()
+        settings.removeWatchPath(folder.path, queue: CompositeSyncRepository(dbManager: database))
         XCTAssertNil(SettingsStore.defaults.object(forKey: key))
     }
 

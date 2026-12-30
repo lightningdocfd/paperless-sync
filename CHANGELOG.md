@@ -5,6 +5,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 ## Unreleased
 
 - Clearing History or deleting failed uploads no longer undoes the exclusion of a file whose upload failed just after you excluded it, and also takes it out of the failed count. The exclusion also stays with the file's location if the file or its folder is removed and later put back; a renamed or moved file still counts as a new one. Changing the connection settings, which retries all failures, no longer moves such a file back to pending.
+- Removing a watch folder now removes its files that are still waiting to upload from the queue, so they are no longer uploaded, moved or trashed. Files also inside another watch folder stay queued. Uploads already started are still finished, and no file is deleted or changed by removing the folder. For a file in a removed folder, Allow Uploads Again in History now keeps it excluded and says to add its folder back first.
 
 ## 1.1.1 - 2026-12-28
 

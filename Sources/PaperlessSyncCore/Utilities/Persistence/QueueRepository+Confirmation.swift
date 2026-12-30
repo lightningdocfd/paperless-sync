@@ -224,6 +224,48 @@ extension QueueRepository {
         }
     }
 
+    /// See `SyncRepositoryProtocol.deleteNeverSent`. Matching is done in Swift, not SQL, which compares bytes.
+    func deleteNeverSent(where matches: (String) -> Bool) throws {
+        try dbManager.sync { db in
+            try dbManager.withTransaction(name: "delete never sent by path") {
+                let ids = try neverSentIDs(db, where: matches)
+                if ids.isEmpty { return }
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, "DELETE FROM queue WHERE id = ?", -1, &stmt, nil) != SQLITE_OK {
+                    throw DatabaseError.prepareFailed
+                }
+                defer { sqlite3_finalize(stmt) }
+                for id in ids {
+                    sqlite3_reset(stmt)
+                    sqlite3_bind_int64(stmt, 1, id)
+                    if sqlite3_step(stmt) != SQLITE_DONE { throw DatabaseError.executionFailed }
+                }
+                notifications.send()
+            }
+            notifications.reconcileCapacity(db: db)
+        }
+    }
+
+    private func neverSentIDs(_ db: OpaquePointer?, where matches: (String) -> Bool) throws -> [Int64] {
+        let sql = """
+        SELECT id, file_path FROM queue WHERE status IN ('pending', 'failed')
+            AND IFNULL(task_id, '') = '' AND upload_attempted = 0 AND user_excluded = 0
+        """
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
+        defer { sqlite3_finalize(stmt) }
+        var ids: [Int64] = []
+        var step = sqlite3_step(stmt)
+        while step == SQLITE_ROW {
+            if let path = sqlite3_column_text(stmt, 1), matches(String(cString: path)) {
+                ids.append(sqlite3_column_int64(stmt, 0))
+            }
+            step = sqlite3_step(stmt)
+        }
+        if step != SQLITE_DONE { throw DatabaseError.executionFailed }
+        return ids
+    }
+
     /// See `SyncRepositoryProtocol.setTerminalFailure`: one atomic UPDATE that keeps the true retry count.
     func setTerminalFailure(id: Int64, error: String) throws {
         try dbManager.sync { db in
