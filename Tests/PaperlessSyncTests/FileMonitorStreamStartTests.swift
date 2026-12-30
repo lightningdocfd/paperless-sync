@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class FileMonitorStreamStartTests: XCTestCase {
     private func makeMonitor(folder: URL) -> FileMonitor {
-        let suite = "stream-start-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("stream-start")
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defaults.removePersistentDomain(forName: suite)
         let permissions = PermissionManager(defaults: defaults)

@@ -82,6 +82,7 @@ final class QueueRepository: @unchecked Sendable {
             let (toAdd, refusedPaths) = try filesToAdd(db: db, files: files, remainingSpace: max(0, Self.maxQueueSize - currentCount))
             let refused = files.count - toAdd.count
             if refused > 0 {
+                notifications.capacity.remember(refused: refusedPaths)
                 noteCapacityRefusal(count: refused)
             } else if currentCount < Self.maxQueueSize {
                 notifications.capacity.noteRoom()
@@ -108,6 +109,7 @@ final class QueueRepository: @unchecked Sendable {
                 }
                 return addedCount
             }
+            notifications.capacity.forget(recorded: toAdd.map(\.path))
 
             if addedCount > 0 {
                 notifications.send()
@@ -128,12 +130,13 @@ final class QueueRepository: @unchecked Sendable {
         return try dbManager.sync { db in
             let count = try capacityCount(db: db)
             if count >= Self.maxQueueSize, try !pathExists(db: db, path: path) {
+                notifications.capacity.remember(refused: [path])
                 noteCapacityRefusal(count: 1)
                 throw DatabaseError.queueFull(refused: 1, refusedPaths: [path])
             }
             if count < Self.maxQueueSize { notifications.capacity.noteRoom() }
 
-            return try dbManager.withTransaction(name: "add file") {
+            let changed = try dbManager.withTransaction(name: "add file") {
                 let backfillOnly = isPureMtimeBackfill(db: db, path: path, size: fileSize, status: initialStatus)
                 let sql = Self.upsertFileSQL
                 var stmt: OpaquePointer?
@@ -163,6 +166,8 @@ final class QueueRepository: @unchecked Sendable {
                 }
                 return false
             }
+            notifications.capacity.forget(recorded: [path])
+            return changed
         }
     }
 

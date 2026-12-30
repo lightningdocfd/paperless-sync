@@ -87,7 +87,7 @@ final class UploadRulesRegressionTests: XCTestCase {
 
     @MainActor
     func testChoicesAnOlderBuildDropsSurviveARoundTrip() throws {
-        let suite = "com.paperlesssync.macos.tests.roundtrip.\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("roundtrip")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         func settings() -> SyncSettings { SyncSettings(permissionManager: PermissionManager(), defaults: defaults) }
@@ -109,7 +109,7 @@ final class UploadRulesRegressionTests: XCTestCase {
 
     @MainActor
     func testArchivesAndAudioVideoKeepTheirSwitchesThroughAnOlderBuild() throws {
-        let suite = "com.paperlesssync.macos.tests.roundtrip.\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("roundtrip")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         func settings() -> SyncSettings { SyncSettings(permissionManager: PermissionManager(), defaults: defaults) }

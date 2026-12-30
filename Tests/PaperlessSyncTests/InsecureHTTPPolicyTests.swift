@@ -123,7 +123,7 @@ final class InsecureHTTPPolicyTests: XCTestCase {
         XCTAssertFalse(old.allowInsecureHTTP)
 
         let keychain = KeychainManager(service: "test.insecure.\(UUID().uuidString)")
-        let defaults = UserDefaults(suiteName: "test.insecure.\(UUID().uuidString)") ?? .standard
+        let defaults = UserDefaults(suiteName: TestDefaults.suiteName("test.insecure")) ?? .standard
         defer { keychain.delete(key: ConnectionSettings.SecureKeys.connectionVault) }
         let settings = ConnectionSettings(keychain: keychain, defaults: defaults)
         XCTAssertFalse(settings.allowInsecureHTTP)

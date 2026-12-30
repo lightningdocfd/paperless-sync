@@ -29,7 +29,7 @@ final class StabilityTests: XCTestCase {
             try "content \(i)".write(to: dir.appendingPathComponent("file_\(i).txt"), atomically: true, encoding: .utf8)
         }
 
-        let suite = "stability-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("stability")
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defer { defaults.removePersistentDomain(forName: suite) }
         let permissionManager = PermissionManager(defaults: defaults)

@@ -84,14 +84,13 @@ final class AppControllerLifecycleTests: XCTestCase {
         let notifications: NotificationManager
         let monitor: FileMonitor
 
-        init() {
+        init(permissionManager: PermissionManager) {
             let db = DatabaseManager(path: ":memory:")
             try? db.open()
             self.db = db
             self.syncRepo = CompositeSyncRepository(dbManager: db)
             self.cacheRepo = CacheRepository(dbManager: db)
 
-            let permissionManager = PermissionManager()
             let initialSyncRepo = CompositeSyncRepository(dbManager: DatabaseManager(path: ":memory:"))
             self.connectionSettings = ConnectionSettings(syncRepo: initialSyncRepo)
             self.syncSettings = SyncSettings(permissionManager: permissionManager)
@@ -136,8 +135,10 @@ final class AppControllerLifecycleTests: XCTestCase {
     }
 
     @MainActor
-    private func makeController(startBackgroundWork: Bool = true) -> AppController {
-        let fixture = ControllerFixture()
+    private func makeController(
+        startBackgroundWork: Bool = true, permissionManager: PermissionManager = PermissionManager()
+    ) -> AppController {
+        let fixture = ControllerFixture(permissionManager: permissionManager)
         let uiOrchestrator = UIOrchestrator(windowCoordinator: MockWindowCoordinator())
 
         return AppController(
@@ -197,7 +198,7 @@ final class AppControllerLifecycleTests: XCTestCase {
 
     @MainActor
     func testSyncSettingsPersistAndClampAfterInit() {
-        let suite = "com.paperlesssync.macos.tests.persist-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("persist")
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = SyncSettings(permissionManager: PermissionManager(), defaults: defaults)
@@ -392,5 +393,34 @@ final class AppControllerLifecycleTests: XCTestCase {
 
         XCTAssertFalse(completedInTime, "a task that never completes must not be reported as finished in time")
         XCTAssertLessThan(elapsed, .seconds(2), "must return promptly at the timeout, not block on the hung task")
+    }
+}
+
+extension AppControllerLifecycleTests {
+    /// Removing an unavailable folder leaves the watch paths unchanged, yet must still restart the monitor.
+    @MainActor
+    func testRemovingAnUnavailableWatchFolderRestartsTheMonitor() async throws {
+        let suite = TestDefaults.suiteName("unavailable")
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let permissionManager = PermissionManager(defaults: defaults)
+        let controller = makeController(permissionManager: permissionManager)
+        defer { controller.shutdown() }
+        let folder = "/Volumes/unmounted-\(UUID().uuidString)"
+        let refused = folder + "/old.pdf"
+        let capacity = controller.syncRepo.notifications.capacity
+
+        permissionManager.unavailableFolders = [folder]
+        capacity.remember(refused: [refused])
+        // Lets the debounced restart for the unavailable folder run.
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(capacity.wasRefused(refused), "an unavailable folder keeps its refused files")
+
+        controller.syncSettings.removeWatchPath(folder, queue: controller.syncRepo)
+        let deadline = Date().addingTimeInterval(5)
+        while capacity.wasRefused(refused), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertFalse(capacity.wasRefused(refused))
     }
 }

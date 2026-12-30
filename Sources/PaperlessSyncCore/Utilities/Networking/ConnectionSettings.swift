@@ -107,9 +107,8 @@ class ConnectionSettings: SettingsBase, ConnectionSettingsProtocol {
     ]
     /// The storage generation `saveVault` writes. Bump when a migration must run once more.
     ///
-    /// v2 carries no format change. It exists to force exactly one rewrite of the Keychain item
-    /// so it picks up `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`: the protection class is
-    /// only applied when an item is written, and a settled vault is otherwise never rewritten.
+    /// v2 carries no format change; it only forces one rewrite of the Keychain item. That rewrite
+    /// does not make the item device-only (see `KeychainManager.accessibility`).
     static let currentVaultSchemaVersion = 2
 
     /// The generation at which legacy storage stopped being read. Adoption is gated on *this*,

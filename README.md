@@ -27,6 +27,8 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
   a server restart only delays things. Everything is retried automatically.
 - **It never deletes a file before Paperless has it.** If you ask it to move or trash originals after
   upload, it waits until your server confirms the document was actually stored.
+  If the server finishes a file without saying which document it became (split or collated scans), the
+  original stays where it is.
 - **No double uploads.** Files are fingerprinted, so a document you already sent is recognized and
   skipped, even if you renamed it.
 - **It stays out of the way.** It lives in the menu bar, pauses itself on Low Power Mode or when the
@@ -76,7 +78,8 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
 - Start at login, database backup and restore, and a diagnostics export for bug reports
 
 **Private by design**
-- Credentials live in the macOS Keychain, never in plain preference files
+- Credentials live in the macOS Keychain, never in plain preference files. They are in your login
+  keychain, so a Time Machine restore or Migration Assistant can carry them to another Mac
 - Your documents go only to the server you configure. There is no telemetry; the only other service contacted is GitHub, for update checks you start
 - Diagnostics exports redact file names, folder names and server addresses
 - **Settings → About → Check for Updates** asks GitHub for the latest release, only when you press it.
@@ -128,6 +131,10 @@ System Settings → Privacy & Security.
 - When you add a folder that already contains files, Paperless Sync asks once whether to upload the
   existing files or only new ones from now on.
   A subfolder moved in later counts as new, including while the app is closed.
+- Removing a watch folder drops its files that are still waiting to upload from the queue, except those
+  also inside another watch folder. Uploads already started are still finished, including the After Upload
+  action. No file is deleted or moved by the removal itself. A file you excluded in History stays
+  excluded; to allow its uploads again, add its folder back first.
 - It is a single-user app for one Mac. It does not browse or edit your library; the Paperless-ngx web
   interface does that.
 
@@ -167,7 +174,7 @@ file watching, SQLite for the durable upload queue and URLSession for networking
 - `Sources/PaperlessSyncCore/Utilities/`: sync engine, networking, persistence, monitoring, settings
 - `Sources/PaperlessSyncCore/Views/`: SwiftUI views
 - `Tests/PaperlessSyncTests/`: unit, integration and stress tests
-- `docs/`: setup guides
+- `docs/`: setup and distribution guides, README images and development notes
 
 Useful commands: `swift run PaperlessSync` for a quick debug run, or `open -a Xcode .` to work in Xcode.
 Use `./scripts/build-app.sh` for a real `.app` bundle, since menu bar behavior and notifications need

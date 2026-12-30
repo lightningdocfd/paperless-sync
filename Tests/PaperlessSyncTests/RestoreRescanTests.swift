@@ -171,6 +171,21 @@ final class RestoreRescanTests: XCTestCase {
         XCTAssertEqual(try queuedCount(relaunched.db), 0, "the next launch")
     }
 
+    func testAutomaticRescanAfterARestoreLeavesSkippedFiles() async throws {
+        try makeFile("watch/lost.pdf")
+        let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
+        defer { stop(controller) }
+        try await restore(controller, from: try makeBackup(createdAt: Date().addingTimeInterval(-3600)))
+        XCTAssertEqual(try queuedCount(controller.db), 0, "the premise: the restore rescan leaves the file alone")
+
+        controller.monitor.resyncDelay = .zero
+        controller.monitor.requestResyncAfterDroppedEvents()
+        // The rescan debounces new files, so give it time to have queued the file.
+        try await Task.sleep(for: .seconds(8))
+
+        XCTAssertEqual(try queuedCount(controller.db), 0)
+    }
+
     func testRescanTheUserAsksForIgnoresTheRestoreBound() async throws {
         try makeFile("watch/lost.pdf")
         let controller = try await watchingController(lastRunTime: Date().addingTimeInterval(60))
@@ -288,7 +303,7 @@ final class RestoreRescanTests: XCTestCase {
 
     private func stop(_ controller: AppController) {
         for path in controller.syncSettings.watchPaths where path.contains(scratch.lastPathComponent) {
-            controller.syncSettings.removeWatchPath(path)
+            controller.syncSettings.removeWatchPath(path, queue: controller.syncRepo)
         }
         controller.shutdown()
     }
