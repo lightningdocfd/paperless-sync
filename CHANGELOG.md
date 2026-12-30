@@ -13,6 +13,8 @@ No publicly known vulnerability (CVE) has been reported in any release.
 - A file is no longer uploaded only because macOS treats its extension as another name for a supported type, so a Graphviz `.dot` file is not sent as a Word document. This applies to `.dot`, `.xlt`, `.pot`, `.pps` and the like; they upload only when their contents are a type that is on. Real Office templates, shows and workspaces with these extensions (including `.xlw`) are no longer uploaded either; save them as `.doc`, `.xls` or `.ppt`.
 - `.text` files are still uploaded as plain text, and now follow the Text & Markdown switch instead of Other Types. If Other Types is off and Text & Markdown is on, they are now uploaded.
 - Tag, correspondent and document type patterns with `*` or `?` that contain accented letters, such as `Café*`, now match accented file names (before, a typed `Café*` matched none of them), and ignore the case of accented letters. An unaccented letter before a wildcard no longer matches its accented form: `Cafe*` no longer matches `Café-invoice.pdf`, so use `Café*`, or `Caf*` for both. A pattern with more than 64 `*` or longer than 1,024 characters now matches nothing.
+- Time the Mac spends asleep no longer counts toward the "Sync Stalled" warning.
+- A stalled sync loop is now detected while a folder permission or monitor error is showing.
 
 ## 1.1.1 - 2026-12-28
 
