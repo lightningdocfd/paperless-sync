@@ -104,7 +104,7 @@ class AppController {
     let uiOrchestrator: UIOrchestrator
     /// Fetches document previews for History; nil in tests that build no network client.
     let paperlessClient: PaperlessClient?
-    private let lifecycleCoordinator: LifecycleCoordinator
+    let lifecycleCoordinator: LifecycleCoordinator
     private let runtimeCoordinator: AppControllerRuntimeCoordinator
     /// Notices a sync loop that should be cycling but silently isn't. See `LivenessWatchdog`.
     /// Optional (like `syncTask`/`shutdownTask` above) purely for initialization ordering: its
@@ -134,7 +134,8 @@ class AppController {
     @ObservationIgnored private(set) var hasShutDown = false
     @ObservationIgnored var isRestoring = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
-    let sessionThreshold: Date
+    /// Startup scan cutoff; a database restore can move it earlier.
+    @ObservationIgnored var sessionThreshold: Date
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     @ObservationIgnored private var observationTokens: [ObservationToken] = []
     // Not `private`: read/written from AppController+MonitorRestart.swift.
@@ -319,7 +320,11 @@ class AppController {
         let syncSettings = self.syncSettings
         observationTokens.append(
             observeChanges(
-                emitInitial: true, { WatchConfig(paths: syncSettings.watchPaths, excludes: syncSettings.exclusionRules.matchingKey) },
+                emitInitial: true, {
+                    WatchConfig(
+                        paths: syncSettings.watchPaths, excludes: syncSettings.exclusionRules.matchingKey,
+                        unavailable: syncSettings.unavailableWatchPaths)
+                },
                 onChange: { [weak self] config in self?.scheduleMonitorRestart(for: config) }))
     }
 

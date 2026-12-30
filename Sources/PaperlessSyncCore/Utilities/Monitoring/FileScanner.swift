@@ -114,8 +114,9 @@ struct FileScanner: FileScannerProtocol {
         // recent among the file's three and its folders' arrival, so the drop itself is never missed.
         let candidateDates = [res.contentModificationDate, res.creationDate, res.addedToDirectoryDate, folderArrival].compactMap { $0 }
         // The cutoff applies first, so a placeholder the user chose to skip is never remembered.
-        let isDeferred = placeholders.deferred.contains(pathStr)
-        guard Self.passesCutoff(candidateDates.max() ?? .distantPast, isDeferred, context.threshold) else { return nil }
+        // A file the full queue refused was already chosen for upload, so it passes like a deferred placeholder.
+        let isOwed = placeholders.deferred.contains(pathStr) || context.repository.notifications.capacity.wasRefused(pathStr)
+        guard Self.passesCutoff(candidateDates.max() ?? .distantPast, isOwed, context.threshold) else { return nil }
         guard isLocalAndUploadable(pathStr, context: context) else { return nil }
 
         // Paperless-ngx rejects an empty upload (4xx), which would otherwise become a terminal
@@ -164,10 +165,10 @@ struct FileScanner: FileScannerProtocol {
         return true
     }
 
-    /// A file newer than the cutoff passes, and so does a deferred placeholder, which keeps its old dates.
-    private static func passesCutoff(_ referenceDate: Date, _ isDeferred: Bool, _ threshold: Date?) -> Bool {
+    /// A file newer than the cutoff passes, and so does one already owed an upload, whatever its dates.
+    private static func passesCutoff(_ referenceDate: Date, _ isOwed: Bool, _ threshold: Date?) -> Bool {
         guard let threshold else { return true }
-        return isDeferred || referenceDate >= threshold
+        return isOwed || referenceDate >= threshold
     }
 
     /// True when `pathStr` already matches the last-known-`done` identity in `context.doneLookup`

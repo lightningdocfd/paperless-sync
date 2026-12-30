@@ -8,6 +8,9 @@ struct WatchConfig: Equatable {
     let paths: [String]
     // periphery:ignore - compared by the synthesized Equatable
     let excludes: [String]
+    // Removing an unavailable folder leaves `paths` unchanged.
+    // periphery:ignore - compared by the synthesized Equatable
+    var unavailable: [String] = []
 }
 
 extension AppController {

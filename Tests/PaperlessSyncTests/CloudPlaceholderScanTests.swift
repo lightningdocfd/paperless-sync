@@ -142,7 +142,7 @@ final class CloudPlaceholderScanTests: XCTestCase {
     }
 
     fileprivate func isolatedDefaults() throws -> (UserDefaults, String) {
-        let suite = "com.paperlesssync.macos.tests.enrollment-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("enrollment")
         return (try XCTUnwrap(UserDefaults(suiteName: suite)), suite)
     }
 
@@ -196,7 +196,9 @@ final class CloudPlaceholderScanTests: XCTestCase {
         let key = "watchRootEnrolledAt." + Self.realPath(folder.path)
         let recorded = try XCTUnwrap(SettingsStore.defaults.object(forKey: key) as? Date)
         XCTAssertGreaterThanOrEqual(recorded, before)
-        settings.removeWatchPath(folder.path)
+        let database = DatabaseManager(path: tempDir.appendingPathComponent("queue.db").path)
+        try database.open()
+        settings.removeWatchPath(folder.path, queue: CompositeSyncRepository(dbManager: database))
         XCTAssertNil(SettingsStore.defaults.object(forKey: key))
     }
 
