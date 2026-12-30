@@ -94,11 +94,10 @@ class PaperlessSyncRuntime {
             enabled: connectionSettings.enableCertificatePinning,
             pin: connectionSettings.pinnedCertificateSHA256
         )
-        let allowSelfSigned = connectionSettings.allowSelfSignedCertificates
         let paperlessClient = PaperlessClient(
             tokenStore: connectionSettings,
             pinnedSHA256: pinnedSHA256,
-            allowSelfSigned: allowSelfSigned
+            selfSignedURL: connectionSettings.selfSignedURL
         )
         let windowCoordinator = WindowCoordinator()
         let uiOrchestrator = UIOrchestrator(windowCoordinator: windowCoordinator)
@@ -133,18 +132,18 @@ class PaperlessSyncRuntime {
             observeChanges(
                 {
                     (
-                        connectionSettings.allowSelfSignedCertificates,
+                        connectionSettings.selfSignedURL,
                         connectionSettings.enableCertificatePinning,
                         connectionSettings.pinnedCertificateSHA256
                     )
                 },
-                onChange: { [weak self] allowSelfSigned, enablePinning, pinnedSHA256 in
+                onChange: { [weak self] selfSignedURL, enablePinning, pinnedSHA256 in
                     guard let self else { return }
                     let effectivePin = ConnectionSettings.effectivePinnedSHA256(enabled: enablePinning, pin: pinnedSHA256)
                     let previous = tlsPolicyTask
                     tlsPolicyTask = Task {
                         await previous?.value
-                        await paperlessClient.updateTLSPolicy(pinnedSHA256: effectivePin, allowSelfSigned: allowSelfSigned)
+                        await paperlessClient.updateTLSPolicy(pinnedSHA256: effectivePin, selfSignedURL: selfSignedURL)
                     }
                 }))
     }

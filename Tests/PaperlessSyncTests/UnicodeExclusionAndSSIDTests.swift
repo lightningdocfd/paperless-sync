@@ -46,7 +46,7 @@ struct UnicodeExclusionAndSSIDTests {
         let originalURL = try #require(original.url)
         let response = try #require(HTTPURLResponse(
             url: originalURL, statusCode: 302, httpVersion: nil, headerFields: nil))
-        let delegate = PinningSessionDelegate(pinnedSHA256: "", allowSelfSigned: false)
+        let delegate = PinningSessionDelegate(pinnedSHA256: "")
         let redirected: URLRequest? = await withCheckedContinuation { continuation in
             delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: next) {
                 continuation.resume(returning: $0)
@@ -75,7 +75,7 @@ struct UnicodeExclusionAndSSIDTests {
         let originalURL = try #require(original.url)
         let response = try #require(HTTPURLResponse(
             url: originalURL, statusCode: 308, httpVersion: nil, headerFields: nil))
-        let delegate = PinningSessionDelegate(pinnedSHA256: "", allowSelfSigned: false)
+        let delegate = PinningSessionDelegate(pinnedSHA256: "")
         let redirected: URLRequest? = await withCheckedContinuation { continuation in
             delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: next) {
                 continuation.resume(returning: $0)

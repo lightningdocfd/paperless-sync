@@ -339,8 +339,10 @@ private struct TLSSection: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
                     Text("""
-                    Accepts any certificate the server presents, including one an attacker \
-                    controls. Only enable this for a server you trust on a network you control.
+                    Accepts any certificate presented at an https:// Primary URL, including one an attacker \
+                    controls. Only enable this for a server you trust on a network you control. \
+                    A Secondary URL on a different host or port is not affected. \
+                    Certificate pinning, when on with a fingerprint set, takes precedence.
                     """)
                         .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -490,7 +492,7 @@ private struct TestConnectionSection: View {
                     extraHeaders: settings.secondaryHeaders,
                     username: settings.username,
                     password: settings.password,
-                    allowSelfSigned: settings.allowSelfSignedCertificates,
+                    allowSelfSigned: settings.allowsSelfSigned(at: settings.secondaryPaperlessURL),
                     pinnedSHA256: ConnectionSettings.effectivePinnedSHA256(
                         enabled: settings.enableCertificatePinning, pin: settings.pinnedCertificateSHA256)
                 )

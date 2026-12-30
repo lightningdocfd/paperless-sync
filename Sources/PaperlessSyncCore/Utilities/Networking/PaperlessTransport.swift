@@ -14,12 +14,12 @@ actor PaperlessTransport {
     init(
         tokenStore: any APITokenPersisting,
         pinnedSHA256: String = "",
-        allowSelfSigned: Bool = false
+        selfSignedURL: URL? = nil
     ) {
         self.tokenStore = tokenStore
         self.urlSession = makePinnedSession(
             pinnedSHA256: pinnedSHA256,
-            allowSelfSigned: allowSelfSigned,
+            selfSignedURL: selfSignedURL,
             timeoutRequest: 60,
             timeoutResource: 3600
         )

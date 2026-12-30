@@ -35,11 +35,14 @@ extension PaperlessMetadataService {
 
     static let maxPaginationPages = 10_000
 
+    func retire() { isRetired = true }
+
     /// Next page URL, or nil at the end; throws when `next` repeats a visited URL or the page cap is hit.
     func nextPageURL(
         _ next: String?, baseURL: URL, visited: inout Set<URL>, pages: inout Int, what: String
     ) throws -> URL? {
         guard let url = try resolvePaginationURL(next, baseURL: baseURL) else { return nil }
+        if isRetired { throw CancellationError() }
         pages += 1
         if pages >= Self.maxPaginationPages || !visited.insert(url).inserted {
             Logger.warning("Aborting \(what) pagination: repeated next URL or page cap reached", log: .network)

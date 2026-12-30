@@ -98,6 +98,50 @@ final class NetworkMonitorSettingsProbeTests: XCTestCase {
         _ = monitor
     }
 
+    func testSelfSignedAllowanceIsNotPassedToSecondaryProbe() async {
+        let settings = ConnectionSettings()
+        let original = (settings.paperlessURL, settings.secondaryPaperlessURL,
+                        settings.useSecondaryURL, settings.allowSelfSignedCertificates)
+        defer {
+            (settings.paperlessURL, settings.secondaryPaperlessURL,
+             settings.useSecondaryURL, settings.allowSelfSignedCertificates) = original
+        }
+        settings.paperlessURL = "https://primary.example"
+        settings.secondaryPaperlessURL = "https://secondary.example"
+        settings.useSecondaryURL = true
+        settings.allowSelfSignedCertificates = true
+        let log = ProbeLog()
+        let monitor = makeMonitor(settings, log: log, pathMonitor: false) { url, _, allowSelfSigned, _ in
+            log.add("\(url)|\(allowSelfSigned)")
+            return true
+        }
+        await waitUntil { log.all.contains { $0.hasPrefix("https://secondary.example|") } }
+        XCTAssertEqual(Set(log.all), ["https://primary.example|true", "https://secondary.example|false"])
+        _ = monitor
+    }
+
+    func testSecondaryOnPrimaryHostAndPortSharesSelfSignedAllowance() async {
+        let settings = ConnectionSettings()
+        let original = (settings.paperlessURL, settings.secondaryPaperlessURL,
+                        settings.useSecondaryURL, settings.allowSelfSignedCertificates)
+        defer {
+            (settings.paperlessURL, settings.secondaryPaperlessURL,
+             settings.useSecondaryURL, settings.allowSelfSignedCertificates) = original
+        }
+        settings.paperlessURL = "https://primary.example"
+        settings.secondaryPaperlessURL = "https://Primary.example:443/paperless"
+        settings.useSecondaryURL = true
+        settings.allowSelfSignedCertificates = true
+        let log = ProbeLog()
+        let monitor = makeMonitor(settings, log: log, pathMonitor: false) { url, _, allowSelfSigned, _ in
+            log.add("\(url)|\(allowSelfSigned)")
+            return true
+        }
+        await waitUntil { log.all.contains { $0.hasPrefix("https://Primary.example:443/") } }
+        XCTAssertEqual(Set(log.all), ["https://primary.example|true", "https://Primary.example:443/paperless|true"])
+        _ = monitor
+    }
+
     func testSecondaryNotProbedWhenDisabled() async {
         let settings = ConnectionSettings()
         settings.paperlessURL = "https://primary.example"
