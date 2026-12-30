@@ -51,6 +51,12 @@ package struct DiagnosticsRedactor: Sendable {
             .prefix(3).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// A custom header name can name the server's owner or proxy, so only its hash is exported.
+    package func headerName(_ name: String) -> String { "header-\(shortHash(name.lowercased()))" }
+
+    /// A salted hash of a Wi-Fi name, so it cannot be recovered with a dictionary of network names.
+    package func networkID(_ id: String) -> String { "network-\(shortHash(id))" }
+
     /// `file-<hash>` plus the extension, so the file type survives and the name does not.
     package func filePath(_ path: String) -> String {
         guard !path.isEmpty else { return "" }
@@ -103,8 +109,13 @@ package struct DiagnosticsRedactor: Sendable {
     private static let quotedRegex = try? NSRegularExpression(
         pattern: #""([^"\n]{1,200})"|\x{201C}([^\x{201D}\n]{1,200})\x{201D}"#
             + #"|(?<![\p{L}\p{N}])'([^'\n]{1,200})'(?![\p{L}\p{N}])|\x{2018}([^\x{2019}\n]{1,200})\x{2019}"#)
+    // A SHA-256 in hex: a certificate fingerprint can be looked up in Certificate Transparency logs.
+    private static let digestRegex = try? NSRegularExpression(pattern: #"[0-9A-Fa-f]{64}(?![0-9A-Fa-f])"#)
+    // The two fingerprints in a pin mismatch line, which stored breadcrumbs may still hold.
+    private static let pinMismatchRegex = try? NSRegularExpression(
+        pattern: #"(?<=pinning mismatch): expected [^\n]*?(?= — cancelling)"#)
     private static let knownExtensions = [
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff",
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "png", "jpg", "jpeg", "gif", "tif", "tiff", "text",
         "heic", "bmp", "webp", "md", "markdown", "pages", "numbers", "key", "odt", "ods", "odp", "zip", "eml", "msg",
         "html", "htm", "xml", "json", "log"
     ]
@@ -113,7 +124,7 @@ package struct DiagnosticsRedactor: Sendable {
             + knownExtensions.joined(separator: "|") + #")(?![A-Za-z0-9])"#,
         options: [.caseInsensitive])
 
-    /// The single redactor for free text: credentials, URLs, bare hosts, then every path and filename.
+    /// The single redactor for free text: credentials, URLs, bare hosts, every path and filename, then any SHA-256 digest left.
     package func text(_ input: String) -> String {
         var out = Logger.redact(input)
         out = replaceURLs(in: out)
@@ -126,7 +137,20 @@ package struct DiagnosticsRedactor: Sendable {
         out = replacePaths(in: out)
         out = replaceKnownNames(in: out)
         out = replaceQuoted(in: out)
-        return replaceBareFilenames(in: out)
+        // These two only remove text from what the rules above produced, so they can never unmask anything.
+        return replaceDigests(in: removePinFingerprints(in: replaceBareFilenames(in: out)))
+    }
+
+    private func removePinFingerprints(in text: String) -> String {
+        guard let regex = Self.pinMismatchRegex else { return text }
+        return replaceMatches(of: regex, in: text) { _, _ in "" }
+    }
+
+    private func replaceDigests(in text: String) -> String {
+        guard let regex = Self.digestRegex else { return text }
+        return replaceMatches(of: regex, in: text) { match, source in
+            "sha256-\(shortHash(source.substring(with: match.range).lowercased()))"
+        }
     }
 
     private static func isToken(_ text: String) -> Bool {

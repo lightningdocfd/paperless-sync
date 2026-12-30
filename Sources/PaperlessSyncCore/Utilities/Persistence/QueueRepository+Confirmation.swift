@@ -158,7 +158,7 @@ extension QueueRepository {
     func deleteItem(id: Int64) throws {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "delete item") {
-                let sql = "DELETE FROM queue WHERE id = ?"
+                let sql = "DELETE FROM queue WHERE id = ? AND user_excluded = 0"
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
                 defer { sqlite3_finalize(stmt) }
@@ -176,11 +176,13 @@ extension QueueRepository {
     /// Removes a row for `path` only when it is `pending` or `failed` — i.e. only work that has
     /// not started and nothing the app is actively tracking. Used when FSEvents reports the file
     /// was removed: a `processing` upload in flight, a row `awaiting_confirmation` on the server's
-    /// consume task, or a `done`/`skipped` history row must never be touched by this.
+    /// consume task, a `done`/`skipped` history row, or an excluded row must never be touched by this.
     func deletePendingOrFailed(path: String) throws {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "delete pending or failed by path") {
-                let sql = "DELETE FROM queue WHERE file_path = ? AND status IN ('pending', 'failed')"
+                let sql = """
+                DELETE FROM queue WHERE file_path = ? AND status IN ('pending', 'failed') AND user_excluded = 0
+                """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
                 defer { sqlite3_finalize(stmt) }
@@ -203,7 +205,8 @@ extension QueueRepository {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "delete pending or failed by directory") {
                 let sql = """
-                DELETE FROM queue WHERE substr(file_path, 1, length(?1)) = ?1 AND status IN ('pending', 'failed')
+                DELETE FROM queue WHERE substr(file_path, 1, length(?1)) = ?1 AND status IN ('pending', 'failed') \
+                AND user_excluded = 0
                 """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
@@ -219,6 +222,48 @@ extension QueueRepository {
             }
             notifications.reconcileCapacity(db: db)
         }
+    }
+
+    /// See `SyncRepositoryProtocol.deleteNeverSent`. Matching is done in Swift, not SQL, which compares bytes.
+    func deleteNeverSent(where matches: (String) -> Bool) throws {
+        try dbManager.sync { db in
+            try dbManager.withTransaction(name: "delete never sent by path") {
+                let ids = try neverSentIDs(db, where: matches)
+                if ids.isEmpty { return }
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, "DELETE FROM queue WHERE id = ?", -1, &stmt, nil) != SQLITE_OK {
+                    throw DatabaseError.prepareFailed
+                }
+                defer { sqlite3_finalize(stmt) }
+                for id in ids {
+                    sqlite3_reset(stmt)
+                    sqlite3_bind_int64(stmt, 1, id)
+                    if sqlite3_step(stmt) != SQLITE_DONE { throw DatabaseError.executionFailed }
+                }
+                notifications.send()
+            }
+            notifications.reconcileCapacity(db: db)
+        }
+    }
+
+    private func neverSentIDs(_ db: OpaquePointer?, where matches: (String) -> Bool) throws -> [Int64] {
+        let sql = """
+        SELECT id, file_path FROM queue WHERE status IN ('pending', 'failed')
+            AND IFNULL(task_id, '') = '' AND upload_attempted = 0 AND user_excluded = 0
+        """
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
+        defer { sqlite3_finalize(stmt) }
+        var ids: [Int64] = []
+        var step = sqlite3_step(stmt)
+        while step == SQLITE_ROW {
+            if let path = sqlite3_column_text(stmt, 1), matches(String(cString: path)) {
+                ids.append(sqlite3_column_int64(stmt, 0))
+            }
+            step = sqlite3_step(stmt)
+        }
+        if step != SQLITE_DONE { throw DatabaseError.executionFailed }
+        return ids
     }
 
     /// See `SyncRepositoryProtocol.setTerminalFailure`: one atomic UPDATE that keeps the true retry count.
@@ -272,7 +317,7 @@ extension QueueRepository {
                 UPDATE queue
                 SET status = 'pending', terminal = 0, document_id = NULL, retries = 0, last_error = NULL,
                     next_retry_at = NULL, updated_at = ?
-                WHERE status IN ('failed', 'pending')
+                WHERE status IN ('failed', 'pending') AND user_excluded = 0
                 """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }

@@ -87,7 +87,7 @@ extension AppController {
             isSupposedToRun: { [weak self] in
                 guard let self else { return false }
                 return await MainActor.run {
-                    self.pauseReasonIgnoringWatchdog() == nil && watchdogDB.isOpen
+                    self.isSyncLoopExpected() && watchdogDB.isOpen
                 }
             },
             setStalled: { [weak self] stalled in
@@ -110,6 +110,15 @@ extension AppController {
     /// The pause reason with the watchdog's own stall left out, so its stall never counts as an explanation for silence.
     func pauseReasonIgnoringWatchdog() -> AppPauseReason? {
         pauseStateEvaluator.pauseReason(for: pauseContext(watchdogStalled: false))
+    }
+
+    /// Whether the engine should be cycling. Folder permission and monitor errors are shown as
+    /// pauses, but the engine keeps cycling under them.
+    func isSyncLoopExpected() -> Bool {
+        switch pauseReasonIgnoringWatchdog() {
+        case nil, .permissionDenied, .monitoringUnavailable: return true
+        default: return false
+        }
     }
 
     private func pauseContext(watchdogStalled: Bool) -> AppPauseStateContext {

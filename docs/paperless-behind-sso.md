@@ -44,7 +44,7 @@ Behaviour to be aware of:
   empty**. If you do fill it in, it is sent too, but Paperless honours the remote-user
   identity first: an invalid token does **not** produce a 401 while the header is present.
 - The header value is stored in the same Keychain vault as the token and password, never in
-  `UserDefaults`, and only the header *names* appear in diagnostics exports.
+  `UserDefaults`, and diagnostics exports show neither names nor values, only a salted hash of each name.
 - Header names `authorization`, `cookie`, `host`, `content-type`, `content-length` and
   `transfer-encoding` are reserved and silently dropped if you add them.
 

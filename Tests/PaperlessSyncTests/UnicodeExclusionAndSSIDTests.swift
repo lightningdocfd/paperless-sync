@@ -22,7 +22,7 @@ struct UnicodeExclusionAndSSIDTests {
 
     @MainActor
     @Test func overlongSSIDIsPersistedTruncated() throws {
-        let suite = "com.paperlesssync.macos.tests.ssid-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("ssid")
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = SyncSettings(permissionManager: PermissionManager(), defaults: defaults)

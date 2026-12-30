@@ -15,7 +15,7 @@ final class SyncSettingsRuleTrimmingTests: XCTestCase {
     }
 
     private func makeSettings() throws -> Fixture {
-        let suiteName = "rule-trimming-\(UUID().uuidString)"
+        let suiteName = TestDefaults.suiteName("rule-trimming")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = SyncSettings(permissionManager: PermissionManager(), defaults: defaults)
         return Fixture(settings: settings, defaults: defaults, suiteName: suiteName)

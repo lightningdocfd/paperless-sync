@@ -85,7 +85,7 @@ extension SyncEngine {
     /// The row's stored hash when it has one, otherwise a freshly computed SHA-256 of the file on
     /// disk — the same helper `checkDeduplicate` uses, so a row that reaches this point with hash
     /// dedup disabled (and so never had its hash computed) can still be confirmed by checksum.
-    private func resolvedFileHash(for item: QueueItem) async throws -> String {
+    func resolvedFileHash(for item: QueueItem) async throws -> String {
         if let hash = item.fileHash, !hash.isEmpty { return hash }
         let path = item.filePath
         return try await Task.detached(priority: .utility) {

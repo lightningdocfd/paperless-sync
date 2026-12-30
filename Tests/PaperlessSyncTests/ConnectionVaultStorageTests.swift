@@ -300,8 +300,8 @@ final class ConnectionVaultStorageTests: XCTestCase {
     }
 
     /// Bumping `currentVaultSchemaVersion` for an unrelated reason — as v2 does, purely to force
-    /// one rewrite so the Keychain item picks up a stricter protection class — must not re-open
-    /// the adoption window. Adoption is gated on `legacyAdoptionSchemaVersion`, which never moves.
+    /// one rewrite — must not re-open the adoption window. Adoption is gated on
+    /// `legacyAdoptionSchemaVersion`, which never moves.
     @MainActor
     func testBumpingTheCurrentVersionDoesNotReopenTheAdoptionWindow() throws {
         XCTAssertGreaterThan(
