@@ -19,6 +19,13 @@ Each user-visible change gets an entry under `## Unreleased` in `CHANGELOG.md`. 
 that heading to `## X.Y.Z - YYYY-MM-DD`. The release workflow puts that section at the top of the GitHub
 release notes, above GitHub's generated list, and stops before building if the section is missing or empty.
 
+## CI gate
+
+The release workflow builds nothing until `scripts/require-ci.sh` confirms that the tagged commit is on
+`main` and that its CI run there passed with every job run. It waits while CI is queued or running. A
+failed, cancelled, missing or docs-only run stops the release. To recover, re-run the CI run (or start CI
+by hand on `main` while it still points at the tagged commit), then re-run the release workflow.
+
 ## Signing and notarization
 
 Release builds are ad-hoc signed with the hardened runtime and are not notarized. Users must allow the app
