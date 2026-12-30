@@ -12,6 +12,8 @@ final class LifecycleCoordinator {
     private let notificationManager: NotificationManager
     /// Whether this session scanned every configured watch root; only then may `lastRunTime` advance.
     var sessionScannedAllRoots = true
+    /// Set from the start of a restore until its rescan starts; holds `lastRunTime`, also when a quit cuts the restore short.
+    var restoreAwaitingRescan = false
     /// Reports whether the file monitor holds events that were never recorded; set by the runtime coordinator.
     var hasUncommittedMonitorEvents: @MainActor () -> Bool = { false }
     /// When this session began; `lastRunTime` falls back to it on a first run that never finished scanning.
@@ -94,7 +96,7 @@ final class LifecycleCoordinator {
     /// A first run that never finished still records its start, so the next launch does not treat everything as new-since-now.
     func recordRunTime() {
         let queueRefused = syncRepo.notifications.capacity.everRefused
-        guard sessionScannedAllRoots, syncSettings.unavailableWatchPaths.isEmpty, !queueRefused else {
+        guard sessionScannedAllRoots, !restoreAwaitingRescan, syncSettings.unavailableWatchPaths.isEmpty, !queueRefused else {
             Logger.info("Keeping lastRunTime: this session did not finish scanning every watch root", log: .general)
             if syncSettings.lastRunTime == .distantPast { syncSettings.lastRunTime = sessionStart }
             return

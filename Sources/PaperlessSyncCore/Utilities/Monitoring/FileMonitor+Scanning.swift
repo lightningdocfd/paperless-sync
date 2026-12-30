@@ -15,7 +15,7 @@ extension FileMonitor {
     /// `watchPaths`/`rules` default to the live settings; stream-triggered resyncs pass the captured ones.
     func forceScan(
         initialStatus: QueueStatus = .pending, threshold: Date? = nil, bypassDebounce: Bool = true,
-        watchPaths: [String]? = nil, rules: ExclusionRules? = nil
+        watchPaths: [String]? = nil, rules: ExclusionRules? = nil, boundedByRestore: Bool = false
     ) async {
         // Refresh permissions
         self.permissionManager.restoreBookmarks()
@@ -36,11 +36,13 @@ extension FileMonitor {
                 group.addTask {
                     guard FileManager.default.isReadableFile(atPath: path) else { return }
                     let url = URL(fileURLWithPath: path)
+                    // As at startup, a restore does not lower an automatic scan past a folder's enrollment.
+                    let cutoff = boundedByRestore ? WatchRootEnrollment.bounded(threshold, root: path) : threshold
                     await scanner.scanDirectory(
                         path: url,
                         exclusions: exclusions,
                         initialStatus: initialStatus,
-                        threshold: threshold,
+                        threshold: cutoff,
                         repository: repo,
                         bypassDebounce: bypassDebounce,
                         enableLocalHashDedup: hashDedup

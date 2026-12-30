@@ -19,6 +19,13 @@ struct DatabaseRestoreRollbackIncompleteError: LocalizedError {
     }
 }
 
+/// A checked copy of a restore source, waiting beside the live database to be swapped in.
+struct StagedRestore: Sendable {
+    let path: String
+    /// The newest queue row's date in the copy, or the source file's date for an empty queue.
+    let restoredUpTo: Date?
+}
+
 extension DatabaseManager {
     func backupDatabase(to url: URL) throws {
         try queue.sync {
@@ -98,19 +105,34 @@ extension DatabaseManager {
         }
     }
 
-    func restoreDatabase(from sourceUrl: URL) throws {
+    /// First half of a restore: copies and checks the source beside the live file, which it does not touch.
+    func stageRestore(from sourceUrl: URL) throws -> StagedRestore {
         try rejectLiveDatabaseSource(sourceUrl)
         try Self.validateBackupFileForRestore(at: sourceUrl)
 
         let fm = FileManager.default
-        let token = UUID().uuidString
-        let stagedPath = dbPath + ".restore-staged-" + token
-        let rollbackPath = dbPath + ".restore-rollback-" + token
-        let sidecars = ["-wal", "-shm"]
-
+        let backupWritten = (try? fm.attributesOfItem(atPath: sourceUrl.resolvingSymlinksInPath().path))?[.modificationDate] as? Date
+        let stagedPath = dbPath + ".restore-staged-" + UUID().uuidString
         // The source is copied once into the live directory; every later check reads this private
         // copy, so the source changing after validation cannot slip through. Nothing live is touched yet.
         try stageCopy(of: sourceUrl, atPath: stagedPath)
+        do {
+            let newest = try Self.withValidationHandle(URL(fileURLWithPath: stagedPath)) { handle, _ in
+                Self.newestQueueRowDate(handle)
+            }
+            return StagedRestore(path: stagedPath, restoredUpTo: newest ?? backupWritten)
+        } catch {
+            try? fm.removeItem(atPath: stagedPath)
+            throw error
+        }
+    }
+
+    /// Second half: swaps the staged copy in, or rolls back and throws. The staged copy is used up either way.
+    func installRestore(_ staged: StagedRestore) throws {
+        let fm = FileManager.default
+        let stagedPath = staged.path
+        let rollbackPath = dbPath + ".restore-rollback-" + UUID().uuidString
+        let sidecars = ["-wal", "-shm"]
         defer { try? fm.removeItem(atPath: stagedPath) }
 
         // Close, swap and reopen run as one queue.sync so a concurrent `dbManager.sync {}` cannot see the closed handle.
@@ -169,6 +191,15 @@ extension DatabaseManager {
 
             keepReplacedDatabase(rollbackPath: rollbackPath, suffixes: movedAside)
         }
+    }
+
+    private static func newestQueueRowDate(_ handle: OpaquePointer?) -> Date? {
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(handle, "SELECT MAX(created_at) FROM queue;", -1, &stmt, nil) == SQLITE_OK,
+              sqlite3_step(stmt) == SQLITE_ROW, sqlite3_column_type(stmt, 0) != SQLITE_NULL
+        else { return nil }
+        return Date(timeIntervalSince1970: sqlite3_column_double(stmt, 0))
     }
 
     /// Moves the rollback set back over the live paths all-or-nothing; a failure re-parks what already moved and throws.
@@ -276,7 +307,7 @@ extension DatabaseManager {
         return Int(sqlite3_column_int(stmt, 0))
     }
 
-    /// Validates a restore source before `restoreDatabase` swaps it in. Every failure throws: an
+    /// Validates a restore source before a restore swaps it in. Every failure throws: an
     /// empty file, random bytes, a foreign SQLite database without the queue table, a future
     /// schema, or a failed integrity check must never reach the live database path.
     static func validateBackupFileForRestore(at sourceUrl: URL) throws {

@@ -5,7 +5,7 @@ import Foundation
 /// The files found in the watch folders, each listed once even when watch folders overlap.
 struct ExclusionCandidates: Sendable {
     var files: [String] = []
-    /// For each file, the latest of the dates a scan compares with its cutoff.
+    /// For each file, the latest date a scan compares with its cutoff; distantPast when a restore bound rules it out.
     var newest: [String: Date] = [:]
     var truncated = false
 

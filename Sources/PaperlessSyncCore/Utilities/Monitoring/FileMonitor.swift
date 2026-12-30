@@ -167,11 +167,12 @@ class FileMonitor {
                     group.addTask {
                         if Task.isCancelled { return false }
                         let url = URL(fileURLWithPath: path)
+                        // Bounded here, not in the scanner: a rescan the user asks for keeps its own cutoff.
                         return await scanner.scanDirectoryReportingSuccess(
                             path: url,
                             exclusions: currentExclusions,
                             initialStatus: .pending,
-                            threshold: scanThreshold,
+                            threshold: WatchRootEnrollment.bounded(scanThreshold, root: path),
                             repository: repo,
                             bypassDebounce: true,
                             enableLocalHashDedup: hashDedup
@@ -457,7 +458,7 @@ extension FileMonitor {
                 // The startup cutoff applies, so skipped files stay out; files a full queue refused still pass it.
                 await self.forceScan(
                     threshold: self.lastScanThreshold, bypassDebounce: false,
-                    watchPaths: self.capturedWatchPaths, rules: self.capturedRules
+                    watchPaths: self.capturedWatchPaths, rules: self.capturedRules, boundedByRestore: true
                 )
             } while self.resyncPending && !Task.isCancelled
             if self.resyncGeneration == generation { self.resyncTask = nil }

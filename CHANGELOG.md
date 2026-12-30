@@ -9,6 +9,7 @@ No publicly known vulnerability (CVE) has been reported in any release.
 - With an After Upload action of move or trash, the original is kept when the server finishes a file without naming a document and holds no document matching it, as when Paperless-ngx splits a scan on barcodes or collates a double-sided scan. History shows why.
 - The automatic rescan (after macOS drops file events, or when a full queue frees up) no longer queues the existing files you chose to skip. Files you chose to upload that a full queue refused are still queued once it has room, unless the app quits first.
 - That rescan no longer queues files from a watch folder you removed when no other folder is left to watch.
+- Restoring a backup rescans the watch folders from the backup's newest entry (or, for an empty queue, the backup file's date), so files added since the backup are queued again instead of being left behind. This includes files you excluded after the backup. The automatic scan does not go further back in a folder than when you added it, so files you skipped then stay skipped unless you ask for a rescan; files you chose to upload from a folder added after the backup, and still pending, are not found again.
 
 ## 1.1.1 - 2026-12-28
 
