@@ -244,6 +244,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
         let primaryHeaders = connectionSettings.primaryHeaders
         let secondaryHeaders = connectionSettings.secondaryHeaders
         let allowSelfSigned = connectionSettings.allowSelfSignedCertificates
+        let secondaryAllowSelfSigned = connectionSettings.allowsSelfSigned(at: secondaryURLString)
         let pinnedSHA256 = ConnectionSettings.effectivePinnedSHA256(
             enabled: connectionSettings.enableCertificatePinning,
             pin: connectionSettings.pinnedCertificateSHA256
@@ -256,7 +257,7 @@ class NetworkMonitor: NSObject, CLLocationManagerDelegate {
             let primary = await probe(primaryURLString, primaryHeaders, allowSelfSigned, pinnedSHA256)
             let secondary =
                 probeSecondary
-                ? await probe(secondaryURLString, secondaryHeaders, false, pinnedSHA256)
+                ? await probe(secondaryURLString, secondaryHeaders, secondaryAllowSelfSigned, pinnedSHA256)
                 : false
 
             await MainActor.run {

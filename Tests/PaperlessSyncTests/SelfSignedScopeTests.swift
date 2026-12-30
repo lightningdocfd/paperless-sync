@@ -75,6 +75,22 @@ struct SelfSignedScopeTests {
         #expect(try disposition(host: "paperless.lan", port: 443, primary: "HTTPS://paperless.lan") == .useCredential)
     }
 
+    @Test(arguments: [
+        ("https://paperless.lan/other", true), ("HTTPS://PAPERLESS.lan:443", true),
+        ("https://paperless.lan:8443", false), ("https://paperless.example.com", false),
+        ("http://paperless.lan:443", false), ("", false)
+    ])
+    @MainActor func otherAddressesShareTheExceptionOnlyOnThePrimaryHostAndPort(address: String, allowed: Bool) {
+        let settings = ConnectionSettings(syncRepo: MockQueueRepository())
+        let original = (settings.paperlessURL, settings.allowSelfSignedCertificates)
+        defer { (settings.paperlessURL, settings.allowSelfSignedCertificates) = original }
+        settings.paperlessURL = "https://paperless.lan"
+        settings.allowSelfSignedCertificates = true
+        #expect(settings.allowsSelfSigned(at: address) == allowed)
+        settings.allowSelfSignedCertificates = false
+        #expect(!settings.allowsSelfSigned(at: address))
+    }
+
     @Test @MainActor func selfSignedURLFollowsPrimaryAndToggle() {
         let settings = ConnectionSettings(syncRepo: MockQueueRepository())
         let original = (settings.paperlessURL, settings.allowSelfSignedCertificates)

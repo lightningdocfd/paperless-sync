@@ -29,6 +29,12 @@ extension ConnectionSettings {
         allowSelfSignedCertificates ? URL(string: paperlessURL) : nil
     }
 
+    /// Whether an address may present an untrusted certificate: it is https on the primary's host and port.
+    func allowsSelfSigned(at address: String) -> Bool {
+        guard let url = URL(string: address), url.scheme?.lowercased() == "https", let host = url.host else { return false }
+        return PinningSessionDelegate.covers(selfSignedURL, host: host, port: url.port ?? 443)
+    }
+
     /// Switches to username/password authentication by clearing the API token, which the transport prefers when set.
     func switchToCredentialAuthentication() {
         guard !apiToken.isEmpty else { return }

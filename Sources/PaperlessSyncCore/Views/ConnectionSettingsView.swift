@@ -492,7 +492,7 @@ private struct TestConnectionSection: View {
                     extraHeaders: settings.secondaryHeaders,
                     username: settings.username,
                     password: settings.password,
-                    allowSelfSigned: false,
+                    allowSelfSigned: settings.allowsSelfSigned(at: settings.secondaryPaperlessURL),
                     pinnedSHA256: ConnectionSettings.effectivePinnedSHA256(
                         enabled: settings.enableCertificatePinning, pin: settings.pinnedCertificateSHA256)
                 )

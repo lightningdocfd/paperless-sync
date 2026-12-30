@@ -273,9 +273,9 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
     }
 
     /// True when the challenge comes from the one host and port allowed to present any certificate (any URL path on it).
-    private func allowsSelfSigned(_ space: URLProtectionSpace) -> Bool {
-        guard let url = selfSignedURL, url.scheme?.lowercased() == "https", let host = url.host else { return false }
-        return space.host.caseInsensitiveCompare(host) == .orderedSame && space.port == url.port ?? 443
+    static func covers(_ selfSignedURL: URL?, host: String, port: Int) -> Bool {
+        guard let url = selfSignedURL, url.scheme?.lowercased() == "https", let allowed = url.host else { return false }
+        return host.caseInsensitiveCompare(allowed) == .orderedSame && port == url.port ?? 443
     }
 
     enum TrustDecision: Equatable {
@@ -351,7 +351,8 @@ final class PinningSessionDelegate: NSObject, URLSessionDelegate, URLSessionTask
             return
         }
 
-        let allowSelfSigned = allowsSelfSigned(challenge.protectionSpace)
+        let allowSelfSigned = Self.covers(
+            selfSignedURL, host: challenge.protectionSpace.host, port: challenge.protectionSpace.port)
         let trustDecision = Self.decision(pinnedSHA256: pinnedSHA256, allowSelfSigned: allowSelfSigned)
         if trustDecision == .reject {
             Logger.warning("Certificate pinning: configured pin is not a valid SHA-256 — cancelling.", log: .network)
