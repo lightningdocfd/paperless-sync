@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 
 @testable import PaperlessSyncCore
 import PaperlessSyncShared
@@ -41,7 +42,7 @@ struct UploadTypeTests {
     }
 
     @Test(arguments: [("a.md", "text/plain"), ("a.markdown", "text/plain"), ("a.csv", "text/csv"),
-                      ("a.heic", "image/heic"), ("a.bmp", "image/bmp"), ("A.PDF", "application/pdf")])
+                      ("a.heic", "image/heic"), ("a.text", "text/plain"), ("a.bmp", "image/bmp"), ("A.PDF", "application/pdf")])
     func newAndUppercaseExtensionsMapToTheTypePaperlessReads(name: String, mime: String) {
         #expect(UploadTypeDetector.verdict(for: URL(fileURLWithPath: "/nonexistent/\(name)")) == .supported(mimeType: mime))
     }
@@ -49,6 +50,16 @@ struct UploadTypeTests {
     @Test(arguments: ["zip", "mp4", "eml", "json", "js", "epub", "pages"])
     func typesPaperlessSyncCannotSendAreRefused(_ ext: String) {
         #expect(UploadTypeDetector.verdict(for: URL(fileURLWithPath: "/nonexistent/a.\(ext)")) == .unsupported)
+    }
+
+    /// macOS maps each of these to a type on the allowlist, but no switch lists them.
+    @Test(arguments: ["dot", "xlt", "xlw", "pot", "pps", "jpe"])
+    func anExtensionAliasAloneDoesNotAdmitAFile(_ ext: String) {
+        #expect(UTType(filenameExtension: ext)?.preferredMIMEType.map(UploadType.allowedMIMETypes.contains) == true)
+        // Text, and the OLE2 signature of a legacy Office file, which the detector does not identify.
+        for header in [Array("digraph g {}".utf8), [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]] {
+            #expect(UploadTypeDetector.verdict(header: header, pathExtension: ext) == .unsupported)
+        }
     }
 
     @Test(arguments: ["md", "csv"])
@@ -71,7 +82,7 @@ struct UploadTypeTests {
     }
 
     @Test(arguments: [("a.js", true), ("README", true), ("a.pdf.part", true), ("v1.2", true),
-                      ("a.pdf", false), ("b.zip", false)])
+                      ("a.pdf", false), ("b.zip", false), ("a.text", false)])
     func otherTypesSkipsOnlyNamesWithNoKnownExtension(name: String, excluded: Bool) {
         #expect(Self.evaluator(skipping: [.otherTypes]).shouldExclude(path: "\(Self.root)/\(name)") == excluded)
     }
