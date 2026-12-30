@@ -27,6 +27,8 @@ needs to live on the server. Paperless Sync fills the gap for the files that sta
   a server restart only delays things. Everything is retried automatically.
 - **It never deletes a file before Paperless has it.** If you ask it to move or trash originals after
   upload, it waits until your server confirms the document was actually stored.
+  If the server finishes a file without saying which document it became (split or collated scans), the
+  original stays where it is.
 - **No double uploads.** Files are fingerprinted, so a document you already sent is recognized and
   skipped, even if you renamed it.
 - **It stays out of the way.** It lives in the menu bar, pauses itself on Low Power Mode or when the
