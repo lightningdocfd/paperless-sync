@@ -38,7 +38,7 @@ swift run PaperlessSync                   # quick debug run; menu bar and notifi
 - **Settings** (`Settings/`): `SyncSettings` and its rules (tag-from-folder, correspondent/document-type patterns, exclusions). `UploadType` (`Security/`) declares the file types; the allowlist, the extension lookup and the What to Upload switches derive from it, the content signatures are in `UploadTypeDetector` (`Networking/`), and a test keeps `DiagnosticsRedactor`'s extension list in step. In `ExclusionRules.categories`, being in the set always means "skip". `ExclusionTester` and `UploadPreview` (`UI/`) reuse the same routing logic (`Sync/SyncRouting.swift`) as real uploads so the previews match what would happen.
 - **Diagnostics**: `DiagnosticsExporter` (`Monitoring/`) and `DiagnosticsRedactor` (`PaperlessSyncShared`) must redact file names, folder names and server addresses; keep that true when adding new log fields.
 
-- **Excluded files:** excluding a file in History sets `queue.user_excluded` on its row (`QueueRepository+Exclusion.swift`). That row is the only record of the exclusion, and it is always `skipped`, so any statement that deletes or re-queues `skipped` rows must leave `user_excluded = 1` alone.
+- **Excluded files:** excluding a file in History sets `queue.user_excluded` on its row (`QueueRepository+Exclusion.swift`). That row is the only record of the exclusion. It is set to `skipped`, but an engine write already under way can leave it `failed` or `pending`, so any statement that deletes or re-queues queue rows must leave `user_excluded = 1` alone.
 
 ## Conventions specific to this repo
 

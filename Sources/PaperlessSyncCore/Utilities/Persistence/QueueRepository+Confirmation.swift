@@ -158,7 +158,7 @@ extension QueueRepository {
     func deleteItem(id: Int64) throws {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "delete item") {
-                let sql = "DELETE FROM queue WHERE id = ?"
+                let sql = "DELETE FROM queue WHERE id = ? AND user_excluded = 0"
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
                 defer { sqlite3_finalize(stmt) }
@@ -176,11 +176,13 @@ extension QueueRepository {
     /// Removes a row for `path` only when it is `pending` or `failed` — i.e. only work that has
     /// not started and nothing the app is actively tracking. Used when FSEvents reports the file
     /// was removed: a `processing` upload in flight, a row `awaiting_confirmation` on the server's
-    /// consume task, or a `done`/`skipped` history row must never be touched by this.
+    /// consume task, a `done`/`skipped` history row, or an excluded row must never be touched by this.
     func deletePendingOrFailed(path: String) throws {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "delete pending or failed by path") {
-                let sql = "DELETE FROM queue WHERE file_path = ? AND status IN ('pending', 'failed')"
+                let sql = """
+                DELETE FROM queue WHERE file_path = ? AND status IN ('pending', 'failed') AND user_excluded = 0
+                """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
                 defer { sqlite3_finalize(stmt) }
@@ -203,7 +205,8 @@ extension QueueRepository {
         try dbManager.sync { db in
             try dbManager.withTransaction(name: "delete pending or failed by directory") {
                 let sql = """
-                DELETE FROM queue WHERE substr(file_path, 1, length(?1)) = ?1 AND status IN ('pending', 'failed')
+                DELETE FROM queue WHERE substr(file_path, 1, length(?1)) = ?1 AND status IN ('pending', 'failed') \
+                AND user_excluded = 0
                 """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
@@ -272,7 +275,7 @@ extension QueueRepository {
                 UPDATE queue
                 SET status = 'pending', terminal = 0, document_id = NULL, retries = 0, last_error = NULL,
                     next_retry_at = NULL, updated_at = ?
-                WHERE status IN ('failed', 'pending')
+                WHERE status IN ('failed', 'pending') AND user_excluded = 0
                 """
                 var stmt: OpaquePointer?
                 if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK { throw DatabaseError.prepareFailed }
