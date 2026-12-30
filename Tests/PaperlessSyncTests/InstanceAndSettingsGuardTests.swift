@@ -94,7 +94,7 @@ final class SettingsGuardTests: XCTestCase {
     override func setUp() async throws {
         tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SettingsGuardTests-\(UUID().uuidString)", isDirectory: true)
-        suiteName = "com.paperlesssync.macos.tests.guard-\(UUID().uuidString)"
+        suiteName = TestDefaults.suiteName("guard")
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     }
 

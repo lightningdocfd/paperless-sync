@@ -142,7 +142,7 @@ final class CloudPlaceholderScanTests: XCTestCase {
     }
 
     fileprivate func isolatedDefaults() throws -> (UserDefaults, String) {
-        let suite = "com.paperlesssync.macos.tests.enrollment-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("enrollment")
         return (try XCTUnwrap(UserDefaults(suiteName: suite)), suite)
     }
 

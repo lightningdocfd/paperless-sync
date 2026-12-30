@@ -29,7 +29,7 @@ private final class CallCounter: @unchecked Sendable {
 @MainActor
 final class ConnectionHealthSurfacingTests: XCTestCase {
     private let keychain = KeychainManager(service: "test.health.\(UUID().uuidString)")
-    private let defaults = UserDefaults(suiteName: "test.health.\(UUID().uuidString)") ?? .standard
+    private let defaults = UserDefaults(suiteName: TestDefaults.suiteName("test.health")) ?? .standard
 
     override func tearDown() async throws {
         keychain.delete(key: ConnectionSettings.SecureKeys.connectionVault)

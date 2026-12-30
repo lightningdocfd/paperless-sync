@@ -9,7 +9,7 @@ final class SyncSettingsClampPersistenceTests: XCTestCase {
     private var defaults = UserDefaults.standard
 
     override func setUp() async throws {
-        suiteName = "SyncSettingsClampPersistenceTests.\(UUID().uuidString)"
+        suiteName = TestDefaults.suiteName("SyncSettingsClampPersistenceTests")
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     }
 
