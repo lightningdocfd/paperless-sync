@@ -17,11 +17,11 @@ swiftlint lint --strict                   # any warning fails CI
 swift run PaperlessSync                   # quick debug run; menu bar and notifications need the .app bundle instead
 ```
 
-- Tests must run serially: suites share one defaults suite (`com.paperlesssync.macos.tests`), one temporary support directory (database, logs and placeholder list, never the installed app's), one in-process test Keychain, the real `NSStatusBar` status item and timing budgets. SwiftPM's `--parallel` would launch one process per XCTest method, which costs about as much as it saves. CI sets `PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER=10` to loosen timing budgets on slow runners.
+- Tests must run serially: suites share one defaults suite (`com.paperlesssync.macos.tests`), one temporary support directory (database, logs and placeholder list, never the installed app's), one in-process test Keychain, the real `NSStatusBar` status item and timing budgets. A test that needs its own preferences suite names it with `TestDefaults.suiteName(_:)`, so no plist is left in `~/Library/Preferences`. SwiftPM's `--parallel` would launch one process per XCTest method, which costs about as much as it saves. CI sets `PAPERLESSSYNC_PERF_BUDGET_MULTIPLIER=10` to loosen timing budgets on slow runners. With `CI=true`, the main-actor stall budget for startup maintenance in `StartupCostStressTests` only warns (cause of the roughly 1 s runner stall is unknown); it is enforced locally.
 - CI also runs outskirts, a maintained Periphery fork (unused code, config in `.periphery.yml`), pinned by checksum in the `newest-toolchain` job after `swift build --build-tests`: `outskirts scan --skip-build --index-store-path .build/out --strict --no-superfluous-ignore-comments` (older toolchains use `.build/debug/index/store`).
 - `stress.yml` runs weekly and on demand: `NuclearStressTests|ChaosTests|LifecycleChurnStressTests|DatabaseScaleAbuseStressTests`. `ci.yml` skips the last two; `release.yml` and a plain local `swift test` run everything, so expect those to be slow.
 - `.swiftlint.yml` thresholds sit at the current worst offender (file ≤ 600 lines, function body ≤ 60, type body ≤ 300, complexity ≤ 10, 5 parameters). They may be tightened but should not be raised, which is why large types are split into `Type+Topic.swift` extensions.
-- Releases: pushing a `v*` tag runs `release.yml`, which requires the tag to equal `CFBundleShortVersionString` in `Info.plist`. Bump `Info.plist` in the release commit (`chore: release X.Y.Z`).
+- Releases: pushing a `v*` tag runs `release.yml`, which requires the tag to equal `CFBundleShortVersionString` in `Info.plist`, to be on `main`, and to have a passing CI run with no skipped jobs (`scripts/require-ci.sh` waits for it). Bump `Info.plist` in the release commit (`chore: release X.Y.Z`).
 
 ## Architecture
 
@@ -40,7 +40,7 @@ swift run PaperlessSync                   # quick debug run; menu bar and notifi
 
 - **Removed watch folders:** `removeWatchPath` records the folder in `removedWatchRoots` (cleared when it is added again). `watchPathSpellings` keeps each folder's resolved path from while it was reachable (recorded on add and when monitoring starts), so removal and kept-folder matching still work after a link to it breaks. Never-sent rows beneath it, and not beneath a watched or unavailable folder, are dropped at removal and after a scan, and one that reaches a batch is dropped before its upload (`RemovedFolders`, `cancelRemoved`); no claim sweeps the queue. `removedFolders` is read on the main actor every cycle, so it makes no file-system calls; resolve kept folders with `resolvingKeptFolders` before matching.
 
-- **Excluded files:** excluding a file in History sets `queue.user_excluded` on its row (`QueueRepository+Exclusion.swift`). That row is the only record of the exclusion, and it is always `skipped`, so any statement that deletes or re-queues `skipped` rows must leave `user_excluded = 1` alone.
+- **Excluded files:** excluding a file in History sets `queue.user_excluded` on its row (`QueueRepository+Exclusion.swift`). That row is the only record of the exclusion. It is set to `skipped`, but an engine write already under way can leave it `failed` or `pending`, so any statement that deletes or re-queues queue rows must leave `user_excluded = 1` alone.
 
 ## Conventions specific to this repo
 
