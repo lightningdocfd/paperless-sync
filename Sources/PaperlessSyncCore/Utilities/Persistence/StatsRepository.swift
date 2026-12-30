@@ -174,11 +174,7 @@ final class StatsRepository: @unchecked Sendable {
                 try Self.stepOnce(db, hideSql) { _ in }
 
                 // Auth-failed rows (failed, not terminal) are still owed work and stay in the queue.
-                let deleteSql = "DELETE FROM queue WHERE status = 'failed' AND terminal = 1"
-                if sqlite3_exec(db, deleteSql, nil, nil, nil) != SQLITE_OK {
-                    Logger.error("StatsRepository: DELETE failed", log: .database)
-                    throw DatabaseError.executionFailed
-                }
+                try Self.removeTerminalFailures(db)
             }
             notifications?.reconcileCapacity(db: db)
         }
@@ -189,10 +185,7 @@ final class StatsRepository: @unchecked Sendable {
             try dbManager.withTransaction(name: "delete uploads by status") {
                 switch status {
                 case .failed:
-                    if sqlite3_exec(db, "DELETE FROM queue WHERE status = 'failed' AND terminal = 1", nil, nil, nil) != SQLITE_OK {
-                        Logger.error("StatsRepository: DELETE failed", log: .database)
-                        throw DatabaseError.executionFailed
-                    }
+                    try Self.removeTerminalFailures(db)
                 case .done, .skipped:
                     try Self.stepOnce(db, "UPDATE queue SET hidden = 1 WHERE status = ?") {
                         sqlite3_bind_text($0, 1, status.rawValue, -1, DatabaseManager.SQLITE_TRANSIENT_PTR)
@@ -230,7 +223,7 @@ final class StatsRepository: @unchecked Sendable {
     }
 
     /// Prepares, binds and runs one statement; throws if it cannot prepare or does not finish.
-    private static func stepOnce(_ db: OpaquePointer?, _ sql: String, bind: (OpaquePointer?) -> Void) throws {
+    static func stepOnce(_ db: OpaquePointer?, _ sql: String, bind: (OpaquePointer?) -> Void) throws {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw DatabaseError.prepareFailed }
         bind(stmt)
@@ -261,7 +254,7 @@ final class StatsRepository: @unchecked Sendable {
                     switch status {
                     case .failed:
                         // A terminal failure is removed; an auth-failed row stays visible and is reclaimed.
-                        try Self.stepOnce(db, "DELETE FROM queue WHERE id = ? AND terminal = 1") { sqlite3_bind_int64($0, 1, id) }
+                        try Self.removeTerminalFailures(db, id: id)
                     case .done, .skipped:
                         try Self.stepOnce(db, "UPDATE queue SET hidden = 1 WHERE id = ?") { sqlite3_bind_int64($0, 1, id) }
                     case .pending:

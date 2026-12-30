@@ -160,7 +160,7 @@ struct UploadRulesPreviewTests {
     }
 
     @MainActor @Test func settingsKeepTheDraftAndApplyingItLeavesNothingPending() throws {
-        let suite = "rules-draft-\(UUID().uuidString)"
+        let suite = TestDefaults.suiteName("rules-draft")
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = SyncSettings(permissionManager: PermissionManager(defaults: defaults), defaults: defaults)

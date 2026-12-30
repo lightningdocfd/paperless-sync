@@ -82,6 +82,7 @@ struct SyncRuntimeConfig: Sendable {
     let pauseOnBattery: Bool
     let isLowPowerMode: Bool
     let isOnBattery: Bool
+    var removedFolders = RemovedFolders()
 }
 
 protocol SyncRuntimeConfigProviding: Sendable {
@@ -180,7 +181,8 @@ struct DefaultSyncRuntimeConfigProvider: SyncRuntimeConfigProviding {
                 pauseOnLowPowerMode: powerCfg.pauseOnLowPowerMode,
                 pauseOnBattery: powerCfg.pauseOnBattery,
                 isLowPowerMode: power.isLowPowerMode,
-                isOnBattery: power.isOnBattery
+                isOnBattery: power.isOnBattery,
+                removedFolders: sync.removedFolders
             )
         }
     }

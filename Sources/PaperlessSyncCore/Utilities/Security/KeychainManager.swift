@@ -30,18 +30,8 @@ struct KeychainManager: Sendable {
         return query.merging(adding ? target.addAttributes : target.searchAttributes) { _, new in new }
     }
 
-    /// Accessible after the first unlock, so background sync runs without prompting, and
-    /// `ThisDeviceOnly` so the item is never eligible for iCloud Keychain sync or for restore
-    /// onto a different machine from a backup.
-    ///
-    /// The non-`ThisDeviceOnly` variant made the Paperless token a thing that could leave this
-    /// Mac inside an ordinary Time Machine or migration-assistant restore, landing in a Keychain
-    /// on hardware that was never meant to hold it. Nothing about this app is portable — the
-    /// queue database, watch-folder bookmarks, and LaunchAgent are all machine-local — so there
-    /// is no case where the credential should travel.
-    ///
-    /// Changing this constant does not rewrite items already in the Keychain: `save` passes it
-    /// on add, and existing items keep the class they were created with until next written.
+    /// Has no effect today: no query sets `kSecUseDataProtectionKeychain`, so items live in the file-based
+    /// login keychain, which ignores this. They can travel to another Mac in a backup or migration (TN3137).
     private nonisolated(unsafe) static let accessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
     enum KeychainError: Error, LocalizedError {

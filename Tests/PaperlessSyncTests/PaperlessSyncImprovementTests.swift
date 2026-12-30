@@ -267,7 +267,7 @@ final class PaperlessSyncImprovementTests: XCTestCase {
         monitor.stopMonitoring()
         
         // Case 2: Path exists but we'll mock its readability check
-        syncSettings.removeWatchPath(validPath)
+        syncSettings.removeWatchPath(validPath, queue: syncRepo)
         
         let unreadableDir = tempDir.appendingPathComponent("unreadable")
         try fm.createDirectory(at: unreadableDir, withIntermediateDirectories: true)
@@ -275,7 +275,7 @@ final class PaperlessSyncImprovementTests: XCTestCase {
         // Add it while it is still readable so it gets added to the config
         _ = syncSettings.addWatchPath(unreadableDir)
         // Unresolvable bookmarks are kept by design, so remove it or every later test inherits it.
-        defer { syncSettings.removeWatchPath(unreadableDir.path) }
+        defer { syncSettings.removeWatchPath(unreadableDir.path, queue: syncRepo) }
         try await Task.sleep(nanoseconds: 100_000_000) // 100ms
         
         // NOW make it unreadable
